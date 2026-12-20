@@ -57,8 +57,9 @@ def najdi(nastroj: str) -> str:
     if cesta:
         return cesta
     rady = {
-        "dafny": "Nainstaluj ho příkazem:  dotnet tool install --global dafny --version 4.11.0\n"
-                 "  (a ověř, že je složka s .NET nástroji v PATH; pak zkus `dafny --version`)",
+        "dafny": "Stáhni Dafny 4.11.0 (ZIP pro svůj systém, obsahuje i Z3) z\n"
+                 "  https://github.com/dafny-lang/dafny/releases/tag/v4.11.0\n"
+                 "  rozbal ho a složku přidej do PATH; pak zkus `dafny --version`.",
         "dotnet": "Nainstaluj .NET 8 SDK:  https://dotnet.microsoft.com/download/dotnet/8.0",
     }
     raise Chyba(f"Nenašel jsem příkaz `{nastroj}`.\n  {rady.get(nastroj, '')}")
@@ -85,6 +86,10 @@ def bez_komentaru(text: str) -> str:
     return re.sub(r"//[^\n]*", "", text)
 
 
+def bez_komentaru_toml(text: str) -> str:
+    return re.sub(r"#[^\n]*", "", text)
+
+
 def krok_zakazane_konstrukce() -> None:
     nalezy = []
     for slozka in ("formalni", "implementace"):
@@ -94,6 +99,10 @@ def krok_zakazane_konstrukce() -> None:
                 for vzor, popis in ZAKAZANE:
                     if re.search(vzor, radek):
                         nalezy.append(f"{soubor.relative_to(KOREN).as_posix()}:{cislo}: {popis}")
+    nastaveni = bez_komentaru_toml((KOREN / "dfyconfig.toml").read_text(encoding="utf-8"))
+    for volba in ("allow-warnings", "allow-axioms", "no-verify"):
+        if volba in nastaveni:
+            nalezy.append(f"dfyconfig.toml: volba {volba} (vypíná kontroly Dafny)")
     if nalezy:
         raise Chyba("V kódu je konstrukce, která obchází důkaz:\n" + odsad("\n".join(nalezy)))
     print("  V pořádku: žádné assume, axiom, verify false, extern ani expect.")
@@ -177,8 +186,9 @@ def krok_priklady() -> None:
     if vysledek.returncode != 0:
         raise Chyba(
             "Kontrolní příklady NESEDÍ" + (":\n" + odsad(vysledek.stderr) if vysledek.stderr.strip() else ".") + "\n"
-            "Kód je dokázaný proti formální specifikaci, takže chyba je ve specifikaci:\n"
-            "buď formální specifikace neodpovídá české, nebo je špatně příklad.")
+            "Výpočet je dokázaný proti formální specifikaci, takže chyba je jinde:\n"
+            "formální specifikace neodpovídá české, příklad je špatně,\n"
+            "nebo chybuje ruční (nedokázaná) fasáda při převodu jednotek.")
 
 
 def krok_fasada() -> None:

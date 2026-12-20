@@ -11,6 +11,9 @@ module Zaklady {
   // na 100 000“. Je platná, když není prázdná, každá hodnota leží mezi
   // 0 a 100 000 a poslední věk má hodnotu 100 000 (jistá smrt).
   // (specifikace 00, oddíl „Pravidla pro tabulku“)
+  // Pravidlo „věky jdou od 0 po jedné bez mezer“ je splněné tím, že
+  // tabulka je posloupnost: pozice v ní je věk. Že tomu odpovídá soubor
+  // s daty, hlídá načítání CSV v ruční fasádě (UmrtnostniTabulka.NactiCsv).
   predicate PlatnyVstupTabulky(qNa100000: seq<int>) {
     && |qNa100000| >= 1
     && (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)

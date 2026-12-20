@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Knihovna = vygenerovaný C# z Dafny (Generated/, vzniká při `python pv.py over`)
+             + ručně psaná tenká fasáda (Kalkulace.cs, UmrtnostniTabulka.cs).
+    Žádné NuGet balíčky: runtime Dafny je přibalený ve vygenerovaném souboru.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Varování pocházejí z vygenerovaného kódu, ne z fasády. -->
+    <NoWarn>CS0162;CS0164;CS0168;CS0219;CS1717;CS3021;CS8981;CS0105;CS8632</NoWarn>
+  </PropertyGroup>
+
+</Project>

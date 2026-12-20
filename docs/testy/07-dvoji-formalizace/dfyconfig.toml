@@ -1,0 +1,3 @@
+# Ověření důkazu shody dvou nezávislých formalizací specifikace 05:
+#   dafny verify docs/testy/07-dvoji-formalizace/dfyconfig.toml
+includes = ["../../../formalni/Zaklady.dfy", "../../../formalni/JednorazovePojistne.dfy", "../../../formalni/Rezerva.dfy", "Brutto_A.dfy", "Brutto_B.dfy", "Shoda.dfy"]

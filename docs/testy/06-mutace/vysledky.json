@@ -1,0 +1,2572 @@
+[
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 31,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.alfaBp <= 10000",
+  "nove": "|| 0 <= naklady.alfaBp <= 10000",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/BruttoPojistneAZillmerovanaRezerva.dfy(32,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 31,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.alfaBp <= 10000",
+  "nove": "&& 1 <= naklady.alfaBp <= 10000",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "katalog platný: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 31,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.alfaBp <= 10000",
+  "nove": "&& 0 < naklady.alfaBp <= 10000",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "katalog platný: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 31,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.alfaBp <= 10000",
+  "nove": "&& 0 <= naklady.alfaBp < 10000",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 31,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.alfaBp <= 10000",
+  "nove": "&& 0 <= naklady.alfaBp <= 1000",
+  "zmena": "10000 → 1000",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 31,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.alfaBp <= 10000",
+  "nove": "&& 0 <= naklady.alfaBp <= 10001",
+  "zmena": "10000 → 10001",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 32,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.gamaBp <= 10000",
+  "nove": "|| 0 <= naklady.gamaBp <= 10000",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/BruttoPojistneAZillmerovanaRezerva.dfy(32,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 32,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.gamaBp <= 10000",
+  "nove": "&& 1 <= naklady.gamaBp <= 10000",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "katalog platný: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 32,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.gamaBp <= 10000",
+  "nove": "&& 0 < naklady.gamaBp <= 10000",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "katalog platný: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 32,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.gamaBp <= 10000",
+  "nove": "&& 0 <= naklady.gamaBp < 10000",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 32,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.gamaBp <= 10000",
+  "nove": "&& 0 <= naklady.gamaBp <= 1000",
+  "zmena": "10000 → 1000",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 32,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.gamaBp <= 10000",
+  "nove": "&& 0 <= naklady.gamaBp <= 10001",
+  "zmena": "10000 → 10001",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 33,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.betaBp < 10000",
+  "nove": "|| 0 <= naklady.betaBp < 10000",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/BruttoPojistneAZillmerovanaRezerva.dfy(33,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 33,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.betaBp < 10000",
+  "nove": "&& 1 <= naklady.betaBp < 10000",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "katalog platný: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 33,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.betaBp < 10000",
+  "nove": "&& 0 < naklady.betaBp < 10000",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "katalog platný: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 33,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.betaBp < 10000",
+  "nove": "&& 0 <= naklady.betaBp <= 10000",
+  "zmena": "< → <=",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 33,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.betaBp < 10000",
+  "nove": "&& 0 <= naklady.betaBp < 1000",
+  "zmena": "10000 → 1000",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 33,
+  "funkce": "PlatneNaklady",
+  "puvodne": "&& 0 <= naklady.betaBp < 10000",
+  "nove": "&& 0 <= naklady.betaBp < 10001",
+  "zmena": "10000 → 10001",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 41,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "nove": "|| (forall i, j :: 0 <= i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/BruttoPojistneAZillmerovanaRezerva.dfy(42,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 41,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "nove": "&& (forall i, j :: 1 <= i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 41,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "nove": "&& (forall i, j :: 0 < i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 41,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "nove": "&& (forall i, j :: 0 <= i <= j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "zmena": "< → <=",
+  "stav": "odhalen",
+  "podrobnost": "katalog platný: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 41,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "nove": "&& (forall i, j :: 0 <= i < j <= |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "zmena": "< → <=",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 41,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |katalog| ==> katalog[i].kod != katalog[j].kod)",
+  "nove": "&& (forall i, j :: 0 <= i < j < |katalog| ==> katalog[i].kod == katalog[j].kod)",
+  "zmena": "!= → ==",
+  "stav": "odhalen",
+  "podrobnost": "katalog platný: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 42,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i :: 0 <= i < |katalog| ==> PlatneNaklady(katalog[i].naklady))",
+  "nove": "|| (forall i :: 0 <= i < |katalog| ==> PlatneNaklady(katalog[i].naklady))",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/BruttoPojistneAZillmerovanaRezerva.dfy(42,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 42,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i :: 0 <= i < |katalog| ==> PlatneNaklady(katalog[i].naklady))",
+  "nove": "&& (forall i :: 1 <= i < |katalog| ==> PlatneNaklady(katalog[i].naklady))",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 42,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i :: 0 <= i < |katalog| ==> PlatneNaklady(katalog[i].naklady))",
+  "nove": "&& (forall i :: 0 < i < |katalog| ==> PlatneNaklady(katalog[i].naklady))",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 42,
+  "funkce": "PlatnyKatalog",
+  "puvodne": "&& (forall i :: 0 <= i < |katalog| ==> PlatneNaklady(katalog[i].naklady))",
+  "nove": "&& (forall i :: 0 <= i <= |katalog| ==> PlatneNaklady(katalog[i].naklady))",
+  "zmena": "< → <=",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 47,
+  "funkce": "JeVKatalogu",
+  "puvodne": "exists i :: 0 <= i < |katalog| && katalog[i].kod == kod",
+  "nove": "exists i :: 1 <= i < |katalog| && katalog[i].kod == kod",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "05:117 vstup: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 47,
+  "funkce": "JeVKatalogu",
+  "puvodne": "exists i :: 0 <= i < |katalog| && katalog[i].kod == kod",
+  "nove": "exists i :: 0 < i < |katalog| && katalog[i].kod == kod",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "05:117 vstup: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 47,
+  "funkce": "JeVKatalogu",
+  "puvodne": "exists i :: 0 <= i < |katalog| && katalog[i].kod == kod",
+  "nove": "exists i :: 0 <= i <= |katalog| && katalog[i].kod == kod",
+  "zmena": "< → <=",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 47,
+  "funkce": "JeVKatalogu",
+  "puvodne": "exists i :: 0 <= i < |katalog| && katalog[i].kod == kod",
+  "nove": "exists i :: 0 <= i < |katalog| || katalog[i].kod == kod",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/BruttoPojistneAZillmerovanaRezerva.dfy(47,4): Error: quantifiers in non-ghost contexts must be compilable, but Dafny's heuristics can't figure out how to produce or compile a bounde"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 47,
+  "funkce": "JeVKatalogu",
+  "puvodne": "exists i :: 0 <= i < |katalog| && katalog[i].kod == kod",
+  "nove": "exists i :: 0 <= i < |katalog| && katalog[i].kod != kod",
+  "zmena": "== → !=",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 63,
+  "funkce": "Podil",
+  "puvodne": "bp as real / 10000.0",
+  "nove": "bp as real * 10000.0",
+  "zmena": "/ → *",
+  "stav": "odhalen",
+  "podrobnost": "05:117: očekáváno 4603888, vyšlo -7506188"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 63,
+  "funkce": "Podil",
+  "puvodne": "bp as real / 10000.0",
+  "nove": "bp as real / 1000.0",
+  "zmena": "10000.0 → 1000.0",
+  "stav": "odhalen",
+  "podrobnost": "05:117: očekáváno 4603888, vyšlo 15502954"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 83,
+  "funkce": "BruttoPojistne",
+  "puvodne": "castka * (JP.Hodnota(q, v, x, n) + alfa + gama * RS.Duchod(q, v, x, n))",
+  "nove": "castka + (JP.Hodnota(q, v, x, n) + alfa + gama * RS.Duchod(q, v, x, n))",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "05:115: očekáváno 3998384, vyšlo 100000000"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 83,
+  "funkce": "BruttoPojistne",
+  "puvodne": "castka * (JP.Hodnota(q, v, x, n) + alfa + gama * RS.Duchod(q, v, x, n))",
+  "nove": "castka * (JP.Hodnota(q, v, x, n) - alfa + gama * RS.Duchod(q, v, x, n))",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "05:117: očekáváno 4603888, vyšlo 4129552"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 83,
+  "funkce": "BruttoPojistne",
+  "puvodne": "castka * (JP.Hodnota(q, v, x, n) + alfa + gama * RS.Duchod(q, v, x, n))",
+  "nove": "castka * (JP.Hodnota(q, v, x, n) + alfa - gama * RS.Duchod(q, v, x, n))",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "05:117: očekáváno 4603888, vyšlo 4288098"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 83,
+  "funkce": "BruttoPojistne",
+  "puvodne": "castka * (JP.Hodnota(q, v, x, n) + alfa + gama * RS.Duchod(q, v, x, n))",
+  "nove": "castka * (JP.Hodnota(q, v, x, n) + alfa + gama + RS.Duchod(q, v, x, n))",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "05:115: očekáváno 3998384, vyšlo 103998384"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 84,
+  "funkce": "BruttoPojistne",
+  "puvodne": "/ ((1.0 - beta) * RS.Duchod(q, v, x, m))",
+  "nove": "* ((1.0 - beta) * RS.Duchod(q, v, x, m))",
+  "zmena": "/ → *",
+  "stav": "odhalen",
+  "podrobnost": "05:115: očekáváno 3998384, vyšlo 964855726"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 84,
+  "funkce": "BruttoPojistne",
+  "puvodne": "/ ((1.0 - beta) * RS.Duchod(q, v, x, m))",
+  "nove": "/ ((0.0 - beta) * RS.Duchod(q, v, x, m))",
+  "zmena": "1.0 → 0.0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 84,
+  "funkce": "BruttoPojistne",
+  "puvodne": "/ ((1.0 - beta) * RS.Duchod(q, v, x, m))",
+  "nove": "/ ((2.0 - beta) * RS.Duchod(q, v, x, m))",
+  "zmena": "1.0 → 2.0",
+  "stav": "odhalen",
+  "podrobnost": "05:115: očekáváno 3998384, vyšlo 1999192"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 84,
+  "funkce": "BruttoPojistne",
+  "puvodne": "/ ((1.0 - beta) * RS.Duchod(q, v, x, m))",
+  "nove": "/ ((1.0 + beta) * RS.Duchod(q, v, x, m))",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "05:117: očekáváno 4603888, vyšlo 4165422"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 84,
+  "funkce": "BruttoPojistne",
+  "puvodne": "/ ((1.0 - beta) * RS.Duchod(q, v, x, m))",
+  "nove": "/ ((1.0 - beta) + RS.Duchod(q, v, x, m))",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "05:115: očekáváno 3998384, vyšlo 3756559"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 97,
+  "funkce": "NettoPojistneProDobuPlaceni",
+  "puvodne": "castka * JP.Hodnota(q, v, x, n) / RS.Duchod(q, v, x, m)",
+  "nove": "castka + JP.Hodnota(q, v, x, n) / RS.Duchod(q, v, x, m)",
+  "zmena": "* → +",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 97,
+  "funkce": "NettoPojistneProDobuPlaceni",
+  "puvodne": "castka * JP.Hodnota(q, v, x, n) / RS.Duchod(q, v, x, m)",
+  "nove": "castka * JP.Hodnota(q, v, x, n) * RS.Duchod(q, v, x, m)",
+  "zmena": "/ → *",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 103,
+  "funkce": "ZbyvajiciDobaPlaceni",
+  "puvodne": "if t < m then m - t else 0",
+  "nove": "if t <= m then m - t else 0",
+  "zmena": "< → <=",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 103,
+  "funkce": "ZbyvajiciDobaPlaceni",
+  "puvodne": "if t < m then m - t else 0",
+  "nove": "if t < m then m + t else 0",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "05:128: očekáváno 3905193, vyšlo 0"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 103,
+  "funkce": "ZbyvajiciDobaPlaceni",
+  "puvodne": "if t < m then m - t else 0",
+  "nove": "if t < m then m - t else 1",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "05:130: očekáváno 100000000, vyšlo 96001616"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 120,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "castka * JP.Hodnota(q, v, x + t, n - t)",
+  "nove": "castka + JP.Hodnota(q, v, x + t, n - t)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "05:127: očekáváno 0, vyšlo 37888298"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 120,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "castka * JP.Hodnota(q, v, x + t, n - t)",
+  "nove": "castka * JP.Hodnota(q, v, x - t, n - t)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "05:128: očekáváno 3905193, vyšlo 3760851"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 120,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "castka * JP.Hodnota(q, v, x + t, n - t)",
+  "nove": "castka * JP.Hodnota(q, v, x + t, n + t)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 121,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "+ gama * castka * RS.Duchod(q, v, x + t, n - t)",
+  "nove": "- gama * castka * RS.Duchod(q, v, x + t, n - t)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "05:132: očekáváno 541875, vyšlo 0"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 121,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "+ gama * castka * RS.Duchod(q, v, x + t, n - t)",
+  "nove": "+ gama + castka * RS.Duchod(q, v, x + t, n - t)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "05:127: očekáváno 0, vyšlo 1553420174"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 121,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "+ gama * castka * RS.Duchod(q, v, x + t, n - t)",
+  "nove": "+ gama * castka + RS.Duchod(q, v, x + t, n - t)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "05:127: očekáváno 0, vyšlo 16"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 121,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "+ gama * castka * RS.Duchod(q, v, x + t, n - t)",
+  "nove": "+ gama * castka * RS.Duchod(q, v, x - t, n - t)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "05:132: očekáváno 541875, vyšlo 550752"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 121,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "+ gama * castka * RS.Duchod(q, v, x + t, n - t)",
+  "nove": "+ gama * castka * RS.Duchod(q, v, x + t, n + t)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 122,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "- (1.0 - beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "nove": "+ (1.0 - beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "05:127: očekáváno 0, vyšlo 124223406"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 122,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "- (1.0 - beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "nove": "- (0.0 - beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "zmena": "1.0 → 0.0",
+  "stav": "odhalen",
+  "podrobnost": "05:127: očekáváno 0, vyšlo 62111703"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 122,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "- (1.0 - beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "nove": "- (2.0 - beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "zmena": "1.0 → 2.0",
+  "stav": "odhalen",
+  "podrobnost": "05:128: očekáváno 3905193, vyšlo 0"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 122,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "- (1.0 - beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "nove": "- (1.0 + beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "05:132: očekáváno 541875, vyšlo 0"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 122,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "- (1.0 - beta) * BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "nove": "- (1.0 - beta) + BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "05:127: očekáváno 0, vyšlo 124223405"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 123,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "* RS.Duchod(q, v, x + t, ZbyvajiciDobaPlaceni(m, t))",
+  "nove": "+ RS.Duchod(q, v, x + t, ZbyvajiciDobaPlaceni(m, t))",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "05:127: očekáváno 0, vyšlo 58113335"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 123,
+  "funkce": "RezervaPredZastropenim",
+  "puvodne": "* RS.Duchod(q, v, x + t, ZbyvajiciDobaPlaceni(m, t))",
+  "nove": "* RS.Duchod(q, v, x - t, ZbyvajiciDobaPlaceni(m, t))",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "05:128: očekáváno 3905193, vyšlo 3668568"
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 128,
+  "funkce": "Max",
+  "puvodne": "if a >= b then a else b",
+  "nove": "if a > b then a else b",
+  "zmena": ">= → >",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "BruttoPojistneAZillmerovanaRezerva.dfy",
+  "radek": 142,
+  "funkce": "ZillmerovaRezerva",
+  "puvodne": "Max(0.0, RezervaPredZastropenim(q, v, x, n, m, castka, alfa, beta, gama, t))",
+  "nove": "Max(1.0, RezervaPredZastropenim(q, v, x, n, m, castka, alfa, beta, gama, t))",
+  "zmena": "0.0 → 1.0",
+  "stav": "odhalen",
+  "podrobnost": "05:127: očekáváno 0, vyšlo 1"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) + Doziti(q, x, k - 1) * q[x + k - 1]",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19590171"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) * Doziti(q, x, k + 1) * q[x + k - 1]",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 6637073"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) * Doziti(q, x, k - 2) * q[x + k - 1]",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) * Doziti(q, x, k - 0) * q[x + k - 1]",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 8758945"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) * Doziti(q, x, k - 1) + q[x + k - 1]",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19590171"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x - k - 1]",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k + 1]",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 2]",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 9485854"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 14,
+  "funkce": "PlneniPriSmrti",
+  "puvodne": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 1]",
+  "nove": "Mocnina(v, k) * Doziti(q, x, k - 1) * q[x + k - 0]",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 16393171"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 21,
+  "funkce": "SoucetPlneniPriSmrti",
+  "puvodne": "if n == 0 then 0.0",
+  "nove": "if n != 0 then 0.0",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 21,
+  "funkce": "SoucetPlneniPriSmrti",
+  "puvodne": "if n == 0 then 0.0",
+  "nove": "if n == 1 then 0.0",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 21,
+  "funkce": "SoucetPlneniPriSmrti",
+  "puvodne": "if n == 0 then 0.0",
+  "nove": "if n == 0 then 1.0",
+  "zmena": "0.0 → 1.0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19756098"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 22,
+  "funkce": "SoucetPlneniPriSmrti",
+  "puvodne": "else SoucetPlneniPriSmrti(q, v, x, n - 1) + PlneniPriSmrti(q, v, x, n)",
+  "nove": "else SoucetPlneniPriSmrti(q, v, x, n + 1) + PlneniPriSmrti(q, v, x, n)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 22,
+  "funkce": "SoucetPlneniPriSmrti",
+  "puvodne": "else SoucetPlneniPriSmrti(q, v, x, n - 1) + PlneniPriSmrti(q, v, x, n)",
+  "nove": "else SoucetPlneniPriSmrti(q, v, x, n - 2) + PlneniPriSmrti(q, v, x, n)",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 22,
+  "funkce": "SoucetPlneniPriSmrti",
+  "puvodne": "else SoucetPlneniPriSmrti(q, v, x, n - 1) + PlneniPriSmrti(q, v, x, n)",
+  "nove": "else SoucetPlneniPriSmrti(q, v, x, n - 0) + PlneniPriSmrti(q, v, x, n)",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 22,
+  "funkce": "SoucetPlneniPriSmrti",
+  "puvodne": "else SoucetPlneniPriSmrti(q, v, x, n - 1) + PlneniPriSmrti(q, v, x, n)",
+  "nove": "else SoucetPlneniPriSmrti(q, v, x, n - 1) - PlneniPriSmrti(q, v, x, n)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 3518049"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 30,
+  "funkce": "PlneniPriDoziti",
+  "puvodne": "Mocnina(v, n) * Doziti(q, x, n)",
+  "nove": "Mocnina(v, n) + Doziti(q, x, n)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19678122"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 38,
+  "funkce": "Hodnota",
+  "puvodne": "SoucetPlneniPriSmrti(q, v, x, n) + PlneniPriDoziti(q, v, x, n)",
+  "nove": "SoucetPlneniPriSmrti(q, v, x, n) - PlneniPriDoziti(q, v, x, n)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo -3518049"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 45,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& PlatnyVstupTabulky(qNa100000)",
+  "nove": "|| PlatnyVstupTabulky(qNa100000)",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/JednorazovePojistne.dfy(46,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 46,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 0 <= urokBp",
+  "nove": "|| 0 <= urokBp",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/JednorazovePojistne.dfy(46,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 46,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 0 <= urokBp",
+  "nove": "&& 1 <= urokBp",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "01:62 vstup: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 46,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 0 <= urokBp",
+  "nove": "&& 0 < urokBp",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "01:62 vstup: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 47,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 1 <= doba",
+  "nove": "|| 1 <= doba",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/JednorazovePojistne.dfy(47,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 47,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 1 <= doba",
+  "nove": "&& 2 <= doba",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "01:61 vstup: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 47,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 1 <= doba",
+  "nove": "&& 0 <= doba",
+  "zmena": "1 → 0",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 47,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 1 <= doba",
+  "nove": "&& 1 < doba",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "01:61 vstup: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 48,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& vek + doba <= |qNa100000|",
+  "nove": "|| vek + doba <= |qNa100000|",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/JednorazovePojistne.dfy(48,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 48,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& vek + doba <= |qNa100000|",
+  "nove": "&& vek - doba <= |qNa100000|",
+  "zmena": "+ → -",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 48,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& vek + doba <= |qNa100000|",
+  "nove": "&& vek + doba < |qNa100000|",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 49,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 0 <= castkaHalere",
+  "nove": "|| 0 <= castkaHalere",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/JednorazovePojistne.dfy(49,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 49,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 0 <= castkaHalere",
+  "nove": "&& 1 <= castkaHalere",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 49,
+  "funkce": "PlatnyVstup",
+  "puvodne": "&& 0 <= castkaHalere",
+  "nove": "&& 0 < castkaHalere",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "JednorazovePojistne.dfy",
+  "radek": 58,
+  "funkce": "Halere",
+  "puvodne": "castkaHalere as real * Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba))",
+  "nove": "castkaHalere as real + Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba))",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 10000001"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 14,
+  "funkce": "Odkupne",
+  "puvodne": "if rok < 2 || rezervaHalere <= 0 then 0",
+  "nove": "if rok <= 2 || rezervaHalere <= 0 then 0",
+  "zmena": "< → <=",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 0"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 14,
+  "funkce": "Odkupne",
+  "puvodne": "if rok < 2 || rezervaHalere <= 0 then 0",
+  "nove": "if rok < 3 || rezervaHalere <= 0 then 0",
+  "zmena": "2 → 3",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 0"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 14,
+  "funkce": "Odkupne",
+  "puvodne": "if rok < 2 || rezervaHalere <= 0 then 0",
+  "nove": "if rok < 1 || rezervaHalere <= 0 then 0",
+  "zmena": "2 → 1",
+  "stav": "odhalen",
+  "podrobnost": "03:42: očekáváno 0, vyšlo 9500000"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 14,
+  "funkce": "Odkupne",
+  "puvodne": "if rok < 2 || rezervaHalere <= 0 then 0",
+  "nove": "if rok < 2 && rezervaHalere <= 0 then 0",
+  "zmena": "|| → &&",
+  "stav": "odhalen",
+  "podrobnost": "03:41: očekáváno 0, vyšlo 9500000"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 14,
+  "funkce": "Odkupne",
+  "puvodne": "if rok < 2 || rezervaHalere <= 0 then 0",
+  "nove": "if rok < 2 || rezervaHalere < 0 then 0",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 14,
+  "funkce": "Odkupne",
+  "puvodne": "if rok < 2 || rezervaHalere <= 0 then 0",
+  "nove": "if rok < 2 || rezervaHalere <= 1 then 0",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 14,
+  "funkce": "Odkupne",
+  "puvodne": "if rok < 2 || rezervaHalere <= 0 then 0",
+  "nove": "if rok < 2 || rezervaHalere <= 0 then 1",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "03:41: očekáváno 0, vyšlo 1"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 15,
+  "funkce": "Odkupne",
+  "puvodne": "else (rezervaHalere * (10000 - srazkaBp)) / 10000",
+  "nove": "else (rezervaHalere + (10000 - srazkaBp)) / 10000",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 1000"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 15,
+  "funkce": "Odkupne",
+  "puvodne": "else (rezervaHalere * (10000 - srazkaBp)) / 10000",
+  "nove": "else (rezervaHalere * (1000 - srazkaBp)) / 10000",
+  "zmena": "10000 → 1000",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 500000"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 15,
+  "funkce": "Odkupne",
+  "puvodne": "else (rezervaHalere * (10000 - srazkaBp)) / 10000",
+  "nove": "else (rezervaHalere * (10001 - srazkaBp)) / 10000",
+  "zmena": "10000 → 10001",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 9501000"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 15,
+  "funkce": "Odkupne",
+  "puvodne": "else (rezervaHalere * (10000 - srazkaBp)) / 10000",
+  "nove": "else (rezervaHalere * (10000 + srazkaBp)) / 10000",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 10500000"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 15,
+  "funkce": "Odkupne",
+  "puvodne": "else (rezervaHalere * (10000 - srazkaBp)) / 10000",
+  "nove": "else (rezervaHalere * (10000 - srazkaBp)) * 10000",
+  "zmena": "/ → *",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 950000000000000"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 15,
+  "funkce": "Odkupne",
+  "puvodne": "else (rezervaHalere * (10000 - srazkaBp)) / 10000",
+  "nove": "else (rezervaHalere * (10000 - srazkaBp)) / 1000",
+  "zmena": "10000 → 1000",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 95000000"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 15,
+  "funkce": "Odkupne",
+  "puvodne": "else (rezervaHalere * (10000 - srazkaBp)) / 10000",
+  "nove": "else (rezervaHalere * (10000 - srazkaBp)) / 10001",
+  "zmena": "10000 → 10001",
+  "stav": "odhalen",
+  "podrobnost": "03:43: očekáváno 9500000, vyšlo 9499050"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet != 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "03:80 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 2 || pocet == 2 || pocet == 4 || pocet == 12",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "03:80 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 0 || pocet == 2 || pocet == 4 || pocet == 12",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "03:80 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 && pocet == 2 || pocet == 4 || pocet == 12",
+  "zmena": "|| → &&",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/OdkupneASplatky.dfy(20,29): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet != 2 || pocet == 4 || pocet == 12",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "03:78 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 3 || pocet == 4 || pocet == 12",
+  "zmena": "2 → 3",
+  "stav": "odhalen",
+  "podrobnost": "03:78 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 1 || pocet == 4 || pocet == 12",
+  "zmena": "2 → 1",
+  "stav": "odhalen",
+  "podrobnost": "03:78 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 2 && pocet == 4 || pocet == 12",
+  "zmena": "|| → &&",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/OdkupneASplatky.dfy(20,29): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 2 || pocet != 4 || pocet == 12",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "03:79 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 2 || pocet == 5 || pocet == 12",
+  "zmena": "4 → 5",
+  "stav": "odhalen",
+  "podrobnost": "03:79 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 2 || pocet == 3 || pocet == 12",
+  "zmena": "4 → 3",
+  "stav": "odhalen",
+  "podrobnost": "03:79 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 2 || pocet == 4 && pocet == 12",
+  "zmena": "|| → &&",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/OdkupneASplatky.dfy(20,43): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 2 || pocet == 4 || pocet != 12",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "03:76 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 13",
+  "zmena": "12 → 13",
+  "stav": "odhalen",
+  "podrobnost": "03:76 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 20,
+  "funkce": "PlatnyPocetSplatek",
+  "puvodne": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12",
+  "nove": "pocet == 1 || pocet == 2 || pocet == 4 || pocet == 11",
+  "zmena": "12 → 11",
+  "stav": "odhalen",
+  "podrobnost": "03:76 počet: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| != 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 1 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 0 then 1 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 0 then 0 else Soucet(s[..|s| + 1]) + s[|s| - 1]",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 0 then 0 else Soucet(s[..|s| - 2]) + s[|s| - 1]",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 0 then 0 else Soucet(s[..|s| - 0]) + s[|s| - 1]",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) - s[|s| - 1]",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| + 1]",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 2]",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 25,
+  "funkce": "Soucet",
+  "puvodne": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]",
+  "nove": "if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 0]",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 37,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& |s| == pocet",
+  "nove": "|| |s| == pocet",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/OdkupneASplatky.dfy(38,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 37,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& |s| == pocet",
+  "nove": "&& |s| != pocet",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 38,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& Soucet(s) == rocniHalere",
+  "nove": "|| Soucet(s) == rocniHalere",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/OdkupneASplatky.dfy(38,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 38,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& Soucet(s) == rocniHalere",
+  "nove": "&& Soucet(s) != rocniHalere",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "|| (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/OdkupneASplatky.dfy(39,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 1 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 < i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 <= i <= |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "zmena": "< → <=",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 <= i < |s| ==> rocniHalere * pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "zmena": "/ → *",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet < s[i] <= rocniHalere / pocet + 1)",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] < rocniHalere / pocet + 1)",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "03:77: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere * pocet + 1)",
+  "zmena": "/ → *",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet - 1)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 2)",
+  "zmena": "1 → 2",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 39,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)",
+  "nove": "&& (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 0)",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "03:77: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 40,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |s| ==> s[i] >= s[j])",
+  "nove": "|| (forall i, j :: 0 <= i < j < |s| ==> s[i] >= s[j])",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/OdkupneASplatky.dfy(40,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 40,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |s| ==> s[i] >= s[j])",
+  "nove": "&& (forall i, j :: 1 <= i < j < |s| ==> s[i] >= s[j])",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 40,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |s| ==> s[i] >= s[j])",
+  "nove": "&& (forall i, j :: 0 < i < j < |s| ==> s[i] >= s[j])",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 40,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |s| ==> s[i] >= s[j])",
+  "nove": "&& (forall i, j :: 0 <= i <= j < |s| ==> s[i] >= s[j])",
+  "zmena": "< → <=",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 40,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |s| ==> s[i] >= s[j])",
+  "nove": "&& (forall i, j :: 0 <= i < j <= |s| ==> s[i] >= s[j])",
+  "zmena": "< → <=",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "OdkupneASplatky.dfy",
+  "radek": 40,
+  "funkce": "PlatneSplatky",
+  "puvodne": "&& (forall i, j :: 0 <= i < j < |s| ==> s[i] >= s[j])",
+  "nove": "&& (forall i, j :: 0 <= i < j < |s| ==> s[i] > s[j])",
+  "zmena": ">= → >",
+  "stav": "odhalen",
+  "podrobnost": "03:76: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 14,
+  "funkce": "Duchod",
+  "puvodne": "if n == 0 then 0.0",
+  "nove": "if n != 0 then 0.0",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 14,
+  "funkce": "Duchod",
+  "puvodne": "if n == 0 then 0.0",
+  "nove": "if n == 1 then 0.0",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 14,
+  "funkce": "Duchod",
+  "puvodne": "if n == 0 then 0.0",
+  "nove": "if n == 0 then 1.0",
+  "zmena": "0.0 → 1.0",
+  "stav": "odhalen",
+  "podrobnost": "02:62: očekáváno 9756098, vyšlo 4878049"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n + 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 2) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 0) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 1) - Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "02:62: očekáváno 9756098, vyšlo -9756098"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 1) + Mocnina(v, n + 1) * Doziti(q, x, n - 1)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "02:62: očekáváno 9756098, vyšlo 10250000"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 2) * Doziti(q, x, n - 1)",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 0) * Doziti(q, x, n - 1)",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "02:62: očekáváno 9756098, vyšlo 10000000"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) + Doziti(q, x, n - 1)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "02:62: očekáváno 9756098, vyšlo 4878049"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n + 1)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 2)",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 15,
+  "funkce": "Duchod",
+  "puvodne": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 1)",
+  "nove": "else Duchod(q, v, x, n - 1) + Mocnina(v, n - 1) * Doziti(q, x, n - 0)",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "02:62: očekáváno 9756098, vyšlo 14340875"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 48,
+  "funkce": "RocniPojistne",
+  "puvodne": "castka * JP.Hodnota(q, v, x, n) / Duchod(q, v, x, n)",
+  "nove": "castka + JP.Hodnota(q, v, x, n) / Duchod(q, v, x, n)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "02:62: očekáváno 9756098, vyšlo 10000001"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 48,
+  "funkce": "RocniPojistne",
+  "puvodne": "castka * JP.Hodnota(q, v, x, n) / Duchod(q, v, x, n)",
+  "nove": "castka * JP.Hodnota(q, v, x, n) * Duchod(q, v, x, n)",
+  "zmena": "/ → *",
+  "stav": "odhalen",
+  "podrobnost": "02:63: očekáváno 1057626, vyšlo 94551343"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 62,
+  "funkce": "RezervaVRoce",
+  "puvodne": "castka * JP.Hodnota(q, v, x + t, n - t)",
+  "nove": "castka + JP.Hodnota(q, v, x + t, n - t)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "02:72: očekáváno 0, vyšlo 37888298"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 62,
+  "funkce": "RezervaVRoce",
+  "puvodne": "castka * JP.Hodnota(q, v, x + t, n - t)",
+  "nove": "castka * JP.Hodnota(q, v, x - t, n - t)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "02:73: očekáváno 3905193, vyšlo 3760851"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 62,
+  "funkce": "RezervaVRoce",
+  "puvodne": "castka * JP.Hodnota(q, v, x + t, n - t)",
+  "nove": "castka * JP.Hodnota(q, v, x + t, n + t)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 63,
+  "funkce": "RezervaVRoce",
+  "puvodne": "- RocniPojistne(q, v, x, n, castka) * Duchod(q, v, x + t, n - t)",
+  "nove": "+ RocniPojistne(q, v, x, n, castka) * Duchod(q, v, x + t, n - t)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "02:72: očekáváno 0, vyšlo 124223406"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 63,
+  "funkce": "RezervaVRoce",
+  "puvodne": "- RocniPojistne(q, v, x, n, castka) * Duchod(q, v, x + t, n - t)",
+  "nove": "- RocniPojistne(q, v, x, n, castka) + Duchod(q, v, x + t, n - t)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "02:72: očekáváno 0, vyšlo 58113335"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 63,
+  "funkce": "RezervaVRoce",
+  "puvodne": "- RocniPojistne(q, v, x, n, castka) * Duchod(q, v, x + t, n - t)",
+  "nove": "- RocniPojistne(q, v, x, n, castka) * Duchod(q, v, x - t, n - t)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "02:73: očekáváno 3905193, vyšlo 3668568"
+ },
+ {
+  "soubor": "Rezerva.dfy",
+  "radek": 63,
+  "funkce": "RezervaVRoce",
+  "puvodne": "- RocniPojistne(q, v, x, n, castka) * Duchod(q, v, x + t, n - t)",
+  "nove": "- RocniPojistne(q, v, x, n, castka) * Duchod(q, v, x + t, n + t)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 18,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& |qNa100000| >= 1",
+  "nove": "|| |qNa100000| >= 1",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/Zaklady.dfy(19,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 18,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& |qNa100000| >= 1",
+  "nove": "&& |qNa100000| > 1",
+  "zmena": ">= → >",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 18,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& |qNa100000| >= 1",
+  "nove": "&& |qNa100000| >= 2",
+  "zmena": "1 → 2",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 18,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& |qNa100000| >= 1",
+  "nove": "&& |qNa100000| >= 0",
+  "zmena": "1 → 0",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "|| (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/Zaklady.dfy(19,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "&& (forall i :: 1 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "&& (forall i :: 0 < i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "&& (forall i :: 0 <= i <= |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "zmena": "< → <=",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "&& (forall i :: 0 <= i < |qNa100000| ==> 1 <= qNa100000[i] <= 100000)",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 < qNa100000[i] <= 100000)",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] < 100000)",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 10000)",
+  "zmena": "100000 → 10000",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 19,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100000)",
+  "nove": "&& (forall i :: 0 <= i < |qNa100000| ==> 0 <= qNa100000[i] <= 100001)",
+  "zmena": "100000 → 100001",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 20,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& qNa100000[|qNa100000| - 1] == 100000",
+  "nove": "|| qNa100000[|qNa100000| - 1] == 100000",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/Zaklady.dfy(20,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 20,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& qNa100000[|qNa100000| - 1] == 100000",
+  "nove": "&& qNa100000[|qNa100000| + 1] == 100000",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 20,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& qNa100000[|qNa100000| - 1] == 100000",
+  "nove": "&& qNa100000[|qNa100000| - 2] == 100000",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 20,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& qNa100000[|qNa100000| - 1] == 100000",
+  "nove": "&& qNa100000[|qNa100000| - 0] == 100000",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 20,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& qNa100000[|qNa100000| - 1] == 100000",
+  "nove": "&& qNa100000[|qNa100000| - 1] != 100000",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 20,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& qNa100000[|qNa100000| - 1] == 100000",
+  "nove": "&& qNa100000[|qNa100000| - 1] == 10000",
+  "zmena": "100000 → 10000",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 20,
+  "funkce": "PlatnyVstupTabulky",
+  "puvodne": "&& qNa100000[|qNa100000| - 1] == 100000",
+  "nove": "&& qNa100000[|qNa100000| - 1] == 100001",
+  "zmena": "100000 → 100001",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 25,
+  "funkce": "Tabulka",
+  "puvodne": "seq(|qNa100000|, i requires 0 <= i < |qNa100000| => qNa100000[i] as real / 100000.0)",
+  "nove": "seq(|qNa100000|, i requires 1 <= i < |qNa100000| => qNa100000[i] as real / 100000.0)",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 25,
+  "funkce": "Tabulka",
+  "puvodne": "seq(|qNa100000|, i requires 0 <= i < |qNa100000| => qNa100000[i] as real / 100000.0)",
+  "nove": "seq(|qNa100000|, i requires 0 < i < |qNa100000| => qNa100000[i] as real / 100000.0)",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 25,
+  "funkce": "Tabulka",
+  "puvodne": "seq(|qNa100000|, i requires 0 <= i < |qNa100000| => qNa100000[i] as real / 100000.0)",
+  "nove": "seq(|qNa100000|, i requires 0 <= i <= |qNa100000| => qNa100000[i] as real / 100000.0)",
+  "zmena": "< → <=",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 25,
+  "funkce": "Tabulka",
+  "puvodne": "seq(|qNa100000|, i requires 0 <= i < |qNa100000| => qNa100000[i] as real / 100000.0)",
+  "nove": "seq(|qNa100000|, i requires 0 <= i < |qNa100000| => qNa100000[i] as real * 100000.0)",
+  "zmena": "/ → *",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 25,
+  "funkce": "Tabulka",
+  "puvodne": "seq(|qNa100000|, i requires 0 <= i < |qNa100000| => qNa100000[i] as real / 100000.0)",
+  "nove": "seq(|qNa100000|, i requires 0 <= i < |qNa100000| => qNa100000[i] as real / 10000.0)",
+  "zmena": "100000.0 → 10000.0",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 31,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& |q| >= 1",
+  "nove": "|| |q| >= 1",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/Zaklady.dfy(32,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 31,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& |q| >= 1",
+  "nove": "&& |q| > 1",
+  "zmena": ">= → >",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 31,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& |q| >= 1",
+  "nove": "&& |q| >= 2",
+  "zmena": "1 → 2",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 31,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& |q| >= 1",
+  "nove": "&& |q| >= 0",
+  "zmena": "1 → 0",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "|| (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/Zaklady.dfy(32,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "&& (forall i :: 1 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "zmena": "0 → 1",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "&& (forall i :: 0 < i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "&& (forall i :: 0 <= i <= |q| ==> 0.0 <= q[i] <= 1.0)",
+  "zmena": "< → <=",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "&& (forall i :: 0 <= i < |q| ==> 1.0 <= q[i] <= 1.0)",
+  "zmena": "0.0 → 1.0",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "&& (forall i :: 0 <= i < |q| ==> 0.0 < q[i] <= 1.0)",
+  "zmena": "<= → <",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] < 1.0)",
+  "zmena": "<= → <",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 0.0)",
+  "zmena": "1.0 → 0.0",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 32,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 1.0)",
+  "nove": "&& (forall i :: 0 <= i < |q| ==> 0.0 <= q[i] <= 2.0)",
+  "zmena": "1.0 → 2.0",
+  "stav": "přežil",
+  "podrobnost": ""
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 33,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& q[|q| - 1] == 1.0",
+  "nove": "|| q[|q| - 1] == 1.0",
+  "zmena": "&& → ||",
+  "stav": "neplatný",
+  "podrobnost": "build/mutace/prace/Zaklady.dfy(33,4): Error: Ambiguous use of && and ||. Use parentheses to disambiguate."
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 33,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& q[|q| - 1] == 1.0",
+  "nove": "&& q[|q| + 1] == 1.0",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 33,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& q[|q| - 1] == 1.0",
+  "nove": "&& q[|q| - 2] == 1.0",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 33,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& q[|q| - 1] == 1.0",
+  "nove": "&& q[|q| - 0] == 1.0",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 33,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& q[|q| - 1] == 1.0",
+  "nove": "&& q[|q| - 1] != 1.0",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 33,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& q[|q| - 1] == 1.0",
+  "nove": "&& q[|q| - 1] == 0.0",
+  "zmena": "1.0 → 0.0",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 33,
+  "funkce": "PlatnaTabulka",
+  "puvodne": "&& q[|q| - 1] == 1.0",
+  "nove": "&& q[|q| - 1] == 2.0",
+  "zmena": "1.0 → 2.0",
+  "stav": "odhalen",
+  "podrobnost": "tabulka platná: očekáváno true, vyšlo false"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 41,
+  "funkce": "Diskont",
+  "puvodne": "10000.0 / (10000.0 + urokBp as real)",
+  "nove": "1000.0 / (10000.0 + urokBp as real)",
+  "zmena": "10000.0 → 1000.0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 975610"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 41,
+  "funkce": "Diskont",
+  "puvodne": "10000.0 / (10000.0 + urokBp as real)",
+  "nove": "10000.0 * (10000.0 + urokBp as real)",
+  "zmena": "/ → *",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 1025000000000000"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 41,
+  "funkce": "Diskont",
+  "puvodne": "10000.0 / (10000.0 + urokBp as real)",
+  "nove": "10000.0 / (1000.0 + urokBp as real)",
+  "zmena": "10000.0 → 1000.0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 80000000"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 41,
+  "funkce": "Diskont",
+  "puvodne": "10000.0 / (10000.0 + urokBp as real)",
+  "nove": "10000.0 / (10000.0 - urokBp as real)",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 10256410"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 46,
+  "funkce": "Mocnina",
+  "puvodne": "if n == 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "nove": "if n != 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 10000000"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 46,
+  "funkce": "Mocnina",
+  "puvodne": "if n == 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "nove": "if n == 1 then 1.0 else v * Mocnina(v, n - 1)",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 46,
+  "funkce": "Mocnina",
+  "puvodne": "if n == 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "nove": "if n == 0 then 0.0 else v * Mocnina(v, n - 1)",
+  "zmena": "1.0 → 0.0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 46,
+  "funkce": "Mocnina",
+  "puvodne": "if n == 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "nove": "if n == 0 then 2.0 else v * Mocnina(v, n - 1)",
+  "zmena": "1.0 → 2.0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19512195"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 46,
+  "funkce": "Mocnina",
+  "puvodne": "if n == 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "nove": "if n == 0 then 1.0 else v + Mocnina(v, n - 1)",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19756098"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 46,
+  "funkce": "Mocnina",
+  "puvodne": "if n == 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "nove": "if n == 0 then 1.0 else v * Mocnina(v, n + 1)",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 46,
+  "funkce": "Mocnina",
+  "puvodne": "if n == 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "nove": "if n == 0 then 1.0 else v * Mocnina(v, n - 2)",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 46,
+  "funkce": "Mocnina",
+  "puvodne": "if n == 0 then 1.0 else v * Mocnina(v, n - 1)",
+  "nove": "if n == 0 then 1.0 else v * Mocnina(v, n - 0)",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k != 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "zmena": "== → !=",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 11964367"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 1 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "zmena": "0 → 1",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 0.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "zmena": "1.0 → 0.0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 2.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "zmena": "1.0 → 2.0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19512195"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k + 1) * (1.0 - q[x + k - 1])",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 2) * (1.0 - q[x + k - 1])",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 0) * (1.0 - q[x + k - 1])",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "výpočet se zacyklil (časový limit)"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 1) + (1.0 - q[x + k - 1])",
+  "zmena": "* → +",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19512195"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (0.0 - q[x + k - 1])",
+  "zmena": "1.0 → 0.0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 0"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (2.0 - q[x + k - 1])",
+  "zmena": "1.0 → 2.0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 19512195"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 + q[x + k - 1])",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 15994146"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x - k - 1])",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k + 1])",
+  "zmena": "- → +",
+  "stav": "odhalen",
+  "podrobnost": "výpočet spadl"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 2])",
+  "zmena": "1 → 2",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 10026341"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 54,
+  "funkce": "Doziti",
+  "puvodne": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 1])",
+  "nove": "if k == 0 then 1.0 else Doziti(q, x, k - 1) * (1.0 - q[x + k - 0])",
+  "zmena": "1 → 0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 3119024"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 60,
+  "funkce": "ZaokrouhliNaHalere",
+  "puvodne": "(x + 0.5).Floor",
+  "nove": "(x - 0.5).Floor",
+  "zmena": "+ → -",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 9756097"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 60,
+  "funkce": "ZaokrouhliNaHalere",
+  "puvodne": "(x + 0.5).Floor",
+  "nove": "(x + 0.0).Floor",
+  "zmena": "0.5 → 0.0",
+  "stav": "odhalen",
+  "podrobnost": "01:61: očekáváno 9756098, vyšlo 9756097"
+ },
+ {
+  "soubor": "Zaklady.dfy",
+  "radek": 60,
+  "funkce": "ZaokrouhliNaHalere",
+  "puvodne": "(x + 0.5).Floor",
+  "nove": "(x + 1.0).Floor",
+  "zmena": "0.5 → 1.0",
+  "stav": "odhalen",
+  "podrobnost": "01:62: očekáváno 10000000, vyšlo 10000001"
+ }
+]

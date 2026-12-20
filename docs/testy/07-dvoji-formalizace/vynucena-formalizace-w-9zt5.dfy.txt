@@ -1,0 +1,135 @@
+// FORMÁLNÍ SPECIFIKACE – úprava ročního pojistného přirážkami a slevami
+// Zdroj: specifikace/06-uprava-pojistneho-prirazkami-a-slevami.md
+//
+// POZOR – VÝKLADY K POTVRZENÍ MATEMATIKEM.
+// Česká specifikace neříká všechno jednoznačně a matematik nebyl při
+// formalizaci k dispozici. Na dvou místech jsem proto zvolil výklad sám.
+// Obě místa jsou níže označená slovem VÝKLAD a žádný kontrolní příklad
+// mezi možnými výklady nerozhoduje:
+//
+//   VÝKLAD 1 (jak se přirážky a slevy skládají): každé procento se počítá
+//     ze ZÁKLADNÍHO pojistného a úpravy se sečtou. Jiné možné čtení:
+//     úpravy se uplatňují postupně, každá z už upravené částky (násobení).
+//
+//   VÝKLAD 2 („starší 60 let“): věk v celých letech je ostře větší než 60,
+//     tedy 61 a více. Jiné možné čtení: 60 a více.
+
+module UpravaPojistnehoPrirazkamiASlevamiSpec {
+  import opened Zaklady
+  import OS = OdkupneASplatkySpec
+
+  // ---------------------------------------------------------------------
+  // Výše přirážek a slev (tabulka „Přirážky a slevy“, sloupec „výše“)
+  // ---------------------------------------------------------------------
+
+  // Česky: Přirážka za rizikové povolání je 20 %.
+  const SazbaPrirazkyZaRizikovePovolani: real := 0.20
+
+  // Česky: Přirážka za věk je 10 %.
+  const SazbaPrirazkyZaVek: real := 0.10
+
+  // Česky: Sleva za roční placení je 5 %.
+  const SazbaSlevyZaRocniPlaceni: real := 0.05
+
+  // ---------------------------------------------------------------------
+  // Kdy se úprava uplatní (tabulka „Přirážky a slevy“, sloupec
+  // „kdy se uplatní“)
+  // ---------------------------------------------------------------------
+
+  // Česky: Nárok na přirážku za rizikové povolání je právě tehdy,
+  // když pojištěný má rizikové povolání.
+  predicate MaPrirazkuZaRizikovePovolani(rizikovePovolani: bool) {
+    rizikovePovolani
+  }
+
+  // Česky: Přirážka za věk se uplatní pro pojištěné starší 60 let.
+  // VÝKLAD 2: „starší 60 let“ čtu jako věk v celých letech ostře větší
+  // než 60. Pojištěný ve věku 60 přirážku nemá, ve věku 61 ji má.
+  predicate MaPrirazkuZaVek(vek: nat) {
+    vek > 60
+  }
+
+  // Česky: Sleva za roční placení se uplatní, když se pojistné platí
+  // jednou ročně, tedy když je počet splátek ročně 1.
+  predicate MaSlevuZaRocniPlaceni(pocetSplatek: nat) {
+    pocetSplatek == 1
+  }
+
+  // ---------------------------------------------------------------------
+  // Vzorce (přesně, ve zlomcích; pojistné v haléřích)
+  // ---------------------------------------------------------------------
+
+  // Česky: Částka přirážky za rizikové povolání: 20 % ze základního
+  // pojistného, když na ni má smlouva nárok, jinak nula.
+  function PrirazkaZaRizikovePovolani(zakladni: real, rizikovePovolani: bool): real {
+    if MaPrirazkuZaRizikovePovolani(rizikovePovolani)
+    then zakladni * SazbaPrirazkyZaRizikovePovolani
+    else 0.0
+  }
+
+  // Česky: Částka přirážky za věk: 10 % ze základního pojistného,
+  // když na ni má smlouva nárok, jinak nula.
+  function PrirazkaZaVek(zakladni: real, vek: nat): real {
+    if MaPrirazkuZaVek(vek)
+    then zakladni * SazbaPrirazkyZaVek
+    else 0.0
+  }
+
+  // Česky: Částka slevy za roční placení: 5 % ze základního pojistného,
+  // když na ni má smlouva nárok, jinak nula.
+  function SlevaZaRocniPlaceni(zakladni: real, pocetSplatek: nat): real {
+    if MaSlevuZaRocniPlaceni(pocetSplatek)
+    then zakladni * SazbaSlevyZaRocniPlaceni
+    else 0.0
+  }
+
+  // Česky: Výsledné pojistné vznikne ze základního pojistného uplatněním
+  // všech přirážek a slev, na které má smlouva nárok:
+  //   výsledné = základní + přirážka za rizikové povolání
+  //                       + přirážka za věk
+  //                       − sleva za roční placení
+  // VÝKLAD 1: všechna tři procenta se počítají ze základního pojistného
+  // a sčítají se. Například při všech třech úpravách najednou je výsledek
+  // základní · (1 + 0,20 + 0,10 − 0,05) = základní · 1,25,
+  // ne základní · 1,20 · 1,10 · 0,95 = základní · 1,254.
+  // Na pořadí úprav proto nezáleží.
+  function UpravenePojistne(zakladni: real, vek: nat, rizikovePovolani: bool, pocetSplatek: nat): real {
+    zakladni
+      + PrirazkaZaRizikovePovolani(zakladni, rizikovePovolani)
+      + PrirazkaZaVek(zakladni, vek)
+      - SlevaZaRocniPlaceni(zakladni, pocetSplatek)
+  }
+
+  // ---------------------------------------------------------------------
+  // Vstupy a výsledek v jednotkách, ve kterých přicházejí (haléře)
+  // ---------------------------------------------------------------------
+
+  // Česky: Povolené vstupy – základní roční pojistné není záporné
+  // a počet splátek ročně je 1, 2, 4 nebo 12 (stejné pravidlo jako ve
+  // specifikaci 03). Věk je celé číslo 0 nebo více, což zajišťuje typ nat.
+  // Rizikové povolání je ano / ne, obě hodnoty jsou povolené.
+  // Horní mez věku ani pojistného specifikace neuvádí, takže tu žádná není.
+  predicate PlatnyVstup(zakladniHalere: int, vek: nat, rizikovePovolani: bool, pocetSplatek: nat) {
+    && 0 <= zakladniHalere
+    && OS.PlatnyPocetSplatek(pocetSplatek)
+  }
+
+  // Česky: Nezaokrouhlené výsledné roční pojistné v haléřích.
+  function UpravenePojistnePresne(zakladniHalere: int, vek: nat, rizikovePovolani: bool,
+                                  pocetSplatek: nat): real
+    requires PlatnyVstup(zakladniHalere, vek, rizikovePovolani, pocetSplatek)
+  {
+    UpravenePojistne(zakladniHalere as real, vek, rizikovePovolani, pocetSplatek)
+  }
+
+  // Česky: Výsledné roční pojistné v haléřích, zaokrouhleno matematicky
+  // (od poloviny nahoru). Zaokrouhluje se jen jednou, až výsledek;
+  // jednotlivé přirážky a slevy se nezaokrouhlují.
+  function UpravenePojistneHalere(zakladniHalere: int, vek: nat, rizikovePovolani: bool,
+                                  pocetSplatek: nat): int
+    requires PlatnyVstup(zakladniHalere, vek, rizikovePovolani, pocetSplatek)
+  {
+    ZaokrouhliNaHalere(
+      UpravenePojistnePresne(zakladniHalere, vek, rizikovePovolani, pocetSplatek))
+  }
+}

@@ -45,6 +45,13 @@ python pv.py zpracuj specifikace/04-docasne-pojisteni-pro-pripad-smrti.md
                         nechá AI agenta zpracovat novou specifikaci
 ```
 
+Když sestavení C# skončí chybou „Unable to load the service index for
+source https://api.nuget.org…“ (síť bez přístupu k NuGetu): projekt žádné
+balíčky nepotřebuje, stačí o složku výš než repozitář položit soubor
+`NuGet.config` s obsahem
+`<configuration><packageSources><clear /></packageSources></configuration>`.
+Takhle byl pilot ověřen.
+
 ## Co dělá `python pv.py over`
 
 1. **Zakázané konstrukce.** V Dafny kódu nesmí být `assume`, `{:axiom}`,

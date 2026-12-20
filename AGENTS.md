@@ -4,6 +4,9 @@ Tento repozitář je pilot: pojistný matematik píše specifikace česky
 v Markdownu a AI z nich dělá formálně dokázaný kód. Jsi ta AI.
 Důvěra v celý řetězec stojí na tom, že tato pravidla dodržíš.
 
+Jedna specifikace popisuje jednu ohraničenou kalkulační metodu. Nedokazuje
+se výpočet celé smlouvy ani řetězení metod; to zůstává v běžném C#.
+
 ## Kdo co vlastní
 
 | složka | kdo ji píše | smíš ji měnit? |

@@ -25,6 +25,21 @@ dotnet/              vygenerovaný C# + tenká ruční fasáda (decimal, Kč, %)
 kontrolní příklady ze specifikací se pustí proti hotové C# knihovně
 ```
 
+## Rozsah: jedna metoda, ne celá smlouva
+
+Cílem není dokázat výpočet celé pojistné smlouvy. Dokazuje se vždy **jedna
+kalkulační metoda**: jeden konkrétní, ohraničený způsob výpočtu s jasnými
+vstupy a výstupem. Taková metoda je jeden článek v řetězci kalkulačních
+metod.
+
+- Jedna specifikace = jedna metoda (nebo malá skupina, která k sobě patří).
+- Řetězení metod, pořadí volání a práce s daty smlouvy zůstává v běžném C#
+  a testuje se běžně.
+- Dokázaná metoda zaručuje svůj výsledek jen tehdy, když dostane vstupy
+  v povoleném rozsahu. Ten proto za běhu hlídá fasáda.
+- Co se mezi metodami předává (zaokrouhlená, nebo přesná hodnota), musí
+  říct specifikace každé metody.
+
 ## Rychlý start
 
 Potřebuješ:

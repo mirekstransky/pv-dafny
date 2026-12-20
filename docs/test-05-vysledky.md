@@ -69,7 +69,11 @@ Kde se zasekl:
 
 - Specifikaci psal autor testu, ne pojistný matematik. Jestli tak úplnou
   specifikaci napíše aktuár, test neověřil.
-- Výpočet je pořád učebnicový: celé roky, žádná data, žádné změny smlouvy.
+- Výpočet je učebnicový. To, že neřeší celou smlouvu (data, změny během
+  trvání, řetězení výpočtů), ale není nedostatek testu: cílem pilotu je
+  dokazovat jednotlivé ohraničené kalkulační metody, ne celý řetězec.
+  Otevřené zůstává jen to, jak si povedou metody, které uvnitř pracují
+  s necelými roky nebo s interpolací.
 - Jeden běh jednoho modelu. Jiný model nebo jiný běh může dopadnout jinak.
 - Poměr práce: na zhruba 230 řádků implementace připadlo přes 350 řádků
   nových pomocných tvrzení.

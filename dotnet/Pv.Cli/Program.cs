@@ -182,6 +182,9 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
                 tabulka, katalog, Vezmi(h, "produkt"), Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"),
                 Cele(h, "doba placení"), Des(h, "pojistná částka Kč"), Cele(h, "rok")));
 
+        case "MesicniDuchod":
+            return Kc(Kalkulace.MesicniDuchod(Des(h, "měsíční splátka Kč"), Cele(h, "doba"), Des(h, "úrok %")));
+
         default:
             return null;
     }
@@ -242,6 +245,14 @@ static int Kontroly(UmrtnostniTabulka tabulka)
         ("zillmerovaná rezerva: záporná pojistná částka", () => Kalkulace.PrubehZillmerovaneRezervy(tabulka, katalog, produkt, 2.5m, 40, 20, 20, -1m)),
         ("zillmerovaná rezerva: rok za koncem pojistné doby", () => Kalkulace.ZillmerovaRezerva(tabulka, katalog, produkt, 2.5m, 40, 20, 20, 100_000m, 21)),
         ("zillmerovaná rezerva: záporný rok", () => Kalkulace.ZillmerovaRezerva(tabulka, katalog, produkt, 2.5m, 40, 20, 20, 100_000m, -1)),
+
+        // Specifikace 06: měsíční jistý důchod
+        ("měsíční důchod: záporná splátka", () => Kalkulace.MesicniDuchod(-0.01m, 10, 2.5m)),
+        ("měsíční důchod: splátka na desetiny haléře", () => Kalkulace.MesicniDuchod(1_000.001m, 10, 2.5m)),
+        ("měsíční důchod: doba 0 let", () => Kalkulace.MesicniDuchod(1_000m, 0, 2.5m)),
+        ("měsíční důchod: doba 51 let", () => Kalkulace.MesicniDuchod(1_000m, 51, 2.5m)),
+        ("měsíční důchod: záporná úroková míra", () => Kalkulace.MesicniDuchod(1_000m, 10, -0.01m)),
+        ("měsíční důchod: úroková míra na tisíciny procenta", () => Kalkulace.MesicniDuchod(1_000m, 10, 2.555m)),
     };
 
     var selhalo = 0;

@@ -131,6 +131,31 @@ public static class Kalkulace
         return NaKc(halere.Select(rok));
     }
 
+    /// <summary>
+    /// Současná hodnota jistého důchodu placeného měsíčně předem po dobu
+    /// <paramref name="doba"/> let (specifikace 06).
+    /// Kontroluje totéž, co v Dafny říká predikát
+    /// MesicniJistyDuchodSpec.PlatnyVstup: splátka není záporná, doba je
+    /// 1 až 50 let, úroková míra není záporná.
+    /// </summary>
+    public static decimal MesicniDuchod(decimal mesicniSplatkaKc, int doba, decimal urokProcent)
+    {
+        var splatka = NaHalere(mesicniSplatkaKc, nameof(mesicniSplatkaKc));
+        if (splatka < 0)
+        {
+            throw new ArgumentException("Měsíční splátka nesmí být záporná.", nameof(mesicniSplatkaKc));
+        }
+
+        if (doba < 1 || doba > 50)
+        {
+            throw new ArgumentException("Doba musí být 1 až 50 let.", nameof(doba));
+        }
+
+        var urokBp = NaBazickeBody(urokProcent, nameof(urokProcent));
+        var halere = global::MesicniJistyDuchod.__default.Vypocti(splatka, doba, urokBp);
+        return NaKc(halere);
+    }
+
     // ------------------------------------------------------------------
     // Kontroly předpokladů a převody jednotek
     // ------------------------------------------------------------------

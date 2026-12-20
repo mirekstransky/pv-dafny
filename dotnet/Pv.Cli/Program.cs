@@ -103,7 +103,9 @@ static int Priklady(string cestaJson, UmrtnostniTabulka tabulka, KatalogNakladu 
         string ocekavano, spocteno;
         try
         {
-            ocekavano = Normalizuj(Vezmi(h, "očekáváno Kč"));
+            ocekavano = vypocet == "RedukovanaPojistnaCastka" && JeKodRedukce(Vezmi(h, "očekáváno Kč").Trim())
+                ? Vezmi(h, "očekáváno Kč").Trim()
+                : Normalizuj(Vezmi(h, "očekáváno Kč"));
             var vysledek = Spocti(vypocet, h, tabulka, katalog);
             if (vysledek is null)
             {
@@ -182,6 +184,19 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
                 tabulka, katalog, Vezmi(h, "produkt"), Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"),
                 Cele(h, "doba placení"), Des(h, "pojistná částka Kč"), Cele(h, "rok")));
 
+        case "RedukovanaPojistnaCastka":
+        {
+            var redukce = Kalkulace.RedukovanaPojistnaCastka(
+                tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč"),
+                Cele(h, "rok"));
+            return redukce.Stav switch
+            {
+                StavRedukce.PrilisBrzy => "PRILIS-BRZY",
+                StavRedukce.PodMinimem => "POD-MINIMEM",
+                _ => Kc(redukce.CastkaKc!.Value),
+            };
+        }
+
         default:
             return null;
     }
@@ -242,6 +257,19 @@ static int Kontroly(UmrtnostniTabulka tabulka)
         ("zillmerovaná rezerva: záporná pojistná částka", () => Kalkulace.PrubehZillmerovaneRezervy(tabulka, katalog, produkt, 2.5m, 40, 20, 20, -1m)),
         ("zillmerovaná rezerva: rok za koncem pojistné doby", () => Kalkulace.ZillmerovaRezerva(tabulka, katalog, produkt, 2.5m, 40, 20, 20, 100_000m, 21)),
         ("zillmerovaná rezerva: záporný rok", () => Kalkulace.ZillmerovaRezerva(tabulka, katalog, produkt, 2.5m, 40, 20, 20, 100_000m, -1)),
+
+        // Specifikace 06: redukce pojistné částky
+        ("redukce: rok rovný pojistné době", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000m, 20)),
+        ("redukce: rok za koncem pojistné doby", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000m, 21)),
+        ("redukce: rok rovný pojistné době (doba 1 rok)", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 1, 1_000_000m, 1)),
+        ("redukce: záporný rok", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000m, -1)),
+        ("redukce: věk + doba mimo tabulku", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 90, 20, 1_000_000m, 5)),
+        ("redukce: doba 0 let", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 0, 1_000_000m, 0)),
+        ("redukce: záporný věk", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, -1, 10, 1_000_000m, 5)),
+        ("redukce: záporná pojistná částka", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, -1m, 5)),
+        ("redukce: částka na desetiny haléře", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000.001m, 5)),
+        ("redukce: záporná úroková míra", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, -1m, 40, 20, 1_000_000m, 5)),
+        ("redukce: úroková míra na tisíciny procenta", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.555m, 40, 20, 1_000_000m, 5)),
     };
 
     var selhalo = 0;
@@ -282,6 +310,10 @@ static string BezMezer(string text) => text.Replace(" ", "").Replace("\u00A0", "
 static decimal CtiCislo(string text) =>
     decimal.Parse(BezMezer(text).Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
         CultureInfo.InvariantCulture);
+
+// Specifikace 06: ve sloupci „očekáváno Kč“ je buď částka, nebo jeden z kódů,
+// kterými výpočet říká, že redukci provést nelze.
+static bool JeKodRedukce(string text) => text is "PRILIS-BRZY" or "POD-MINIMEM";
 
 // Očekávanou hodnotu přečte a znovu vypíše, aby nezáleželo na mezerách.
 static string Normalizuj(string text) => string.Join("; ", text.Split(';').Select(c => Kc(CtiCislo(c))));

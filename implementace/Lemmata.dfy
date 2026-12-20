@@ -279,6 +279,106 @@ module Algebra {
   {
     reveal VzorecRezervy();
   }
+
+  // -------------------------------------------------------------------
+  // Redukce pojistné částky (specifikace 06)
+  // -------------------------------------------------------------------
+
+  // Podíl nezáporného čitatele a kladného jmenovatele není záporný.
+  lemma PodilJeNezaporny(a: real, d: real)
+    requires 0.0 <= a
+    requires 0.0 < d
+    ensures 0.0 <= a / d
+  {
+    PodilRosteSCitatelem(0.0, a, d);
+    assert 0.0 / d == 0.0;
+  }
+
+  // Podíl dvou kladných čísel je kladný.
+  lemma PodilJeKladny(a: real, d: real)
+    requires 0.0 < a
+    requires 0.0 < d
+    ensures 0.0 < a / d
+  {
+    var p := a / d;
+    assert p * d == a;
+    if p <= 0.0 {
+      NezapornySoucin(0.0 - p, d);
+      assert (0.0 - p) * d == 0.0 - p * d;
+      assert false;
+    }
+  }
+
+  // Redukovaná částka nepřevýší původní pojistnou částku:
+  //   R = (S·A_t − P·ä_t) / A_t  <=  S,   kde P = S·A_0 / ä_0.
+  // Je-li S kladná, je R ostře nižší (odečítá se kladné budoucí pojistné).
+  // Značení: a0, d0 jsou A a ä na počátku, aZbyva, dZbyva pro zbývající dobu.
+  lemma AlgebraRedukceNeprevysiCastku(s: real, a0: real, d0: real, aZbyva: real, dZbyva: real)
+    requires 0.0 <= s
+    requires 0.0 < a0
+    requires 1.0 <= d0
+    requires 0.0 < aZbyva
+    requires 1.0 <= dZbyva
+    ensures (s * aZbyva - VzorecNetto(s, a0, d0) * dZbyva) / aZbyva <= s
+    ensures 0.0 < s ==> (s * aZbyva - VzorecNetto(s, a0, d0) * dZbyva) / aZbyva < s
+  {
+    var p := VzorecNetto(s, a0, d0);
+    assert p == s * a0 / d0 by {
+      reveal VzorecNetto();
+    }
+    NezapornySoucin(s, a0);
+    PodilJeNezaporny(s * a0, d0);
+    assert 0.0 <= p;
+    NezapornySoucin(p, dZbyva);
+    var c := p * dZbyva;
+    assert 0.0 <= c;
+    var w := s * aZbyva - c;
+    var r := w / aZbyva;
+    assert r * aZbyva == w;
+    if s < r {
+      BS.KladnySoucin(r - s, aZbyva);
+      assert (r - s) * aZbyva == r * aZbyva - s * aZbyva;
+      assert false;
+    }
+    if 0.0 < s {
+      BS.KladnySoucin(s, a0);
+      PodilJeKladny(s * a0, d0);
+      assert 0.0 < p;
+      BS.KladnySoucin(p, dZbyva);
+      assert 0.0 < c;
+      if s <= r {
+        NezapornySoucin(r - s, aZbyva);
+        assert (r - s) * aZbyva == r * aZbyva - s * aZbyva;
+        assert false;
+      }
+    }
+  }
+
+  // Částka c, která nepřevyšuje R = V / A, se dá z rezervy V zaplatit:
+  //   c · A <= V.
+  lemma AlgebraRezervaStaci(c: real, r: real, w: real, a: real)
+    requires 0.0 < a
+    requires r == w / a
+    requires c <= r
+    ensures c * a <= w
+  {
+    assert r * a == w;
+    NezapornySoucin(r - c, a);
+    assert (r - c) * a == r * a - c * a;
+  }
+
+  // Na částku c vyšší než R = V / A rezerva V nestačí:
+  //   c · A > V.
+  lemma AlgebraRezervaNestaci(c: real, r: real, w: real, a: real)
+    requires 0.0 < a
+    requires r == w / a
+    requires r < c
+    ensures w < c * a
+  {
+    assert r * a == w;
+    BS.KladnySoucin(c - r, a);
+    assert (c - r) * a == c * a - r * a;
+  }
 }
 
 // Tvrzení o funkcích ze specifikace. Úpravy součinů dodává výslovně
@@ -289,6 +389,7 @@ module Lemmata {
   import JP = JednorazovePojistneSpec
   import RS = RezervaSpec
   import BS = BruttoPojistneAZillmerovanaRezervaSpec
+  import RC = RedukcePojistneCastkySpec
 
   lemma MocninaJedna(v: real)
     ensures Mocnina(v, 1) == v
@@ -672,5 +773,85 @@ module Lemmata {
     assert RS.Duchod(q, v, x + n, 0) == 0.0;
     AlgebraZillmerNaKonci(castka, beta, gama,
                           BS.BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama));
+  }
+
+  // -------------------------------------------------------------------
+  // Redukce pojistné částky (specifikace 06)
+  // -------------------------------------------------------------------
+
+  // Zaokrouhlení na celé koruny dolů dá násobek 100 haléřů, který není
+  // vyšší než původní číslo a je od něj vzdálen méně než o korunu.
+  lemma NaCeleKorunyDoluVlastnosti(r: real)
+    ensures RC.NaCeleKorunyDolu(r) % 100 == 0
+    ensures RC.NaCeleKorunyDolu(r) as real <= r
+    ensures r < (RC.NaCeleKorunyDolu(r) + 100) as real
+  {
+    var k := (r / 100.0).Floor;
+    assert k as real <= r / 100.0 < k as real + 1.0;
+    assert RC.NaCeleKorunyDolu(r) == k * 100;
+  }
+
+  // S minimem (celé koruny) je jedno, jestli se porovnává číslo před
+  // zaokrouhlením, nebo zaokrouhlené na celé koruny dolů.
+  lemma NaCeleKorunyDoluAMinimum(r: real)
+    ensures r < RC.MinimalniCastkaHalere as real
+       <==> RC.NaCeleKorunyDolu(r) < RC.MinimalniCastkaHalere
+  {
+    var k := (r / 100.0).Floor;
+    assert k as real <= r / 100.0 < k as real + 1.0;
+    assert RC.NaCeleKorunyDolu(r) == k * 100;
+    assert RC.MinimalniCastkaHalere == 10000 * 100;
+  }
+
+  // Redukovaná částka před zaokrouhlením nepřevýší původní pojistnou
+  // částku; je-li pojistná částka kladná, je ostře nižší.
+  lemma RedukceNeprevysiCastku(q: seq<real>, v: real, x: nat, n: nat, castka: real, t: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 < v <= 1.0
+    requires 1 <= n
+    requires x + n <= |q|
+    requires t < n
+    requires 0.0 <= castka
+    ensures RC.RedukovanaCastka(q, v, x, n, castka, t) <= castka
+    ensures 0.0 < castka ==> RC.RedukovanaCastka(q, v, x, n, castka, t) < castka
+  {
+    RC.HodnotaJeKladna(q, v, x, n);
+    RS.DuchodJeAsponJedna(q, v, x, n);
+    RC.HodnotaJeKladna(q, v, x + t, n - t);
+    RS.DuchodJeAsponJedna(q, v, x + t, n - t);
+    RocniPojistneJeVzorec(q, v, x, n, castka);
+    assert RC.RedukovanaCastka(q, v, x, n, castka, t)
+        == (castka * JP.Hodnota(q, v, x + t, n - t)
+              - RS.RocniPojistne(q, v, x, n, castka) * RS.Duchod(q, v, x + t, n - t))
+           / JP.Hodnota(q, v, x + t, n - t);
+    AlgebraRedukceNeprevysiCastku(castka, JP.Hodnota(q, v, x, n), RS.Duchod(q, v, x, n),
+                                  JP.Hodnota(q, v, x + t, n - t), RS.Duchod(q, v, x + t, n - t));
+  }
+
+  // Redukovaná částka zaokrouhlená na celé koruny dolů se z rezervy dá
+  // zaplatit, částka o korunu (100 haléřů) vyšší už ne:
+  //   c · A(x+t, n−t) <= V_t < (c + 100) · A(x+t, n−t).
+  lemma ZaokrouhlenaRedukceARezerva(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat,
+                                    castkaHalere: int, rok: nat)
+    requires RC.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere, rok)
+    ensures RC.RezervaStaciNa(qNa100000, urokBp, vek, doba, castkaHalere, rok,
+              RC.NaCeleKorunyDolu(RC.RedukovanaCastkaPresne(qNa100000, urokBp, vek, doba, castkaHalere, rok)))
+    ensures !RC.RezervaStaciNa(qNa100000, urokBp, vek, doba, castkaHalere, rok,
+              RC.NaCeleKorunyDolu(RC.RedukovanaCastkaPresne(qNa100000, urokBp, vek, doba, castkaHalere, rok)) + 100)
+  {
+    TabulkaJePlatna(qNa100000);
+    DiskontJeMeziNulouAJednou(urokBp);
+    RC.HodnotaJeKladna(Tabulka(qNa100000), Diskont(urokBp), vek + rok, doba - rok);
+    var a := RC.HodnotaPoRedukci(qNa100000, urokBp, vek, doba, castkaHalere, rok);
+    var w := RC.RezervaPresne(qNa100000, urokBp, vek, doba, castkaHalere, rok);
+    var r := RC.RedukovanaCastkaPresne(qNa100000, urokBp, vek, doba, castkaHalere, rok);
+    assert 0.0 < a;
+    assert r == w / a;
+    var c := RC.NaCeleKorunyDolu(r);
+    NaCeleKorunyDoluVlastnosti(r);
+    AlgebraRezervaStaci(c as real, r, w, a);
+    AlgebraRezervaNestaci((c + 100) as real, r, w, a);
+    assert c as real * a <= w;
+    assert w < (c + 100) as real * a;
   }
 }

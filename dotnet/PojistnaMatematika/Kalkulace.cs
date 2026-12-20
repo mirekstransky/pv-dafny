@@ -131,6 +131,38 @@ public static class Kalkulace
         return NaKc(halere.Select(rok));
     }
 
+    /// <summary>
+    /// Redukce pojistné částky (převod do splaceného stavu) ke konci roku
+    /// <paramref name="rok"/> (specifikace 06). Vstupy jsou údaje původního
+    /// pojištění; rok je 0 až <c>doba − 1</c>.
+    /// </summary>
+    public static VysledekRedukce RedukovanaPojistnaCastka(
+        UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc, int rok)
+    {
+        // Totéž, co v Dafny říká RedukcePojistneCastkySpec.PlatnyVstup:
+        // smlouva jako ve specifikaci 01 a rok 0 až doba − 1.
+        var (urokBp, castka) = ZkontrolujSmlouvu(tabulka, urokProcent, vek, doba, castkaKc);
+        if (rok < 0 || rok >= doba)
+        {
+            throw new ArgumentException(
+                $"Rok {rok} není pro redukci platný (0 až {doba - 1}).", nameof(rok));
+        }
+
+        var vysledek = global::RedukcePojistneCastky.__default.Vypocti(
+            tabulka.Hodnoty, urokBp, vek, doba, castka, rok);
+        if (vysledek.is_PrilisBrzy)
+        {
+            return new VysledekRedukce(StavRedukce.PrilisBrzy, null);
+        }
+
+        if (vysledek.is_PodMinimem)
+        {
+            return new VysledekRedukce(StavRedukce.PodMinimem, null);
+        }
+
+        return new VysledekRedukce(StavRedukce.Provedena, NaKc(vysledek.dtor_castkaHalere));
+    }
+
     // ------------------------------------------------------------------
     // Kontroly předpokladů a převody jednotek
     // ------------------------------------------------------------------
@@ -233,3 +265,23 @@ public static class Kalkulace
 
     private static decimal NaKc(BigInteger halere) => (decimal)halere / 100m;
 }
+
+/// <summary>Jak dopadla redukce pojistné částky (specifikace 06).</summary>
+public enum StavRedukce
+{
+    /// <summary>Redukce se provede, nová pojistná částka je v <see cref="VysledekRedukce.CastkaKc"/>.</summary>
+    Provedena,
+
+    /// <summary>Redukci provést nelze, pojištění trvá méně než dva roky (kód PRILIS-BRZY).</summary>
+    PrilisBrzy,
+
+    /// <summary>Redukci provést nelze, redukovaná částka by byla nižší než 10 000 Kč (kód POD-MINIMEM).</summary>
+    PodMinimem,
+}
+
+/// <summary>
+/// Výsledek redukce pojistné částky (specifikace 06): právě jedna ze tří
+/// možností. <see cref="CastkaKc"/> je vyplněná jen při stavu
+/// <see cref="StavRedukce.Provedena"/> a je v celých korunách.
+/// </summary>
+public readonly record struct VysledekRedukce(StavRedukce Stav, decimal? CastkaKc);

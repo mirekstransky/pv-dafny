@@ -29,11 +29,14 @@ produktu. Hodnoty jsou v bazických bodech (1 bod = 0,01 %).
 
 ### Pravidla pro katalog
 
-1. Každý kód produktu je v katalogu nejvýše jednou.
+1. Každý kód produktu je v katalogu nejvýše jednou. Kódy se porovnávají
+   přesně, znak po znaku (záleží na velikosti písmen).
 2. `α` a `γ` jsou mezi 0 % a 100 % včetně.
 3. `β` je aspoň 0 % a ostře menší než 100 %.
+4. Hodnoty jsou celé bazické body.
 
-S neplatným katalogem ani s produktem, který v katalogu není, se nesmí počítat.
+Neplatný katalog se musí odmítnout hned při načtení, stejně jako neplatná
+úmrtnostní tabulka. S produktem, který v katalogu není, se nesmí počítat.
 
 ## Vzorce
 
@@ -45,13 +48,13 @@ Princip ekvivalence (současná hodnota pojistného = současná hodnota plněn�
 a všech nákladů):
 
 ```
-B · ä(x, m) = S · A(x, n) + α · S + β · B · ä(x, m) + γ · S · ä(x, m)
+B · ä(x, m) = S · A(x, n) + α · S + β · B · ä(x, m) + γ · S · ä(x, n)
 ```
 
 Z toho roční brutto pojistné:
 
 ```
-B = S · ( A(x, n) + α + γ · ä(x, m) ) / ( (1 − β) · ä(x, m) )
+B = S · ( A(x, n) + α + γ · ä(x, n) ) / ( (1 − β) · ä(x, m) )
 ```
 
 Rezerva před zastropením na konci roku `t`: budoucí plnění a budoucí správní
@@ -85,6 +88,7 @@ V_t = max(0, W_t)
 
 - Brutto pojistné se zaokrouhlí matematicky na haléře.
 - Rezerva se počítá z **nezaokrouhleného** brutto pojistného.
+- Rezerva se nejdřív zastropí nulou a pak zaokrouhlí matematicky na haléře.
 
 ## Co musí vždy platit
 

@@ -8,6 +8,7 @@
 // Každé tvrzení je malé a samostatné, aby ho stroj ověřil spolehlivě.
 module Algebra {
   import opened Zaklady
+  import BS = BruttoPojistneAZillmerovanaRezervaSpec
 
   // Jeden krok výpočtu odzadu. Implementace volá přesně tyto dvě funkce.
 
@@ -111,6 +112,173 @@ module Algebra {
     SoucinPravdepodobnosti(v, w);
     assert KrokHodnoty(v, qx, dalsi) == v * w;
   }
+
+  // -------------------------------------------------------------------
+  // Brutto pojistné a zillmerovaná rezerva (specifikace 05)
+  // -------------------------------------------------------------------
+
+  // Vzorce specifikace 05 jako kroky výpočtu. Implementace volá přesně
+  // tyto funkce; že se rovnají vzorcům ve formální specifikaci, říkají
+  // tvrzení BruttoJeVzorec, NettoJeVzorec a RezervaJeVzorec v modulu Lemmata.
+
+  // B = S · (A + α + γ·ä_n) / ((1 − β)·ä_m)
+  opaque function VzorecBrutto(s: real, a: real, alfa: real, beta: real, gama: real,
+                               an: real, am: real): real
+    requires beta < 1.0
+    requires 1.0 <= am
+  {
+    BS.KladnySoucin(1.0 - beta, am);
+    s * (a + alfa + gama * an) / ((1.0 - beta) * am)
+  }
+
+  // Netto pojistné:   S·A / ä_m
+  opaque function VzorecNetto(s: real, a: real, am: real): real
+    requires 1.0 <= am
+  {
+    s * a / am
+  }
+
+  // W = S·A + γ·S·ä − (1 − β)·B·ä_z
+  opaque function VzorecRezervy(s: real, a: real, beta: real, gama: real,
+                                an: real, b: real, az: real): real
+  {
+    s * a + gama * s * an - (1.0 - beta) * b * az
+  }
+
+  // Podíl se nezmenší, když se zvětší čitatel (jmenovatel je kladný).
+  lemma PodilRosteSCitatelem(a: real, b: real, d: real)
+    requires a <= b
+    requires 0.0 < d
+    ensures a / d <= b / d
+  {
+    var pa := a / d;
+    var pb := b / d;
+    assert pa * d == a;
+    assert pb * d == b;
+    if pb < pa {
+      BS.KladnySoucin(pa - pb, d);
+      assert (pa - pb) * d == pa * d - pb * d;
+      assert false;
+    }
+  }
+
+  // Podíl se nezmenší, když se zmenší kladný jmenovatel (čitatel není záporný).
+  lemma PodilKlesaSJmenovatelem(a: real, d1: real, d2: real)
+    requires 0.0 <= a
+    requires 0.0 < d1 <= d2
+    ensures a / d2 <= a / d1
+  {
+    var p1 := a / d1;
+    var p2 := a / d2;
+    assert p1 * d1 == a;
+    assert p2 * d2 == a;
+    if p1 < p2 {
+      if p1 < 0.0 {
+        BS.KladnySoucin(0.0 - p1, d1);
+        assert (0.0 - p1) * d1 == 0.0 - p1 * d1;
+        assert false;
+      }
+      NezapornySoucin(p1, d2 - d1);
+      assert p1 * (d2 - d1) == p1 * d2 - p1 * d1;
+      BS.KladnySoucin(p2 - p1, d2);
+      assert (p2 - p1) * d2 == p2 * d2 - p1 * d2;
+      assert false;
+    }
+  }
+
+  // Brutto pojistné není nižší než netto pojistné pro tutéž dobu placení
+  // a netto pojistné není záporné:
+  //   0  <=  S·A / ä_m  <=  S·(A + α + γ·ä_n) / ((1 − β)·ä_m)
+  // Čitatel se náklady α, γ nezmenší, jmenovatel se náklady β nezvětší.
+  lemma AlgebraBruttoNeniNizsiNezNetto(s: real, a: real, alfa: real, beta: real, gama: real,
+                                       an: real, am: real)
+    requires 0.0 <= s
+    requires 0.0 <= a
+    requires 0.0 <= alfa
+    requires 0.0 <= beta < 1.0
+    requires 0.0 <= gama
+    requires 0.0 <= an
+    requires 1.0 <= am
+    ensures 0.0 <= VzorecNetto(s, a, am)
+    ensures VzorecNetto(s, a, am) <= VzorecBrutto(s, a, alfa, beta, gama, an, am)
+  {
+    var d := (1.0 - beta) * am;
+    BS.KladnySoucin(1.0 - beta, am);
+    SoucinNeprevysiCinitel(am, 1.0 - beta);
+    assert am * (1.0 - beta) == d;
+    assert 0.0 < d <= am;
+
+    var netto := s * a;
+    var brutto := s * (a + alfa + gama * an);
+    NezapornySoucin(s, a);
+    NezapornySoucin(gama, an);
+    NezapornySoucin(s, alfa + gama * an);
+    assert brutto == netto + s * (alfa + gama * an);
+    assert 0.0 <= netto <= brutto;
+
+    PodilRosteSCitatelem(0.0, netto, am);
+    assert 0.0 / am == 0.0;
+    PodilKlesaSJmenovatelem(netto, d, am);
+    PodilRosteSCitatelem(netto, brutto, d);
+    assert 0.0 <= netto / am <= brutto / d;
+
+    assert VzorecNetto(s, a, am) == netto / am by {
+      reveal VzorecNetto();
+    }
+    assert VzorecBrutto(s, a, alfa, beta, gama, an, am) == brutto / d by {
+      reveal VzorecBrutto();
+    }
+  }
+
+  // Bez nákladů (α = β = γ = 0) zbude ze vzorce pro brutto pojistné
+  // netto pojistné S·A / ä.
+  lemma AlgebraBruttoBezNakladu(s: real, a: real, an: real, am: real)
+    requires 1.0 <= am
+    ensures VzorecBrutto(s, a, 0.0, 0.0, 0.0, an, am) == VzorecNetto(s, a, am)
+  {
+    reveal VzorecBrutto();
+    reveal VzorecNetto();
+  }
+
+  // Bez nákladů zbude z rezervy před zastropením netto rezerva S·A − P·ä.
+  lemma AlgebraRezervyBezNakladu(s: real, a: real, an: real, b: real, az: real)
+    ensures VzorecRezervy(s, a, 0.0, 0.0, an, b, az) == s * a - b * az
+  {
+    reveal VzorecRezervy();
+  }
+
+  // W_0 = −α·S: na počátku se budoucí pojistné (po odečtení inkasních
+  // nákladů) rovná plnění, správním nákladům a počátečním nákladům.
+  lemma AlgebraZillmerNaPocatku(s: real, a: real, alfa: real, beta: real, gama: real,
+                                an: real, am: real)
+    requires beta < 1.0
+    requires 1.0 <= am
+    ensures VzorecRezervy(s, a, beta, gama, an, VzorecBrutto(s, a, alfa, beta, gama, an, am), am)
+         == 0.0 - alfa * s
+  {
+    var d := (1.0 - beta) * am;
+    BS.KladnySoucin(1.0 - beta, am);
+    var c := s * (a + alfa + gama * an);
+    var b := VzorecBrutto(s, a, alfa, beta, gama, an, am);
+    assert b == c / d by {
+      reveal VzorecBrutto();
+    }
+    assert (c / d) * d == c;
+    assert b * d == c;
+    assert (1.0 - beta) * b * am == b * d;
+    assert c == s * a + alfa * s + gama * s * an;
+    assert VzorecRezervy(s, a, beta, gama, an, b, am)
+        == s * a + gama * s * an - (1.0 - beta) * b * am by {
+      reveal VzorecRezervy();
+    }
+  }
+
+  // W_n = S: na konci je A = 1 a oba důchody jsou nulové.
+  lemma AlgebraZillmerNaKonci(s: real, beta: real, gama: real, b: real)
+    ensures VzorecRezervy(s, 1.0, beta, gama, 0.0, b, 0.0) == s
+  {
+    reveal VzorecRezervy();
+  }
 }
 
 // Tvrzení o funkcích ze specifikace. Úpravy součinů dodává výslovně
@@ -120,6 +288,7 @@ module Lemmata {
   import opened Algebra
   import JP = JednorazovePojistneSpec
   import RS = RezervaSpec
+  import BS = BruttoPojistneAZillmerovanaRezervaSpec
 
   lemma MocninaJedna(v: real)
     ensures Mocnina(v, 1) == v
@@ -316,5 +485,192 @@ module Lemmata {
   {
     HodnotaNaKonci(q, v, x + n);
     assert RS.Duchod(q, v, x + n, 0) == 0.0;
+  }
+
+  // -------------------------------------------------------------------
+  // Brutto pojistné a zillmerovaná rezerva (specifikace 05)
+  // -------------------------------------------------------------------
+
+  // Zaokrouhlení nezáporného čísla není záporné.
+  lemma ZaokrouhleniNezapornehoCisla(x: real)
+    requires 0.0 <= x
+    ensures 0 <= ZaokrouhliNaHalere(x)
+  {
+  }
+
+  // Zaokrouhlení zachovává pořadí.
+  lemma ZaokrouhleniJeNeklesajici(a: real, b: real)
+    requires a <= b
+    ensures ZaokrouhliNaHalere(a) <= ZaokrouhliNaHalere(b)
+  {
+  }
+
+  // „Zastropit nulou a pak zaokrouhlit“ dá totéž jako „zaokrouhlit
+  // a pak zastropit nulou“.
+  lemma ZaokrouhleniZastropeneho(w: real)
+    ensures ZaokrouhliNaHalere(BS.Max(0.0, w))
+         == (if ZaokrouhliNaHalere(w) < 0 then 0 else ZaokrouhliNaHalere(w))
+  {
+  }
+
+  // Vzorec pro B ve formální specifikaci je přesně krok VzorecBrutto.
+  // (Předpoklad 1 <= ä(x, m) plyne z RS.DuchodJeAsponJedna; je tu jen proto,
+  // aby šel závěr vůbec zapsat.)
+  lemma BruttoJeVzorec(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
+                       alfa: real, beta: real, gama: real)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires 1 <= m <= n
+    requires x + n <= |q|
+    requires beta < 1.0
+    requires 1.0 <= RS.Duchod(q, v, x, m)
+    ensures BS.BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)
+         == VzorecBrutto(castka, JP.Hodnota(q, v, x, n), alfa, beta, gama,
+                         RS.Duchod(q, v, x, n), RS.Duchod(q, v, x, m))
+  {
+    reveal VzorecBrutto();
+  }
+
+  // Netto pojistné pro dobu placení m je přesně krok VzorecNetto.
+  lemma NettoJeVzorec(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires 1 <= m <= n
+    requires x + n <= |q|
+    requires 1.0 <= RS.Duchod(q, v, x, m)
+    ensures BS.NettoPojistneProDobuPlaceni(q, v, x, n, m, castka)
+         == VzorecNetto(castka, JP.Hodnota(q, v, x, n), RS.Duchod(q, v, x, m))
+  {
+    reveal VzorecNetto();
+  }
+
+  // Roční netto pojistné ze specifikace 02 je tentýž krok s m = n.
+  lemma RocniPojistneJeVzorec(q: seq<real>, v: real, x: nat, n: nat, castka: real)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires 1 <= n
+    requires x + n <= |q|
+    requires 1.0 <= RS.Duchod(q, v, x, n)
+    ensures RS.RocniPojistne(q, v, x, n, castka)
+         == VzorecNetto(castka, JP.Hodnota(q, v, x, n), RS.Duchod(q, v, x, n))
+  {
+    reveal VzorecNetto();
+  }
+
+  // Vzorec pro W_t ve formální specifikaci je přesně krok VzorecRezervy.
+  lemma RezervaJeVzorec(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
+                        alfa: real, beta: real, gama: real, t: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires 1 <= m <= n
+    requires x + n <= |q|
+    requires beta < 1.0
+    requires t <= n
+    ensures BS.RezervaPredZastropenim(q, v, x, n, m, castka, alfa, beta, gama, t)
+         == VzorecRezervy(castka, JP.Hodnota(q, v, x + t, n - t), beta, gama,
+                          RS.Duchod(q, v, x + t, n - t),
+                          BS.BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama),
+                          RS.Duchod(q, v, x + t, BS.ZbyvajiciDobaPlaceni(m, t)))
+  {
+    reveal VzorecRezervy();
+  }
+
+  // Brutto pojistné není nižší než netto pojistné pro tutéž dobu placení
+  // a netto pojistné není záporné.
+  lemma BruttoNeniNizsiNezNetto(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
+                                alfa: real, beta: real, gama: real)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v <= 1.0
+    requires 1 <= m <= n
+    requires x + n <= |q|
+    requires 0.0 <= castka
+    requires 0.0 <= alfa
+    requires 0.0 <= beta < 1.0
+    requires 0.0 <= gama
+    ensures 0.0 <= BS.NettoPojistneProDobuPlaceni(q, v, x, n, m, castka)
+    ensures BS.NettoPojistneProDobuPlaceni(q, v, x, n, m, castka)
+         <= BS.BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama)
+  {
+    HodnotaVMezich(q, v, x, n);
+    RS.DuchodJeAsponJedna(q, v, x, n);
+    RS.DuchodJeAsponJedna(q, v, x, m);
+    BruttoJeVzorec(q, v, x, n, m, castka, alfa, beta, gama);
+    NettoJeVzorec(q, v, x, n, m, castka);
+    AlgebraBruttoNeniNizsiNezNetto(castka, JP.Hodnota(q, v, x, n), alfa, beta, gama,
+                                   RS.Duchod(q, v, x, n), RS.Duchod(q, v, x, m));
+  }
+
+  // Při nulových nákladech a době placení rovné pojistné době se brutto
+  // pojistné rovná ročnímu netto pojistnému ze specifikace 02.
+  lemma BruttoBezNakladuJeNetto(q: seq<real>, v: real, x: nat, n: nat, castka: real)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires 1 <= n
+    requires x + n <= |q|
+    ensures BS.BruttoPojistne(q, v, x, n, n, castka, 0.0, 0.0, 0.0)
+         == RS.RocniPojistne(q, v, x, n, castka)
+  {
+    RS.DuchodJeAsponJedna(q, v, x, n);
+    BruttoJeVzorec(q, v, x, n, n, castka, 0.0, 0.0, 0.0);
+    RocniPojistneJeVzorec(q, v, x, n, castka);
+    AlgebraBruttoBezNakladu(castka, JP.Hodnota(q, v, x, n), RS.Duchod(q, v, x, n),
+                            RS.Duchod(q, v, x, n));
+  }
+
+  // Při nulových nákladech a době placení rovné pojistné době je rezerva
+  // před zastropením rovna netto rezervě ze specifikace 02.
+  lemma ZillmerBezNakladuJeNettoRezerva(q: seq<real>, v: real, x: nat, n: nat, castka: real, t: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires 1 <= n
+    requires x + n <= |q|
+    requires t <= n
+    ensures BS.RezervaPredZastropenim(q, v, x, n, n, castka, 0.0, 0.0, 0.0, t)
+         == RS.RezervaVRoce(q, v, x, n, castka, t)
+  {
+    BruttoBezNakladuJeNetto(q, v, x, n, castka);
+    RezervaJeVzorec(q, v, x, n, n, castka, 0.0, 0.0, 0.0, t);
+    assert BS.ZbyvajiciDobaPlaceni(n, t) == n - t;
+    AlgebraRezervyBezNakladu(castka, JP.Hodnota(q, v, x + t, n - t), RS.Duchod(q, v, x + t, n - t),
+                             RS.RocniPojistne(q, v, x, n, castka), RS.Duchod(q, v, x + t, n - t));
+  }
+
+  // W_0 = −α·S (rezerva před zastropením na počátku jsou neumořené
+  // počáteční náklady).
+  lemma ZillmerNaPocatku(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
+                         alfa: real, beta: real, gama: real)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires 1 <= m <= n
+    requires x + n <= |q|
+    requires beta < 1.0
+    ensures BS.RezervaPredZastropenim(q, v, x, n, m, castka, alfa, beta, gama, 0)
+         == 0.0 - alfa * castka
+  {
+    RS.DuchodJeAsponJedna(q, v, x, m);
+    BruttoJeVzorec(q, v, x, n, m, castka, alfa, beta, gama);
+    RezervaJeVzorec(q, v, x, n, m, castka, alfa, beta, gama, 0);
+    assert BS.ZbyvajiciDobaPlaceni(m, 0) == m;
+    AlgebraZillmerNaPocatku(castka, JP.Hodnota(q, v, x, n), alfa, beta, gama,
+                            RS.Duchod(q, v, x, n), RS.Duchod(q, v, x, m));
+  }
+
+  // W_n = S (na konci pojistné doby je rezerva před zastropením rovna
+  // pojistné částce).
+  lemma ZillmerNaKonci(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
+                       alfa: real, beta: real, gama: real)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires 1 <= m <= n
+    requires x + n <= |q|
+    requires beta < 1.0
+    ensures BS.RezervaPredZastropenim(q, v, x, n, m, castka, alfa, beta, gama, n) == castka
+  {
+    RezervaJeVzorec(q, v, x, n, m, castka, alfa, beta, gama, n);
+    HodnotaNaKonci(q, v, x + n);
+    assert BS.ZbyvajiciDobaPlaceni(m, n) == 0;
+    assert RS.Duchod(q, v, x + n, 0) == 0.0;
+    AlgebraZillmerNaKonci(castka, beta, gama,
+                          BS.BruttoPojistne(q, v, x, n, m, castka, alfa, beta, gama));
   }
 }

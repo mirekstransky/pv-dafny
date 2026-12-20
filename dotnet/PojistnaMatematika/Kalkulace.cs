@@ -84,9 +84,90 @@ public static class Kalkulace
         return halere.CloneAsArray().Select(NaKc).ToList();
     }
 
+    /// <summary>
+    /// Roční brutto pojistné smíšeného pojištění placeného prvních
+    /// <paramref name="dobaPlaceni"/> let (specifikace 05).
+    /// </summary>
+    public static decimal BruttoPojistne(
+        UmrtnostniTabulka tabulka, KatalogNakladu katalog, string produkt,
+        decimal urokProcent, int vek, int doba, int dobaPlaceni, decimal castkaKc)
+    {
+        var (kod, urokBp, castka) = ZkontrolujSmlouvuSNaklady(
+            tabulka, katalog, produkt, urokProcent, vek, doba, dobaPlaceni, castkaKc);
+        var halere = global::BruttoPojistneAZillmerovanaRezerva.__default.BruttoPojistne(
+            tabulka.Hodnoty, katalog.Polozky, kod, urokBp, vek, doba, dobaPlaceni, castka);
+        return NaKc(halere);
+    }
+
+    /// <summary>
+    /// Zillmerovaná brutto rezerva na konci každého roku 0 … doba (specifikace 05).
+    /// Výsledek má <c>doba + 1</c> prvků; index je rok.
+    /// </summary>
+    public static IReadOnlyList<decimal> PrubehZillmerovaneRezervy(
+        UmrtnostniTabulka tabulka, KatalogNakladu katalog, string produkt,
+        decimal urokProcent, int vek, int doba, int dobaPlaceni, decimal castkaKc)
+    {
+        var (kod, urokBp, castka) = ZkontrolujSmlouvuSNaklady(
+            tabulka, katalog, produkt, urokProcent, vek, doba, dobaPlaceni, castkaKc);
+        var halere = global::BruttoPojistneAZillmerovanaRezerva.__default.PrubehRezervy(
+            tabulka.Hodnoty, katalog.Polozky, kod, urokBp, vek, doba, dobaPlaceni, castka);
+        return halere.CloneAsArray().Select(NaKc).ToList();
+    }
+
+    /// <summary>Zillmerovaná brutto rezerva na konci roku <paramref name="rok"/> (specifikace 05).</summary>
+    public static decimal ZillmerovaRezerva(
+        UmrtnostniTabulka tabulka, KatalogNakladu katalog, string produkt,
+        decimal urokProcent, int vek, int doba, int dobaPlaceni, decimal castkaKc, int rok)
+    {
+        var (kod, urokBp, castka) = ZkontrolujSmlouvuSNaklady(
+            tabulka, katalog, produkt, urokProcent, vek, doba, dobaPlaceni, castkaKc);
+        if (rok < 0 || rok > doba)
+        {
+            throw new ArgumentException($"Rok {rok} je mimo pojistnou dobu (0 až {doba}).", nameof(rok));
+        }
+
+        var halere = global::BruttoPojistneAZillmerovanaRezerva.__default.PrubehRezervy(
+            tabulka.Hodnoty, katalog.Polozky, kod, urokBp, vek, doba, dobaPlaceni, castka);
+        return NaKc(halere.Select(rok));
+    }
+
     // ------------------------------------------------------------------
     // Kontroly předpokladů a převody jednotek
     // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Kontroluje totéž, co v Dafny říká predikát
+    /// BruttoPojistneAZillmerovanaRezervaSpec.PlatnyVstup: smlouva jako ve
+    /// specifikaci 01, produkt je v katalogu a doba placení je aspoň 1 rok
+    /// a nejvýše pojistná doba. Platnost katalogu zaručuje typ
+    /// <see cref="KatalogNakladu"/>; hledání produktu dělá dokázaný kód.
+    /// </summary>
+    private static (Dafny.ISequence<Dafny.Rune> Kod, BigInteger UrokBp, BigInteger CastkaHalere) ZkontrolujSmlouvuSNaklady(
+        UmrtnostniTabulka tabulka, KatalogNakladu katalog, string produkt,
+        decimal urokProcent, int vek, int doba, int dobaPlaceni, decimal castkaKc)
+    {
+        var (urokBp, castka) = ZkontrolujSmlouvu(tabulka, urokProcent, vek, doba, castkaKc);
+        ArgumentNullException.ThrowIfNull(katalog);
+        ArgumentNullException.ThrowIfNull(produkt);
+
+        if (!katalog.Obsahuje(produkt))
+        {
+            throw new ArgumentException($"Produkt „{produkt}“ není v katalogu nákladů.", nameof(produkt));
+        }
+
+        if (dobaPlaceni < 1)
+        {
+            throw new ArgumentException("Doba placení musí být aspoň 1 rok.", nameof(dobaPlaceni));
+        }
+
+        if (dobaPlaceni > doba)
+        {
+            throw new ArgumentException(
+                $"Doba placení ({dobaPlaceni}) nesmí být delší než pojistná doba ({doba}).", nameof(dobaPlaceni));
+        }
+
+        return (KatalogNakladu.NaKod(produkt), urokBp, castka);
+    }
 
     /// <summary>
     /// Kontroluje totéž, co v Dafny říká predikát

@@ -1,7 +1,7 @@
 # 05 – Brutto pojistné a zillmerovaná rezerva při zkrácené době placení
 
 Autor: pojistný matematik
-Stav: čeká na zpracování
+Stav: zpracováno
 
 ## Co se počítá
 

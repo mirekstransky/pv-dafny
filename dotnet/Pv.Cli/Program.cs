@@ -1,8 +1,11 @@
 // Konzole pilotu. Volá ji `pv.py`, ale jde spustit i ručně:
 //
 //   Pv.Cli ukazka   <tabulka.csv>
-//   Pv.Cli priklady <priklady.json> <tabulka.csv>
+//   Pv.Cli priklady <priklady.json> <tabulka.csv> [katalog-nakladu.csv]
 //   Pv.Cli kontroly <tabulka.csv>
+//
+// Katalog nákladů (specifikace 05) se bez posledního argumentu hledá jako
+// soubor `katalog-nakladu.csv` ve stejné složce jako úmrtnostní tabulka.
 //
 // Používá jen veřejnou fasádu PojistnaMatematika.Kalkulace – stejně, jako
 // by ji používala jakákoli jiná aplikace v C#.
@@ -21,7 +24,7 @@ if (args.Length >= 2 && args[0] == "ukazka")
 
 if (args.Length >= 3 && args[0] == "priklady")
 {
-    return Priklady(args[1], UmrtnostniTabulka.NactiCsv(args[2]));
+    return Priklady(args[1], UmrtnostniTabulka.NactiCsv(args[2]), NactiKatalog(args[2], args.Length >= 4 ? args[3] : null));
 }
 
 if (args.Length >= 2 && args[0] == "kontroly")
@@ -29,8 +32,14 @@ if (args.Length >= 2 && args[0] == "kontroly")
     return Kontroly(UmrtnostniTabulka.NactiCsv(args[1]));
 }
 
-Console.Error.WriteLine("Použití: Pv.Cli ukazka <tabulka.csv> | priklady <priklady.json> <tabulka.csv> | kontroly <tabulka.csv>");
+Console.Error.WriteLine("Použití: Pv.Cli ukazka <tabulka.csv> | priklady <priklady.json> <tabulka.csv> [katalog.csv] | kontroly <tabulka.csv>");
 return 2;
+
+// Katalog nákladů: výslovně zadaný soubor, jinak `katalog-nakladu.csv`
+// vedle úmrtnostní tabulky. Neplatný katalog se odmítne hned tady.
+static KatalogNakladu NactiKatalog(string cestaTabulky, string? cestaKatalogu) =>
+    KatalogNakladu.NactiCsv(cestaKatalogu
+        ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(cestaTabulky))!, "katalog-nakladu.csv"));
 
 // ---------------------------------------------------------------------
 // ukazka: výpočet pro jednu vzorovou smlouvu
@@ -70,7 +79,7 @@ static int Ukazka(UmrtnostniTabulka tabulka)
 // ---------------------------------------------------------------------
 // priklady: kontrolní příklady matematika ze specifikací
 // ---------------------------------------------------------------------
-static int Priklady(string cestaJson, UmrtnostniTabulka tabulka)
+static int Priklady(string cestaJson, UmrtnostniTabulka tabulka, KatalogNakladu katalog)
 {
     using var dokument = JsonDocument.Parse(File.ReadAllText(cestaJson));
     int sedi = 0, nesedi = 0, ceka = 0;
@@ -95,7 +104,7 @@ static int Priklady(string cestaJson, UmrtnostniTabulka tabulka)
         try
         {
             ocekavano = Normalizuj(Vezmi(h, "očekáváno Kč"));
-            var vysledek = Spocti(vypocet, h, tabulka);
+            var vysledek = Spocti(vypocet, h, tabulka, katalog);
             if (vysledek is null)
             {
                 ceka++;
@@ -131,7 +140,7 @@ static int Priklady(string cestaJson, UmrtnostniTabulka tabulka)
 
 // Vrací výsledek jako text ve stejném tvaru jako sloupec „očekáváno Kč“,
 // nebo null, když výpočet tohoto jména v knihovně (zatím) není.
-static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTabulka tabulka)
+static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTabulka tabulka, KatalogNakladu katalog)
 {
     switch (vypocet)
     {
@@ -163,6 +172,16 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
             return string.Join("; ",
                 Kalkulace.Splatky(Des(h, "roční pojistné Kč"), Cele(h, "počet splátek")).Select(Kc));
 
+        case "BruttoPojistne":
+            return Kc(Kalkulace.BruttoPojistne(
+                tabulka, katalog, Vezmi(h, "produkt"), Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"),
+                Cele(h, "doba placení"), Des(h, "pojistná částka Kč")));
+
+        case "ZillmerovaRezerva":
+            return Kc(Kalkulace.ZillmerovaRezerva(
+                tabulka, katalog, Vezmi(h, "produkt"), Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"),
+                Cele(h, "doba placení"), Des(h, "pojistná částka Kč"), Cele(h, "rok")));
+
         default:
             return null;
     }
@@ -173,6 +192,11 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
 // ---------------------------------------------------------------------
 static int Kontroly(UmrtnostniTabulka tabulka)
 {
+    // Malý platný katalog pro kontroly smluv podle specifikace 05.
+    const string produkt = "BEZ-NAKLADU";
+    const string hlavicka = "produkt;alfa_bp;beta_bp;gama_bp";
+    var katalog = KatalogNakladu.ZPolozek(new[] { (produkt, 0, 0, 0), ("S-NAKLADY", 350, 500, 15) });
+
     var kontroly = new (string Popis, Action Akce)[]
     {
         ("věk + doba mimo tabulku", () => Kalkulace.JednorazovePojistne(tabulka, 2.5m, 90, 20, 100_000m)),
@@ -190,6 +214,34 @@ static int Kontroly(UmrtnostniTabulka tabulka)
         ("tabulka nekončí hodnotou 100 000", () => UmrtnostniTabulka.ZHodnot(new[] { 100, 200, 99_999 })),
         ("tabulka s hodnotou nad 100 000", () => UmrtnostniTabulka.ZHodnot(new[] { 100, 100_001, 100_000 })),
         ("tabulka se zápornou hodnotou", () => UmrtnostniTabulka.ZHodnot(new[] { -1, 100_000 })),
+
+        // Specifikace 05: katalog nákladů
+        ("katalog s opakovaným kódem produktu", () => KatalogNakladu.ZPolozek(new[] { ("A", 100, 100, 10), ("B", 0, 0, 0), ("A", 200, 200, 20) })),
+        ("katalog s α nad 100 %", () => KatalogNakladu.ZPolozek(new[] { ("A", 10_001, 0, 0) })),
+        ("katalog se zápornou α", () => KatalogNakladu.ZPolozek(new[] { ("A", -1, 0, 0) })),
+        ("katalog s β rovnou 100 %", () => KatalogNakladu.ZPolozek(new[] { ("A", 0, 10_000, 0) })),
+        ("katalog se zápornou β", () => KatalogNakladu.ZPolozek(new[] { ("A", 0, -1, 0) })),
+        ("katalog s γ nad 100 %", () => KatalogNakladu.ZPolozek(new[] { ("A", 0, 0, 10_001) })),
+        ("katalog se zápornou γ", () => KatalogNakladu.ZPolozek(new[] { ("A", 0, 0, -1) })),
+        ("katalog s náklady na desetiny bazického bodu", () => KatalogNakladu.ZRadku(new[] { hlavicka, "A;350,5;500;15" })),
+        ("katalog s chybějícím sloupcem", () => KatalogNakladu.ZRadku(new[] { hlavicka, "A;350;500" })),
+        ("katalog bez hlavičky", () => KatalogNakladu.ZRadku(new[] { "A;350;500;15" })),
+        ("katalog (CSV) s opakovaným kódem produktu", () => KatalogNakladu.ZRadku(new[] { hlavicka, "A;350;500;15", "A;350;500;15" })),
+
+        // Specifikace 05: smlouva
+        ("produkt, který v katalogu není", () => Kalkulace.BruttoPojistne(tabulka, katalog, "NEEXISTUJE", 2.5m, 40, 20, 20, 100_000m)),
+        ("kód produktu s jinou velikostí písmen", () => Kalkulace.BruttoPojistne(tabulka, katalog, "bez-nakladu", 2.5m, 40, 20, 20, 100_000m)),
+        ("kód produktu s mezerou navíc", () => Kalkulace.PrubehZillmerovaneRezervy(tabulka, katalog, "BEZ-NAKLADU ", 2.5m, 40, 20, 20, 100_000m)),
+        ("doba placení 0 let", () => Kalkulace.BruttoPojistne(tabulka, katalog, produkt, 2.5m, 40, 20, 0, 100_000m)),
+        ("doba placení delší než pojistná doba", () => Kalkulace.BruttoPojistne(tabulka, katalog, produkt, 2.5m, 40, 20, 21, 100_000m)),
+        ("doba placení delší než pojistná doba (rezerva)", () => Kalkulace.PrubehZillmerovaneRezervy(tabulka, katalog, produkt, 2.5m, 40, 20, 21, 100_000m)),
+        ("brutto pojistné: věk + doba mimo tabulku", () => Kalkulace.BruttoPojistne(tabulka, katalog, produkt, 2.5m, 90, 20, 10, 100_000m)),
+        ("brutto pojistné: doba 0 let", () => Kalkulace.BruttoPojistne(tabulka, katalog, produkt, 2.5m, 40, 0, 0, 100_000m)),
+        ("brutto pojistné: záporný věk", () => Kalkulace.BruttoPojistne(tabulka, katalog, produkt, 2.5m, -1, 10, 10, 100_000m)),
+        ("brutto pojistné: záporná úroková míra", () => Kalkulace.BruttoPojistne(tabulka, katalog, produkt, -1m, 40, 20, 20, 100_000m)),
+        ("zillmerovaná rezerva: záporná pojistná částka", () => Kalkulace.PrubehZillmerovaneRezervy(tabulka, katalog, produkt, 2.5m, 40, 20, 20, -1m)),
+        ("zillmerovaná rezerva: rok za koncem pojistné doby", () => Kalkulace.ZillmerovaRezerva(tabulka, katalog, produkt, 2.5m, 40, 20, 20, 100_000m, 21)),
+        ("zillmerovaná rezerva: záporný rok", () => Kalkulace.ZillmerovaRezerva(tabulka, katalog, produkt, 2.5m, 40, 20, 20, 100_000m, -1)),
     };
 
     var selhalo = 0;

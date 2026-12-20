@@ -1,0 +1,2 @@
+# Dafny projekt: formální specifikace + implementace s důkazy.
+includes = ["formalni/*.dfy", "implementace/*.dfy"]

@@ -153,8 +153,8 @@ Tabulka vznikne jen tehdy, když projde dokázaným validátorem. Neplatný vstu
   Pomohlo oddělit čistou algebru do malých tvrzení (`Algebra` v
   `implementace/Lemmata.dfy`). Současná verze prošla 60 semínky z 60.
   Při povýšení verze Dafny se s tím ale musí počítat.
-- **Lemmata jsou delší než kód.** Implementace jednorázového pojistného má
-  kolem 20 řádků, pomocná tvrzení přes 200. Píše je AI, ale někdo je udržuje.
+- **Lemmata jsou delší než kód.** Tři implementace mají dohromady kolem
+  250 řádků, pomocná tvrzení přes 300. Píše je AI, ale někdo je udržuje.
 - **Kontrolní hodnoty** v pilotu nespočítal matematik v Excelu, ale skript
   `nastroje/kontrolni_vypocet.py` (přesné zlomky, přímo ze sum). Dva příklady
   u každého pojistného jdou ověřit z hlavy a jsou tak popsané ve specifikaci.

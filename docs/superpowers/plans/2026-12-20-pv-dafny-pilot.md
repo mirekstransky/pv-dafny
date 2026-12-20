@@ -48,8 +48,8 @@ formalni/Zaklady.dfy                    tabulka, diskont, dožití, zaokrouhlen�
 formalni/JednorazovePojistne.dfy
 formalni/Rezerva.dfy
 formalni/OdkupneASplatky.dfy
-implementace/Tabulka.dfy                ověřený validátor tabulky
-implementace/Lemmata.dfy                pomocná tvrzení (rekurze, meze)
+implementace/OvereniTabulky.dfy         ověřený validátor tabulky
+implementace/Lemmata.dfy                pomocná tvrzení (moduly Algebra a Lemmata)
 implementace/JednorazovePojistne.dfy
 implementace/Rezerva.dfy
 implementace/OdkupneASplatky.dfy
@@ -111,7 +111,7 @@ ukazky-selhani/02-chybna-specifikace/
 **Files:** `implementace/*.dfy`
 
 **Produces (volá fasáda; `int`/`nat` → `BigInteger`, `seq<int>` → `ISequence<BigInteger>`):**
-- `Tabulka.JePlatna(qNa100000: seq<int>) returns (ok: bool)` — `ensures ok <==> PlatnyVstupTabulky(qNa100000)`
+- `OvereniTabulky.JePlatna(qNa100000: seq<int>) returns (ok: bool)` — `ensures ok <==> PlatnyVstupTabulky(qNa100000)`
 - `JednorazovePojistne.Vypocti(qNa100000, urokBp, vek, doba, castkaHalere) returns (h: int)` — `ensures h == Spec…Halere(...)`, `ensures 0 <= h <= castkaHalere`
 - `Rezerva.RocniPojistne(...) returns (h: int)` — rovná se specifikaci
 - `Rezerva.Prubeh(...) returns (r: seq<int>)` — `|r| == doba + 1`, každý prvek se rovná `RezervaHalere`, `r[0] == 0`, `r[doba] == castkaHalere`
@@ -135,7 +135,7 @@ ukazky-selhani/02-chybna-specifikace/
   - `IReadOnlyList<decimal> PrubehRezervy(…stejné parametry…)`
   - `decimal Odkupne(decimal rezervaKc, int rok, decimal srazkaProcent)`
   - `IReadOnlyList<decimal> Splatky(decimal rocniPojistneKc, int pocetSplatek)`
-- Konzole: `ukazka`, `priklady <soubor.json>` (návratový kód 1, když některý příklad nesedí).
+- Konzole: `ukazka <tabulka>`, `priklady <soubor.json> <tabulka>` (návratový kód 1, když některý příklad nesedí), `kontroly <tabulka>`.
 
 - [ ] Fasáda kontroluje všechny předpoklady Dafny metod za běhu a hází `ArgumentException`.
 - [ ] Konzole `priklady`: pro každý řádek vypíše OK / NESEDÍ (očekáváno × spočteno); neznámý výpočet = „čeká na zpracování“.
@@ -159,7 +159,7 @@ ukazky-selhani/02-chybna-specifikace/
 **Files:** `ukazky-selhani/01-chybna-implementace/JednorazovePojistne.chybne.dfy`, `ukazky-selhani/02-chybna-specifikace/{specifikace.md, Odkupne.dfy}`
 
 - [ ] 01: kopie implementace s jedním posunutým indexem → `dafny verify` musí selhat.
-- [ ] 02: formální specifikace odkupného s `rok <= 2` místo `rok < 2`, implementace dokázaná proti ní → `dafny verify` projde, kontrolní příklad pro rok 2 nesedí (`dafny run`).
+- [ ] 02: formální specifikace odkupného s `rok <= 2` místo `rok < 2`, implementace dokázaná proti ní → `dafny verify` projde, kontrolní příklad pro rok 2 nesedí (překlad do C# a spuštění přes `pv.py selhani`).
 - [ ] Commit.
 
 ## Task 8: Pravidla pro agenta, průvodce, závěrečné ověření

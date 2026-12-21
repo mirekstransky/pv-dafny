@@ -63,3 +63,14 @@ Výpočet: `JednorazovePojistne`
 | 40 | 20 | 2,5 | 1 000 000,00 | 621 117,03 |
 | 30 | 30 | 2 | 500 000,00 | 282 231,10 |
 | 55 | 45 | 1,5 | 250 000,00 | 170 585,52 |
+| 100 | 1 | 2,5 | 100 000,00 | 97 560,98 |
+| 40 | 20 | 2,5 | 0,00 | 0,00 |
+| 40 | 0 | 2,5 | 100 000,00 | ODMÍTNOUT |
+| 90 | 20 | 2,5 | 100 000,00 | ODMÍTNOUT |
+| 100 | 2 | 2,5 | 100 000,00 | ODMÍTNOUT |
+| 40 | 20 | -0,01 | 100 000,00 | ODMÍTNOUT |
+| 40 | 20 | 2,5 | -0,01 | ODMÍTNOUT |
+
+Řádky s `ODMÍTNOUT` jsou vstupy mimo povolený rozsah. Výpočet je nesmí
+spočítat, musí je odmítnout. Řádek s věkem 100 a dobou 1 je naopak poslední
+vstup, který se do tabulky ještě vejde.

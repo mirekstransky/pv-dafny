@@ -16,7 +16,8 @@ se výpočet celé smlouvy ani řetězení metod; to zůstává v běžném C#.
 | `pv.py`, `dfyconfig.toml` | člověk | **NE.** |
 | `formalni/` | ty | ano – nový soubor pro novou specifikaci. Existující soubor jen když to zadání výslovně žádá, a vždy to nahlas řekni. |
 | `implementace/` | ty | ano |
-| `dotnet/PojistnaMatematika/Kalkulace.cs`, `dotnet/Pv.Cli/Program.cs` | ty | ano, jen přidat napojení nového výpočtu |
+| `dotnet/PojistnaMatematika/Kalkulace.cs`, `dotnet/Pv.Cli/Program.cs` | ty | ano, jen přidat napojení nového výpočtu. Existující řádek změň jen když to jinak nejde, a nahlas to řekni. |
+| nový soubor v `dotnet/PojistnaMatematika/` | ty | ano, pro nový typ (například načítání nových dat); ohlas ho ve zprávě |
 | `dotnet/PojistnaMatematika/Generated/`, `build/` | stroj | negeneruj ručně, vzniká při `python pv.py over` |
 
 ## Co je zakázané vždy
@@ -53,7 +54,14 @@ Zadání má tvar „zpracuj `specifikace/NN-nazev.md`“.
    - veřejná metoda v `Kalkulace.cs`, která za běhu zkontroluje totéž co
      `PlatnyVstup` a jen převede jednotky (Kč ↔ haléře, % ↔ bazické body),
    - větev ve funkci `Spocti` v `Pv.Cli/Program.cs`; jméno se musí přesně
-     shodovat s řádkem ``Výpočet: `Jmeno` `` ve specifikaci.
+     shodovat s řádkem ``Výpočet: `Jmeno` `` ve specifikaci,
+   - když výsledek není číslo, ale kód (například `PRILIS-BRZY`), vrať ho ze
+     `Spocti` jako text a doplň ho do funkce `JeKodVysledku`,
+   - nový druh dat z tabulek „Platná data“ / „Neplatná data“ napoj ve funkci
+     `PrijmeData`.
+
+   Druhy tabulek s příklady (`Výpočet` včetně `ODMÍTNOUT`, `Protipříklad`,
+   `Platná data`, `Neplatná data`) popisuje `docs/sablona-specifikace.md`.
 6. **Ověř**: `python pv.py over`. Opakuj kroky 3–5, dokud neprojde všech
    šest kroků a u nové specifikace nejsou všechny příklady `OK`.
 7. **Odevzdej zprávu** pro člověka, který formální specifikaci schvaluje:

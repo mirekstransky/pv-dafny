@@ -96,14 +96,17 @@ def cislo(text: str) -> str:
     return text.replace(" ", "").replace("\u00a0", "").replace(",", ".")
 
 
-def halere(text: str) -> int:
-    return round(float(cislo(text)) * 100) if "." not in cislo(text) else int(cislo(text).replace(".", ""))
-
-
-def body(text: str) -> int:
+def setiny(text: str) -> int:
+    """Číslo s nejvýše dvěma desetinnými místy jako celé setiny (haléře, bazické body)."""
     cast = cislo(text)
-    cela, _, des = cast.partition(".")
-    return int(cela) * 100 + int((des + "00")[:2])
+    zaporne = cast.startswith("-")
+    cela, _, des = cast.lstrip("-").partition(".")
+    hodnota = int(cela) * 100 + int((des + "00")[:2])
+    return -hodnota if zaporne else hodnota
+
+
+halere = setiny
+body = setiny
 
 
 def sestav_zkousku() -> tuple[str, list[tuple[str, str]]]:
@@ -124,11 +127,56 @@ def sestav_zkousku() -> tuple[str, list[tuple[str, str]]]:
         pridej(f"náklady {k[0]} platné", f"BS.PlatneNaklady(BS.Naklady({k[1]}, {k[2]}, {k[3]}))", "true")
     pridej("tabulka platná", "PlatnyVstupTabulky(Q) && PlatnaTabulka(Tabulka(Q))", "true")
 
+    def nat(text: str) -> bool:
+        return not cislo(text).startswith("-")
+
+    def penize(text: str) -> bool:
+        """Jde částku nebo procenta zapsat v celých haléřích / bazických bodech?"""
+        return len(cislo(text).partition(".")[2]) <= 2
+
+    def smlouva(h: dict) -> str | None:
+        """Vstupy smíšeného pojištění v jednotkách formální specifikace, nebo None."""
+        if not (nat(h["věk"]) and nat(h["doba"]) and penize(h["úrok %"]) and penize(h["pojistná částka Kč"])):
+            return None
+        return f'Q, {body(h["úrok %"])}, {h["věk"]}, {h["doba"]}, {halere(h["pojistná částka Kč"])}'
+
     for p in pv.nacti_priklady():
         h, kde = p["hodnoty"], f'{p["soubor"][:2]}:{p["radek"]}'
-        vypocet = p["vypocet"]
+        vypocet, druh = p["vypocet"], p.get("druh", "vypocet")
+        odmitnout = h.get("očekáváno Kč", "").strip() == "ODMÍTNOUT"
+
+        if druh in ("platna-data", "neplatna-data"):
+            cekam = "true" if druh == "platna-data" else "false"
+            if vypocet == "UmrtnostniTabulka":
+                text = h["hodnoty na 100 000"].strip()
+                hodnoty = [] if text in ("", "prázdná") else [cislo(c) for c in text.split(";")]
+                tab = "[" + ", ".join(hodnoty) + "]"
+                if not hodnoty:
+                    tab = "(var prazdna: seq<int> := []; prazdna)"
+                pridej(f"{kde} tabulka", f"PlatnyVstupTabulky({tab})", cekam)
+                pridej(f"{kde} tabulka ve zlomcích", f"PlatnaTabulka(Tabulka({tab}))", cekam)
+            elif vypocet == "KatalogNakladu":
+                radky = [r.strip().split(";") for r in h["řádky katalogu"].split("/")]
+                kat = "[" + ", ".join(f'BS.PolozkaKatalogu("{r[0]}", BS.Naklady({r[1]}, {r[2]}, {r[3]}))'
+                                      for r in radky) + "]"
+                pridej(f"{kde} katalog", f"BS.PlatnyKatalog({kat})", cekam)
+            continue
+
+        if druh == "protipriklad":
+            if vypocet == "Splatky":
+                splatky = "[" + ", ".join(str(halere(c)) for c in h["nesprávný výsledek Kč"].split(";")) + "]"
+                pridej(f"{kde} protipříklad",
+                       f'OS.PlatneSplatky({splatky}, {halere(h["roční pojistné Kč"])}, {h["počet splátek"]})', "false")
+            continue
+
         if vypocet in ("JednorazovePojistne", "RocniPojistne", "Rezerva"):
-            arg = f'Q, {body(h["úrok %"])}, {h["věk"]}, {h["doba"]}, {halere(h["pojistná částka Kč"])}'
+            arg = smlouva(h)
+            if arg is None:
+                continue
+            if odmitnout:
+                podminka = f"JP.PlatnyVstup({arg})" + (f' && {h["rok"]} <= {h["doba"]}' if vypocet == "Rezerva" else "")
+                pridej(f"{kde} odmítnout", podminka, "false")
+                continue
             pridej(f"{kde} vstup", f"JP.PlatnyVstup({arg})", "true")
             if vypocet == "JednorazovePojistne":
                 pridej(kde, f"JP.Halere({arg})", str(halere(h["očekáváno Kč"])))
@@ -137,17 +185,30 @@ def sestav_zkousku() -> tuple[str, list[tuple[str, str]]]:
             else:
                 pridej(kde, f'RS.RezervaHalere({arg}, {h["rok"]})', str(halere(h["očekáváno Kč"])))
         elif vypocet == "Odkupne":
+            if odmitnout:
+                continue  # rozsah srážky je předpoklad funkce, ne predikát; hlídá ho fasáda
             pridej(kde, f'OS.Odkupne({halere(h["rezerva Kč"])}, {h["rok"]}, {body(h["srážka %"])})',
                    str(halere(h["očekáváno Kč"])))
         elif vypocet == "Splatky":
-            splatky = "[" + ", ".join(str(halere(c)) for c in h["očekáváno Kč"].split(";")) + "]"
             pocet = h["počet splátek"]
+            if odmitnout:
+                if nat(h["roční pojistné Kč"]):
+                    pridej(f"{kde} odmítnout", f"OS.PlatnyPocetSplatek({pocet})", "false")
+                continue
+            splatky = "[" + ", ".join(str(halere(c)) for c in h["očekáváno Kč"].split(";")) + "]"
             pridej(f"{kde} počet", f"OS.PlatnyPocetSplatek({pocet})", "true")
             pridej(kde, f'OS.PlatneSplatky({splatky}, {halere(h["roční pojistné Kč"])}, {pocet})', "true")
         elif vypocet in ("BruttoPojistne", "ZillmerovaRezerva"):
-            a, b, g = naklady[h["produkt"]]
+            if smlouva(h) is None or not nat(h["doba placení"]):
+                continue
             vstup = (f'Q, {kat_dafny}, "{h["produkt"]}", {body(h["úrok %"])}, {h["věk"]}, {h["doba"]}, '
                      f'{h["doba placení"]}, {halere(h["pojistná částka Kč"])}')
+            if odmitnout:
+                podminka = f"BS.PlatnyVstup({vstup})" + (f' && {h["rok"]} <= {h["doba"]}'
+                                                         if vypocet == "ZillmerovaRezerva" else "")
+                pridej(f"{kde} odmítnout", podminka, "false")
+                continue
+            a, b, g = naklady[h["produkt"]]
             pridej(f"{kde} vstup", f"BS.PlatnyVstup({vstup})", "true")
             jadro = (f'Tabulka(Q), Diskont({body(h["úrok %"])}), {h["věk"]}, {h["doba"]}, {h["doba placení"]}, '
                      f'{halere(h["pojistná částka Kč"])} as real, BS.Podil({a}), BS.Podil({b}), BS.Podil({g})')

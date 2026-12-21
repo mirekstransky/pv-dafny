@@ -100,42 +100,131 @@ static int Priklady(string cestaJson, UmrtnostniTabulka tabulka, KatalogNakladu 
             posledniSkupina = skupina;
         }
 
-        string ocekavano, spocteno;
+        // Druh tabulky: běžný výpočet, protipříklad, platná nebo neplatná data.
+        var druh = priklad.TryGetProperty("druh", out var druhJson) ? druhJson.GetString()! : "vypocet";
+
+        void Sedi(string text)
+        {
+            sedi++;
+            Console.WriteLine($"  OK     řádek {radek}: {text}");
+        }
+
+        void Nesedi(string text)
+        {
+            nesedi++;
+            Console.WriteLine($"  NESEDÍ řádek {radek}: {text}");
+        }
+
+        void Ceka()
+        {
+            ceka++;
+            Console.WriteLine($"  ČEKÁ   řádek {radek}: „{vypocet}“ ještě není zpracované");
+        }
+
         try
         {
-            ocekavano = Normalizuj(Vezmi(h, "očekáváno Kč"));
-            var vysledek = Spocti(vypocet, h, tabulka, katalog);
-            if (vysledek is null)
+            if (druh is "platna-data" or "neplatna-data")
             {
-                ceka++;
-                Console.WriteLine($"  ČEKÁ   řádek {radek}: výpočet „{vypocet}“ ještě není zpracovaný");
+                // Data (tabulka, katalog), která se musí přijmout, nebo odmítnout.
+                var prijato = PrijmeData(vypocet, h);
+                var maProjit = druh == "platna-data";
+                if (prijato is null) Ceka();
+                else if (prijato == maProjit) Sedi(maProjit ? "data přijata" : "data odmítnuta");
+                else Nesedi(maProjit ? "platná data byla odmítnuta" : "neplatná data byla přijata");
                 continue;
             }
 
-            spocteno = vysledek;
+            if (druh == "protipriklad")
+            {
+                // Výsledek, který je špatně: výpočet ho nesmí vrátit.
+                var spatne = Normalizuj(Vezmi(h, "nesprávný výsledek Kč"));
+                var skutecne = Spocti(vypocet, h, tabulka, katalog);
+                if (skutecne is null) Ceka();
+                else if (skutecne != spatne) Sedi("nesprávný výsledek výpočet nevrací");
+                else Nesedi($"výpočet vrací výsledek označený jako nesprávný: {spatne}");
+                continue;
+            }
+
+            var ocekavanoText = Vezmi(h, "očekáváno Kč").Trim();
+            if (ocekavanoText == "ODMÍTNOUT")
+            {
+                // Vstup mimo povolený rozsah: knihovna ho musí odmítnout.
+                string? vraceno;
+                try
+                {
+                    vraceno = Spocti(vypocet, h, tabulka, katalog);
+                }
+                catch (ArgumentException)
+                {
+                    Sedi("vstup odmítnut");
+                    continue;
+                }
+
+                if (vraceno is null) Ceka();
+                else Nesedi($"vstup měl být odmítnut, ale vyšlo {vraceno}");
+                continue;
+            }
+
+            var ocekavano = JeKodVysledku(vypocet, ocekavanoText) ? ocekavanoText : Normalizuj(ocekavanoText);
+            var spocteno = Spocti(vypocet, h, tabulka, katalog);
+            if (spocteno is null) Ceka();
+            else if (spocteno == ocekavano) Sedi(spocteno);
+            else Nesedi($"očekáváno {ocekavano}, spočteno {spocteno}");
         }
         catch (Exception chyba) when (chyba is ArgumentException or FormatException or KeyNotFoundException)
         {
             nesedi++;
             Console.WriteLine($"  CHYBA  řádek {radek}: {chyba.Message}");
-            continue;
-        }
-
-        if (spocteno == ocekavano)
-        {
-            sedi++;
-            Console.WriteLine($"  OK     řádek {radek}: {spocteno}");
-        }
-        else
-        {
-            nesedi++;
-            Console.WriteLine($"  NESEDÍ řádek {radek}: očekáváno {ocekavano}, spočteno {spocteno}");
         }
     }
 
     Console.WriteLine();
     Console.WriteLine($"Kontrolní příklady: {sedi} sedí, {nesedi} nesedí, {ceka} čeká na zpracování.");
     return nesedi == 0 ? 0 : 1;
+}
+
+// Některé výpočty vracejí místo částky textový kód (například důvod, proč
+// nejde výsledek spočítat). Tady se zapisuje, které kódy ke kterému výpočtu patří.
+static bool JeKodVysledku(string vypocet, string text) => false;
+
+// Zkusí z řádku tabulky „Platná data“ / „Neplatná data“ sestavit data.
+// true = knihovna data přijala, false = odmítla, null = tento druh dat neznám.
+static bool? PrijmeData(string druhDat, Dictionary<string, string> h)
+{
+    try
+    {
+        switch (druhDat)
+        {
+            case "UmrtnostniTabulka":
+            {
+                var text = Vezmi(h, "hodnoty na 100 000").Trim();
+                var hodnoty = text is "" or "prázdná"
+                    ? Array.Empty<int>()
+                    : text.Split(';').Select(c => int.Parse(BezMezer(c), NumberStyles.AllowLeadingSign,
+                        CultureInfo.InvariantCulture)).ToArray();
+                UmrtnostniTabulka.ZHodnot(hodnoty);
+                return true;
+            }
+
+            case "KatalogNakladu":
+            {
+                var polozky = Vezmi(h, "řádky katalogu").Split('/')
+                    .Select(r => r.Trim().Split(';'))
+                    .Select(c => (c[0], int.Parse(c[1], CultureInfo.InvariantCulture),
+                        int.Parse(c[2], CultureInfo.InvariantCulture), int.Parse(c[3], CultureInfo.InvariantCulture)))
+                    .ToList();
+                KatalogNakladu.ZPolozek(polozky);
+                return true;
+            }
+
+            default:
+                return null;
+        }
+    }
+    catch (ArgumentException)
+    {
+        return false;
+    }
 }
 
 // Vrací výsledek jako text ve stejném tvaru jako sloupec „očekáváno Kč“,

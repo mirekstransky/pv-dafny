@@ -45,6 +45,10 @@ kontrolní příklady přímo proti zmutované specifikaci. 24 změn nešlo pře
 | pomocná funkce použitá jen ve vlastnosti | 0 ze 2 |
 | celkem | 182 z 233 (78 %) |
 
+Oprava z 2026-12-21: jmenovatele v tabulce nedávají dohromady 233. Součty
+odhalených změn jsou správně. Stejným pravidlem rozdělené výsledky obou
+běhů jsou v `testy-10-11-vysledky.md`.
+
 Ze čtyř přeživších změn ve vzorcích tři význam nemění. Skutečná mezera je
 jedna: odkupné při rezervě přesně 1 haléř a srážce 0 %.
 

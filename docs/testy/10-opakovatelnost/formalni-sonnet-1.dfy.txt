@@ -1,0 +1,137 @@
+// FORMÁLNÍ SPECIFIKACE – redukce pojistné částky (převod do splaceného stavu)
+// Zdroj: specifikace/06-redukce-pojistne-castky.md
+//
+// Značení jako ve zdroji: x věk, n pojistná doba, S pojistná částka,
+// t rok (počet celých uplynulých let), A(x, n) je JP.Hodnota (specifikace 01),
+// ä(x, k) je RS.Duchod a V_t je RS.RezervaVRoce (specifikace 02).
+// Částky se tu počítají v haléřích; výsledná redukovaná částka je v celých
+// korunách.
+
+module RedukcePojistneCastkySpec {
+  import opened Zaklady
+  import JP = JednorazovePojistneSpec
+  import RS = RezervaSpec
+
+  // Česky: Výsledek je právě jedna ze tří možností:
+  //  - Castka: redukce se provede, nová pojistná částka je v celých Kč,
+  //  - PrilisBrzy: redukci provést nelze, pojištění trvá méně než dva roky,
+  //  - PodMinimem: redukci provést nelze, částka by byla pod minimem.
+  datatype Vysledek = Castka(kc: int) | PrilisBrzy | PodMinimem
+
+  // Česky: Nejmenší povolená redukovaná částka: 10 000 Kč = 1 000 000 haléřů.
+  const MinimumHalere: real := 1000000.0
+
+  // Česky: Povolené vstupy – smlouva jako ve specifikaci 01 (platná tabulka,
+  // nezáporná úroková míra, doba aspoň 1 rok, věk + doba se vejde do tabulky,
+  // nezáporná pojistná částka) a rok t je od 0 do n − 1. Rok t = n platný
+  // vstup není (není co redukovat).
+  predicate PlatnyVstup(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int, rok: nat) {
+    && JP.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
+    && rok < doba
+  }
+
+  // Pomocné tvrzení: hodnota smíšeného pojištění A(x, n) je aspoň v^n,
+  // tedy při kladném diskontním faktoru je kladná, takže jí lze dělit.
+  // (Plnění je jisté, každé plnění se diskontuje nejvýše o v^n.)
+  // Ověřuje stroj.
+  lemma HodnotaJeAsponMocnina(q: seq<real>, v: real, x: nat, n: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 < v <= 1.0
+    requires x + n <= |q|
+    ensures Mocnina(v, n) <= JP.Hodnota(q, v, x, n)
+  {
+    if n == 0 {
+      assert Mocnina(v, 0) == 1.0;
+      assert Doziti(q, x, 0) == 1.0;
+    } else {
+      HodnotaJeAsponMocnina(q, v, x, n - 1);
+      DozitiJePravdepodobnost(q, x, n - 1);
+      MocninaJeNezaporna(v, n - 1);
+      var w := Mocnina(v, n - 1);
+      var d := Doziti(q, x, n - 1);
+      var qq := q[x + n - 1];
+      assert Mocnina(v, n) == v * w;
+      assert Doziti(q, x, n) == d * (1.0 - qq);
+      assert JP.SoucetPlneniPriSmrti(q, v, x, n)
+          == JP.SoucetPlneniPriSmrti(q, v, x, n - 1) + JP.PlneniPriSmrti(q, v, x, n);
+      assert JP.PlneniPriSmrti(q, v, x, n) == (v * w) * d * qq;
+      assert JP.Hodnota(q, v, x, n - 1)
+          == JP.SoucetPlneniPriSmrti(q, v, x, n - 1) + w * d;
+      assert JP.Hodnota(q, v, x, n)
+          == JP.SoucetPlneniPriSmrti(q, v, x, n - 1) + (v * w) * d * qq + (v * w) * (d * (1.0 - qq));
+      KrokHodnotyAlgebra(v, w, d, qq, JP.Hodnota(q, v, x, n - 1),
+                         JP.Hodnota(q, v, x, n));
+    }
+  }
+
+  // Čistá algebra k předchozímu tvrzení (jen reálná čísla):
+  //   H(n) = H(n−1) − w·d·(1 − v)  a  H(n−1) ≥ w  ⇒  H(n) ≥ v·w.
+  lemma KrokHodnotyAlgebra(v: real, w: real, d: real, qq: real, hPred: real, h: real)
+    requires 0.0 < v <= 1.0
+    requires 0.0 <= w
+    requires 0.0 <= d <= 1.0
+    requires w <= hPred
+    requires h == hPred - w * d + (v * w) * d * qq + (v * w) * (d * (1.0 - qq))
+    ensures v * w <= h
+  {
+    assert h == hPred - w * d * (1.0 - v) by {
+      assert (v * w) * d * qq + (v * w) * (d * (1.0 - qq)) == (v * w) * d;
+    }
+    NezapornySoucin(w, 1.0 - v);
+    NezapornySoucin(w * (1.0 - v), 1.0 - d);
+    assert w * (1.0 - v) * (1.0 - d) == w * (1.0 - v) - w * d * (1.0 - v);
+    assert v * w == w - w * (1.0 - v);
+  }
+
+  lemma HodnotaJeKladna(q: seq<real>, v: real, x: nat, n: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 < v <= 1.0
+    requires x + n <= |q|
+    ensures 0.0 < JP.Hodnota(q, v, x, n)
+  {
+    HodnotaJeAsponMocnina(q, v, x, n);
+    MocninaJeKladna(v, n);
+  }
+
+  lemma MocninaJeKladna(v: real, n: nat)
+    requires 0.0 < v
+    ensures 0.0 < Mocnina(v, n)
+  {
+    if n > 0 {
+      MocninaJeKladna(v, n - 1);
+      assert Mocnina(v, n) == v * Mocnina(v, n - 1);
+    }
+  }
+
+  // Česky: Redukovaná částka před zaokrouhlením (v haléřích):
+  //   R = V_t / A(x+t, n−t)
+  // kde V_t je NEzaokrouhlená netto rezerva ze specifikace 02 (počítaná
+  // z NEzaokrouhleného ročního pojistného).
+  function Nezaokrouhlena(q: seq<real>, v: real, x: nat, n: nat, castka: real, t: nat): real
+    requires PlatnaTabulka(q)
+    requires 0.0 < v <= 1.0
+    requires 1 <= n
+    requires x + n <= |q|
+    requires t <= n
+  {
+    HodnotaJeKladna(q, v, x + t, n - t);
+    RS.RezervaVRoce(q, v, x, n, castka, t) / JP.Hodnota(q, v, x + t, n - t)
+  }
+
+  // Česky: Výsledek redukce, pravidla v tomto pořadí:
+  //  1. t < 2            → PrilisBrzy (ať by částka vyšla jakkoli),
+  //  2. R < 10 000 Kč    → PodMinimem (R se porovnává před zaokrouhlením),
+  //  3. jinak            → Castka: R zaokrouhlené na celé koruny DOLŮ.
+  // Vyjde-li R přesně 10 000 Kč, redukce se provede.
+  function Vypocet(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int, rok: nat): Vysledek
+    requires PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere, rok)
+  {
+    TabulkaJePlatna(qNa100000);
+    DiskontJeMeziNulouAJednou(urokBp);
+    if rok < 2 then PrilisBrzy
+    else
+      var r := Nezaokrouhlena(Tabulka(qNa100000), Diskont(urokBp), vek, doba, castkaHalere as real, rok);
+      if r < MinimumHalere then PodMinimem
+      else Castka((r / 100.0).Floor)
+  }
+}

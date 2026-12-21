@@ -139,17 +139,27 @@ def bunky(radek: str) -> list[str]:
     return [b.strip() for b in radek.strip().strip("|").split("|")]
 
 
+DRUHY_TABULEK = {
+    "Výpočet": "vypocet",            # vstupy a očekávaný výsledek (nebo ODMÍTNOUT)
+    "Protipříklad": "protipriklad",  # vstupy a výsledek, který je ŠPATNĚ
+    "Platná data": "platna-data",    # data, která se musí přijmout
+    "Neplatná data": "neplatna-data",  # data, která se musí odmítnout
+}
+
+
 def nacti_priklady() -> list[dict]:
     """Vytáhne kontrolní příklady z tabulek ve specifikacích.
 
-    Tabulku příkladů uvozuje řádek  Výpočet: `Jmeno`.
+    Tabulku uvozuje řádek  Výpočet: `Jmeno`  (případně Protipříklad:,
+    Platná data:, Neplatná data:). Význam je v docs/sablona-specifikace.md.
     """
+    vzor = re.compile(r"^(" + "|".join(DRUHY_TABULEK) + r"):\s*`(\w+)`\s*$")
     priklady = []
     for soubor in sorted(SPECIFIKACE.glob("*.md")):
         radky = soubor.read_text(encoding="utf-8").splitlines()
         i = 0
         while i < len(radky):
-            shoda = re.match(r"^Výpočet:\s*`(\w+)`\s*$", radky[i].strip())
+            shoda = vzor.match(radky[i].strip())
             if not shoda:
                 i += 1
                 continue
@@ -158,7 +168,7 @@ def nacti_priklady() -> list[dict]:
                 j += 1
             if j + 1 >= len(radky) or not radky[j].lstrip().startswith("|") \
                     or not re.match(r"^\s*\|[\s:|-]+\|\s*$", radky[j + 1]):
-                raise Chyba(f"{soubor.name}, řádek {i + 1}: za „Výpočet: `{shoda.group(1)}`“ "
+                raise Chyba(f"{soubor.name}, řádek {i + 1}: za „{shoda.group(1)}: `{shoda.group(2)}`“ "
                             "čekám tabulku s hlavičkou a oddělovacím řádkem.")
             hlavicka = bunky(radky[j])
             j += 2
@@ -167,8 +177,8 @@ def nacti_priklady() -> list[dict]:
                 if len(hodnoty) != len(hlavicka):
                     raise Chyba(f"{soubor.name}, řádek {j + 1}: řádek má {len(hodnoty)} sloupců, "
                                 f"hlavička {len(hlavicka)}.")
-                priklady.append({"soubor": soubor.name, "radek": j + 1,
-                                 "vypocet": shoda.group(1), "hodnoty": dict(zip(hlavicka, hodnoty))})
+                priklady.append({"soubor": soubor.name, "radek": j + 1, "druh": DRUHY_TABULEK[shoda.group(1)],
+                                 "vypocet": shoda.group(2), "hodnoty": dict(zip(hlavicka, hodnoty))})
                 j += 1
             i = j
     return priklady
@@ -279,7 +289,24 @@ def prikaz_zpracuj(argumenty: argparse.Namespace) -> int:
     if navrat != 0:
         print(f"  Pozor: agent skončil s návratovým kódem {navrat}.")
 
-    return prikaz_over()
+    navrat_overeni = prikaz_over()
+    ceka = pocet_cekajicich(specifikace.name)
+    if ceka:
+        raise Chyba(f"Ověření prošlo, ale {ceka} příkladů ze specifikace {specifikace.name} pořád "
+                    "ČEKÁ na zpracování.\n  Agent specifikaci nezpracoval (nebo nenapojil výpočet na konzoli).")
+    return navrat_overeni
+
+
+def pocet_cekajicich(jmeno_specifikace: str) -> int:
+    """Kolik příkladů dané specifikace hlásí konzole jako nezpracované."""
+    vysledek = spust([najdi("dotnet"), str(CLI_DLL), "priklady", str(BUILD / "priklady.json"), str(TABULKA)])
+    ceka, v_souboru = 0, False
+    for radek in vysledek.stdout.splitlines():
+        if not radek.startswith(" "):
+            v_souboru = radek.startswith(jmeno_specifikace)
+        elif v_souboru and radek.lstrip().startswith("ČEKÁ"):
+            ceka += 1
+    return ceka
 
 
 def prikaz_selhani(_argumenty: argparse.Namespace) -> int:

@@ -42,3 +42,26 @@ načtení.
 - Počítá se přesně (ve zlomcích), bez průběžného zaokrouhlování.
   Zaokrouhluje se až výsledek, a to tak, jak říká konkrétní specifikace.
 - „Matematické zaokrouhlení“ znamená na celé haléře, od poloviny nahoru.
+
+## Příklady platných a neplatných tabulek
+
+Hodnoty jsou „na 100 000“, oddělené středníkem; pozice je věk od 0.
+
+Platná data: `UmrtnostniTabulka`
+
+| hodnoty na 100 000 | poznámka |
+|---|---|
+| 100 000 | jediný věk, smrt je jistá |
+| 0; 100 000 | nulová úmrtnost je povolená |
+| 100 000; 100 000 | hodnota 100 000 smí být i dřív než na konci |
+
+Neplatná data: `UmrtnostniTabulka`
+
+| hodnoty na 100 000 | proč |
+|---|---|
+| prázdná | tabulka nesmí být prázdná |
+| 100; 200; 99 999 | poslední věk nemá hodnotu 100 000 |
+| 100; 100 001; 100 000 | hodnota nad 100 000 |
+| 100 001; 100 000 | hodnota nad 100 000 hned v prvním věku |
+| -1; 100 000 | záporná hodnota |
+| 100; -1; 100 000 | záporná hodnota uprostřed |

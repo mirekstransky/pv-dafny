@@ -1,0 +1,142 @@
+// FORMÁLNÍ SPECIFIKACE – redukce pojistné částky (převod do splaceného stavu)
+// Zdroj: specifikace/06-redukce-pojistne-castky.md
+//
+// Značení jako ve zdroji: x věk, n pojistná doba, S pojistná částka,
+// t rok redukce (počet celých uplynulých let). A(x, n) je JP.Hodnota
+// (specifikace 01), V_t je RS.RezervaVRoce (specifikace 02).
+// Peníze jsou v haléřích; částka S je tedy v haléřích, a stejně i V_t a R.
+
+module RedukcePojistneCastkySpec {
+  import opened Zaklady
+  import JP = JednorazovePojistneSpec
+  import RS = RezervaSpec
+
+  // Česky: Nejnižší povolená redukovaná částka: 10 000 Kč = 1 000 000 haléřů.
+  function MinimumHalere(): int { 1000000 }
+
+  // Česky: Výsledek je právě jedna ze tří možností: provedená redukce
+  // s novou pojistnou částkou (v haléřích), nebo kód PRILIS-BRZY, nebo
+  // kód POD-MINIMEM.
+  datatype Vysledek = Redukce(castkaHalere: int) | PrilisBrzy | PodMinimem
+
+  // Česky: Povolené vstupy: smlouva jako ve specifikaci 01 (věk, doba,
+  // úrok, částka) a rok t od 0 do n − 1. Rok t = n povolený není.
+  predicate PlatnyVstup(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int, rok: nat) {
+    && JP.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
+    && rok < doba
+  }
+
+  // ---------------------------------------------------------------------
+  // Pomocné tvrzení: jmenovatel A(x+t, n−t) je kladný (plnění je jisté
+  // a diskontní faktor je kladný), takže jím lze dělit. Ověřuje stroj.
+  // ---------------------------------------------------------------------
+
+  lemma MocninaJeKladna(v: real, n: nat)
+    requires 0.0 < v
+    ensures 0.0 < Mocnina(v, n)
+  {
+    if n > 0 {
+      MocninaJeKladna(v, n - 1);
+    }
+  }
+
+  lemma KrokSoucetuPlneni(v: real, m: real, d: real, q: real, s: real)
+    requires 0.0 <= v <= 1.0
+    requires 0.0 <= m
+    requires 0.0 <= d <= 1.0
+    requires 0.0 <= q <= 1.0
+    requires s >= m * (1.0 - d)
+    ensures s + (v * m) * d * q >= (v * m) * (1.0 - d * (1.0 - q))
+  {
+    NezapornySoucin(m, 1.0 - d);
+    NezapornySoucin(m * (1.0 - d), 1.0 - v);
+    assert m * (1.0 - d) * (1.0 - v) == m * (1.0 - d) - v * m * (1.0 - d);
+    assert (v * m) * (1.0 - d * (1.0 - q)) == v * m * (1.0 - d) + (v * m) * d * q;
+  }
+
+  // Součet plnění při smrti je aspoň v^n · (1 − n_p_x).
+  lemma SoucetPlneniPriSmrtiDole(q: seq<real>, v: real, x: nat, n: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 < v <= 1.0
+    requires x + n <= |q|
+    ensures JP.SoucetPlneniPriSmrti(q, v, x, n) >= Mocnina(v, n) * (1.0 - Doziti(q, x, n))
+  {
+    if n == 0 {
+      assert Mocnina(v, 0) == 1.0;
+      assert Doziti(q, x, 0) == 1.0;
+    } else {
+      SoucetPlneniPriSmrtiDole(q, v, x, n - 1);
+      MocninaJeNezaporna(v, n - 1);
+      DozitiJePravdepodobnost(q, x, n - 1);
+      assert Mocnina(v, n) == v * Mocnina(v, n - 1);
+      assert JP.SoucetPlneniPriSmrti(q, v, x, n)
+          == JP.SoucetPlneniPriSmrti(q, v, x, n - 1) + JP.PlneniPriSmrti(q, v, x, n);
+      assert JP.PlneniPriSmrti(q, v, x, n)
+          == Mocnina(v, n) * Doziti(q, x, n - 1) * q[x + n - 1];
+      assert Doziti(q, x, n) == Doziti(q, x, n - 1) * (1.0 - q[x + n - 1]);
+      KrokSoucetuPlneni(v, Mocnina(v, n - 1), Doziti(q, x, n - 1), q[x + n - 1],
+                        JP.SoucetPlneniPriSmrti(q, v, x, n - 1));
+    }
+  }
+
+  lemma HodnotaJeKladna(q: seq<real>, v: real, x: nat, n: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 < v <= 1.0
+    requires x + n <= |q|
+    ensures 0.0 < JP.Hodnota(q, v, x, n)
+  {
+    SoucetPlneniPriSmrtiDole(q, v, x, n);
+    MocninaJeKladna(v, n);
+    MocninaJeNezaporna(v, n);
+    DozitiJePravdepodobnost(q, x, n);
+    assert JP.Hodnota(q, v, x, n)
+        == JP.SoucetPlneniPriSmrti(q, v, x, n) + JP.PlneniPriDoziti(q, v, x, n);
+    assert JP.PlneniPriDoziti(q, v, x, n) == Mocnina(v, n) * Doziti(q, x, n);
+    // A = součet plnění při smrti + v^n · n_p_x ≥ v^n · (1 − n_p_x) + v^n · n_p_x = v^n
+    assert Mocnina(v, n) * (1.0 - Doziti(q, x, n)) + Mocnina(v, n) * Doziti(q, x, n) == Mocnina(v, n);
+  }
+
+  // ---------------------------------------------------------------------
+  // Vzorec
+  // ---------------------------------------------------------------------
+
+  // Česky: Redukovaná částka před zaokrouhlením (v haléřích):
+  //   R = V_t / A(x+t, n−t)
+  // kde V_t je nezaokrouhlená netto rezerva ze specifikace 02 (počítaná
+  // z nezaokrouhleného ročního pojistného) a A(x+t, n−t) je hodnota
+  // smíšeného pojištění pro věk x+t a zbývající dobu n−t.
+  function Redukovana(q: seq<real>, v: real, x: nat, n: nat, castka: real, t: nat): real
+    requires PlatnaTabulka(q)
+    requires 0.0 < v <= 1.0
+    requires 1 <= n
+    requires x + n <= |q|
+    requires t < n
+  {
+    HodnotaJeKladna(q, v, x + t, n - t);
+    RS.RezervaVRoce(q, v, x, n, castka, t) / JP.Hodnota(q, v, x + t, n - t)
+  }
+
+  // Česky: Zaokrouhlení redukované částky na celé koruny DOLŮ, výsledek
+  // v haléřích (tedy vždy násobek 100):  100 · ⌊R / 100⌋.
+  function ZaokrouhliDoluNaKoruny(r: real): int {
+    100 * (r / 100.0).Floor
+  }
+
+  // Česky: Výsledek redukce (pravidla se vyhodnocují v tomto pořadí):
+  //  1. t < 2                       → PRILIS-BRZY (ať by částka vyšla jakkoli),
+  //  2. R < 10 000 Kč               → POD-MINIMEM (R před zaokrouhlením),
+  //  3. jinak                       → redukce s částkou R zaokrouhlenou
+  //                                   na celé koruny dolů.
+  // R přesně 10 000 Kč znamená, že se redukce provede.
+  function Vypocet(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int, rok: nat): Vysledek
+    requires PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere, rok)
+  {
+    TabulkaJePlatna(qNa100000);
+    DiskontJeMeziNulouAJednou(urokBp);
+    if rok < 2 then PrilisBrzy
+    else if Redukovana(Tabulka(qNa100000), Diskont(urokBp), vek, doba, castkaHalere as real, rok)
+              < MinimumHalere() as real then PodMinimem
+    else Redukce(ZaokrouhliDoluNaKoruny(
+      Redukovana(Tabulka(qNa100000), Diskont(urokBp), vek, doba, castkaHalere as real, rok)))
+  }
+}

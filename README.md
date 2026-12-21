@@ -103,9 +103,11 @@ místo hlídají příklady, které matematik spočítal nezávisle.
 
 ## Kdo co dělá
 
-- **Matematik** napíše `specifikace/NN-nazev.md`: vzorec, rozsahy vstupů,
-  zaokrouhlení, „co musí vždy platit“ a tabulku kontrolních příkladů
-  uvozenou řádkem ``Výpočet: `Jmeno` ``. Dafny nikdy nevidí.
+- **Matematik** napíše `specifikace/NN-nazev.md` podle
+  `docs/sablona-specifikace.md`: vzorec, rozsahy vstupů, zaokrouhlení,
+  „co musí vždy platit“ a tabulku kontrolních příkladů uvozenou řádkem
+  ``Výpočet: `Jmeno` ``, včetně vstupů, které se musí odmítnout.
+  Dafny nikdy nevidí.
 - **AI agent** podle `AGENTS.md` napíše formální specifikaci, implementaci,
   důkaz a napojení na C#. Do `specifikace/` nesmí sáhnout; `pv.py zpracuj`
   to kontroluje otiskem souborů před a po.

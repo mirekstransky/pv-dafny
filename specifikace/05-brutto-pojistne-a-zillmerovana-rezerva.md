@@ -157,3 +157,46 @@ Výpočet: `ZillmerovaRezerva`
 | SMISENE-C | 25 | 40 | 40 | 2 | 800 000,00 | 5 | 4 989,64 |
 | SMISENE-C | 25 | 40 | 40 | 2 | 800 000,00 | 6 | 21 257,02 |
 | SMISENE-C | 25 | 40 | 40 | 2 | 800 000,00 | 40 | 800 000,00 |
+
+Vstupy, které se musí odmítnout:
+
+Výpočet: `BruttoPojistne`
+
+| produkt | věk | doba | doba placení | úrok % | pojistná částka Kč | očekáváno Kč |
+|---|---|---|---|---|---|---|
+| NEEXISTUJE | 40 | 20 | 20 | 2,5 | 1 000 000,00 | ODMÍTNOUT |
+| SMISENE-A | 40 | 20 | 0 | 2,5 | 1 000 000,00 | ODMÍTNOUT |
+| SMISENE-A | 40 | 20 | 21 | 2,5 | 1 000 000,00 | ODMÍTNOUT |
+| SMISENE-A | 90 | 20 | 10 | 2,5 | 1 000 000,00 | ODMÍTNOUT |
+
+Výpočet: `ZillmerovaRezerva`
+
+| produkt | věk | doba | doba placení | úrok % | pojistná částka Kč | rok | očekáváno Kč |
+|---|---|---|---|---|---|---|---|
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 21 | ODMÍTNOUT |
+
+Katalogy, které jsou platné a neplatné. Řádek katalogu je
+`kód;α;β;γ` v bazických bodech, víc řádků odděluje lomítko.
+
+Platná data: `KatalogNakladu`
+
+| řádky katalogu | poznámka |
+|---|---|
+| X;10000;0;10000 | α i γ smí být přesně 100 % |
+| X;0;9999;0 | β smí být těsně pod 100 % |
+| A;1;2;3 / B;1;2;3 | dva produkty se stejnými náklady |
+
+Neplatná data: `KatalogNakladu`
+
+| řádky katalogu | proč |
+|---|---|
+| A;350;500;15 / A;400;300;20 | kód produktu je v katalogu dvakrát |
+| B;1;2;3 / A;350;500;15 / A;400;300;20 | duplicita až na dalších řádcích |
+| X;10001;0;0 | α nad 100 % |
+| X;0;10000;0 | β rovno 100 % |
+| X;0;0;10001 | γ nad 100 % |
+| X;-1;0;0 | záporné α |
+| X;0;-1;0 | záporné β |
+| X;0;0;-1 | záporné γ |
+| X;10001;0;0 / B;1;2;3 | neplatný je hned první řádek |
+| B;1;2;3 / X;0;10000;0 | neplatný je až druhý řádek |

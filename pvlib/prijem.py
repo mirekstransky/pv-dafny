@@ -169,7 +169,7 @@ def prijmi(zaklad: Path, kandidat: Path, zapis: bool, upravy: list[str], seminka
     if not any(rel.startswith("rozhrani/") for rel in prevzate):
         raise Chyba("Mezi převzatými soubory není žádný manifest rozhrani/*.toml; výpočet by nešel zavolat.")
 
-    prikaz = [sys.executable, "pv.py", "over", "--seminka", str(seminka)]
+    prikaz = [sys.executable, "pv.py", "over", "--seminka", str(seminka), "--nahodna-seminka"]
     for s in sorted(specifikace):
         prikaz += ["--vyzaduj", s]
     print("\n  Spouštím kontrolu nástrojem ze základny nad čistou kopií…")

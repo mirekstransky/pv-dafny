@@ -40,7 +40,7 @@ BUILD = KOREN / "build"
 # ---------------------------------------------------------------------------
 
 def prikaz_over(argumenty: argparse.Namespace) -> int:
-    vysledek = Retezec(KOREN).over(argumenty.seminka)
+    vysledek = Retezec(KOREN).over(argumenty.seminka, argumenty.nahodna)
     for specifikace in argumenty.vyzaduj or []:
         if not any(m.specifikace == specifikace for m in vysledek.manifesty):
             raise Chyba(f"Specifikace {specifikace} nemá manifest v rozhrani/; není zpracovaná.")
@@ -203,7 +203,9 @@ def main() -> int:
 
     over = prikazy.add_parser("over", help="ověří celý řetězec (zdroje, brána, důkazy, překlad, příklady)")
     over.add_argument("--seminka", type=int, default=0, metavar="N",
-                      help="ověřit důkazy navíc s N náhodnými semínky (stabilita)")
+                      help="ověřit důkazy navíc s N dalšími semínky řešiče (stabilita)")
+    over.add_argument("--nahodna-seminka", action="store_true", dest="nahodna",
+                      help="semínka vylosovat místo 1..N (tak to dělá příjem a vydání)")
     over.add_argument("--vyzaduj", action="append", metavar="SPECIFIKACE",
                       help="selhat, když příklady této specifikace čekají na zpracování")
     over.set_defaults(f=prikaz_over)
@@ -213,7 +215,7 @@ def main() -> int:
 
     zpracuj = prikazy.add_parser("zpracuj", help="nechá AI agenta zpracovat specifikaci v oddělené kopii a přijme výsledek")
     zpracuj.add_argument("specifikace", help="soubor ze složky specifikace/")
-    zpracuj.add_argument("--seminka", type=int, default=2, metavar="N")
+    zpracuj.add_argument("--seminka", type=int, default=5, metavar="N")
     zpracuj.set_defaults(f=prikaz_zpracuj)
 
     prijmi = prikazy.add_parser("prijmi", help="přijme práci agenta z jeho kopie repozitáře")
@@ -221,7 +223,8 @@ def main() -> int:
     prijmi.add_argument("--zapis", action="store_true", help="po úspěchu zapsat převzaté soubory sem")
     prijmi.add_argument("--uprava", action="append", default=[], metavar="JEDNOTKA",
                         help="povolit změnu existujících souborů této jednotky")
-    prijmi.add_argument("--seminka", type=int, default=2, metavar="N")
+    prijmi.add_argument("--seminka", type=int, default=5, metavar="N",
+                        help="počet vylosovaných semínek, se kterými se důkazy zopakují")
     prijmi.set_defaults(f=lambda a: prijem.prijmi(KOREN, Path(a.slozka), a.zapis, a.uprava, a.seminka))
 
     schval = prikazy.add_parser("schval", help="zapíše schválení formální specifikace člověkem")
@@ -231,7 +234,8 @@ def main() -> int:
 
     vydej = prikazy.add_parser("vydej", help="vyrobí knihovnu a osvědčení; jen když je vše schválené")
     vydej.add_argument("--verze", required=True)
-    vydej.add_argument("--seminka", type=int, default=5, metavar="N")
+    vydej.add_argument("--seminka", type=int, default=10, metavar="N",
+                       help="počet vylosovaných semínek, se kterými se důkazy zopakují")
     vydej.add_argument("--i-s-neulozenymi-zmenami", action="store_true", dest="neulozene",
                        help="nevyžadovat čistou pracovní kopii (jen na zkoušku)")
     vydej.set_defaults(f=lambda a: schvaleni.prikaz_vydej(KOREN, a.verze, a.seminka, a.neulozene))

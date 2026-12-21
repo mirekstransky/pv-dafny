@@ -201,7 +201,7 @@ def prikaz_vydej(koren: Path, verze: str, seminka: int, i_s_neulozenym: bool) ->
                     + "\n  Schválení:  python pv.py schval <Jednotka> --kdo \"Jméno Příjmení\"")
 
     retezec = Retezec(koren)
-    vysledek: Vysledek = retezec.over(seminka)
+    vysledek: Vysledek = retezec.over(seminka, nahodna=True)
 
     cil = koren / "build" / "vydani" / verze
     if cil.exists():

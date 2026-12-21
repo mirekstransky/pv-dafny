@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -177,17 +178,31 @@ class Retezec:
                         "varování nepřipouští:\n" + odsad(vystup))
         return int(shrnuti.group(1))
 
-    def krok_dukazy(self, seminka: int = 0) -> None:
+    def krok_dukazy(self, seminka: int = 0, nahodna: bool = False) -> None:
+        """Ověří důkazy; navíc je zopakuje s `seminka` dalšími semínky řešiče.
+
+        Bez `nahodna` jsou semínka 1..N (opakovatelné, pro ladění). S `nahodna`
+        se losují: příjem a vydání tak zkoušejí jiná semínka než ten, kdo důkaz
+        psal, a důkaz nejde vyladit na předem známou sadu.
+        """
         dafny = self._dafny()
         self.vysledek.overeno = self._over_jednou(dafny, None)
-        for seminko in range(1, seminka + 1):
+        if nahodna:
+            sada = sorted(secrets.SystemRandom().sample(range(1000, 1_000_000), seminka))
+        else:
+            sada = list(range(1, seminka + 1))
+        for seminko in sada:
             self._over_jednou(dafny, seminko)
             self.vysledek.seminka.append(seminko)
         audit = self.spust([dafny, "audit"] + [str(s) for s in self._soubory])
         vystup = self._bez_stagingu((audit.stdout + audit.stderr).strip())
         if "0 findings" not in vystup:
             raise Chyba("`dafny audit` našel v kódu nedoložený předpoklad:\n" + odsad(vystup))
-        navic = f", stabilní při {seminka} dalších semínkách" if seminka else ""
+        navic = ""
+        if sada:
+            druh = "vylosovaných " if nahodna else ""
+            navic = (f", stabilní při {len(sada)} dalších {druh}semínkách"
+                     + (f" ({', '.join(map(str, sada))})" if nahodna else ""))
         print(f"  V pořádku: {self.vysledek.overeno} tvrzení ověřeno, 0 chyb, 0 varování{navic}; audit bez nálezu.")
 
     # -- 4. překlad ---------------------------------------------------------
@@ -254,11 +269,11 @@ class Retezec:
 
     # -- celý řetězec -------------------------------------------------------
 
-    def over(self, seminka: int = 0) -> Vysledek:
+    def over(self, seminka: int = 0, nahodna: bool = False) -> Vysledek:
         kroky = [
             ("Zdroje v Dafny (jen povolené konstrukce)", self.krok_zdroje),
             ("Rozhraní výpočtů a brána", self.krok_rozhrani),
-            ("Důkazy včetně brány (dafny verify, dafny audit)", lambda: self.krok_dukazy(seminka)),
+            ("Důkazy včetně brány (dafny verify, dafny audit)", lambda: self.krok_dukazy(seminka, nahodna)),
             ("Překlad dokázaného kódu do C# a fasáda", self.krok_preklad),
             ("Sestavení C# knihovny", self.krok_sestaveni),
             ("Kontrolní příklady matematika ze specifikací", self.krok_priklady),

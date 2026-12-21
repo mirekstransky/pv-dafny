@@ -84,4 +84,12 @@ module RezervaSpec {
     ZaokrouhliNaHalere(
       RezervaVRoce(Tabulka(qNa100000), Diskont(urokBp), vek, doba, castkaHalere as real, t))
   }
+
+
+  // Česky: Co musí vždy platit pro průběh rezervy – V_0 = 0 (na počátku se
+  // plnění a pojistné rovnají) a V_n = S (na konci pojistné doby je rezerva
+  // rovna pojistné částce).
+  predicate VlastnostiPrubehu(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int, vysledek: seq<int>) {
+    |vysledek| == doba + 1 && vysledek[0] == 0 && vysledek[doba] == castkaHalere
+  }
 }

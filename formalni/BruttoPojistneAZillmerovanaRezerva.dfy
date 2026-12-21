@@ -278,4 +278,41 @@ module BruttoPojistneAZillmerovanaRezervaSpec {
     ensures 0.0 <= Podil(naklady.gamaBp) <= 1.0
   {
   }
+
+
+  // Česky: Co musí vždy platit pro brutto pojistné –
+  //  - není nižší než netto pojistné pro tutéž dobu placení (nezaokrouhlené
+  //    hodnoty) a totéž pořadí platí i po zaokrouhlení,
+  //  - při nulových nákladech a m = n se rovná ročnímu netto pojistnému ze
+  //    specifikace 02,
+  //  - není záporné.
+  ghost predicate VlastnostiPojistneho(qNa100000: seq<int>, katalog: seq<PolozkaKatalogu>, kod: string,
+      urokBp: int, vek: nat, doba: nat, dobaPlaceni: nat, castkaHalere: int, vysledek: int)
+    requires PlatnyVstup(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)
+  {
+    && NettoPojistnePresne(qNa100000, urokBp, vek, doba, dobaPlaceni, castkaHalere)
+         <= BruttoPojistnePresne(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)
+    && ZaokrouhliNaHalere(NettoPojistnePresne(qNa100000, urokBp, vek, doba, dobaPlaceni, castkaHalere)) <= vysledek
+    && ((dobaPlaceni == doba && NakladyProduktu(katalog, kod) == Naklady(0, 0, 0))
+          ==> vysledek == RS.RocniPojistneHalere(qNa100000, urokBp, vek, doba, castkaHalere))
+    && 0 <= vysledek
+  }
+
+  // Česky: Co musí vždy platit pro zillmerovanou rezervu –
+  //  - rezerva není v žádném roce záporná, V_0 = 0 a V_n = S,
+  //  - při nulových nákladech a m = n je to netto rezerva ze specifikace 02,
+  //    jen zdola zastropená nulou.
+  ghost predicate VlastnostiRezervy(qNa100000: seq<int>, katalog: seq<PolozkaKatalogu>, kod: string,
+      urokBp: int, vek: nat, doba: nat, dobaPlaceni: nat, castkaHalere: int, vysledek: seq<int>)
+    requires PlatnyVstup(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)
+  {
+    && |vysledek| == doba + 1
+    && (forall t :: 0 <= t <= doba ==> 0 <= vysledek[t])
+    && vysledek[0] == 0
+    && vysledek[doba] == castkaHalere
+    && ((dobaPlaceni == doba && NakladyProduktu(katalog, kod) == Naklady(0, 0, 0))
+          ==> (forall t :: 0 <= t <= doba ==>
+                 vysledek[t] == (if RS.RezervaHalere(qNa100000, urokBp, vek, doba, castkaHalere, t) < 0 then 0
+                                 else RS.RezervaHalere(qNa100000, urokBp, vek, doba, castkaHalere, t))))
+  }
 }

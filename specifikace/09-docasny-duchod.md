@@ -1,7 +1,7 @@
 # 09 – Současná hodnota dočasného důchodu placeného ročně předem
 
 Autor: pojistný matematik
-Stav: čeká na zpracování
+Stav: zpracováno
 
 ## Co se počítá
 

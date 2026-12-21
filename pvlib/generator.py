@@ -75,6 +75,24 @@ def _zaruka(v: Vypocet) -> str:
     return f"branaKod == 0 && branaHodnoty == [{_volani(v.zaruka)}]"
 
 
+def _vlastnosti(v: Vypocet) -> str | None:
+    """Predikát „co musí vždy platit“ z formální specifikace, dosazený za výsledek.
+
+    U záruky rovností s funkcí se dosadí přímo hodnota specifikace, takže jde
+    o tvrzení o formální specifikaci samé: pro každý platný vstup má její
+    výsledek požadované vlastnosti.
+    """
+    if not v.vlastnosti or v.tvar == "prvek":
+        return None
+    if v.tvar == "funkce":
+        hodnota = _volani(v.zaruka)
+    elif v.vysledek.druh == "kc":
+        hodnota = "branaHodnoty[0]"
+    else:
+        hodnota = "branaHodnoty"
+    return _volani(v.vlastnosti, {"vysledek": hodnota})
+
+
 def _zabaleni_vysledku(v: Vypocet) -> list[str]:
     if v.tvar == "prvek":
         return [f"branaOk, branaKod, branaHodnoty := true, 0, [branaV[{v.index.jmeno}]];"]
@@ -111,6 +129,10 @@ def brana_dfy(manifesty: list[Manifest]) -> str:
             "    returns (branaOk: bool, branaKod: int, branaHodnoty: seq<int>)",
             f"    ensures branaOk <==> ({podminka})",
             f"    ensures branaOk ==> {_zaruka(v)}",
+        ]
+        if _vlastnosti(v):
+            radky.append(f"    ensures branaOk ==> {_vlastnosti(v)}")
+        radky += [
             "    ensures !branaOk ==> branaKod == 0 && branaHodnoty == []",
             "  {",
             f"    if {podminka} {{",

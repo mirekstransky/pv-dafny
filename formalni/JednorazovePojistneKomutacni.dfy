@@ -125,4 +125,23 @@ module JednorazovePojistneKomutacniSpec {
   function PovolenaOdchylka(castkaHalere: int, doba: nat): real {
     castkaHalere as real * (doba + 2) as real / 2000000.0 + 1.0
   }
+
+
+  // Česky: Co musí vždy platit –
+  //  - výsledek je NELZE právě tehdy, když je zaokrouhlené D_x rovno 0,
+  //  - když výsledek není NELZE, pojistné není záporné,
+  //  - když je zaokrouhlené D_x aspoň 1, liší se výsledek od jednorázového
+  //    pojistného podle specifikace 01 (stejné vstupy, obojí zaokrouhlené na
+  //    haléře) nejvýš o S · (n + 2) / 2 000 000 plus 1 haléř.
+  ghost predicate Vlastnosti(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int, vysledek: Vysledek)
+    requires PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
+  {
+    && ((vysledek.Nelze?) <==> (Delitel(qNa100000, urokBp, vek) == 0.0))
+    && (vysledek.Pojistne? ==> 0 <= vysledek.halere)
+    && (1.0 <= Delitel(qNa100000, urokBp, vek) ==>
+          && vysledek.Pojistne?
+          && -PovolenaOdchylka(castkaHalere, doba)
+             <= (vysledek.halere - JP.Halere(qNa100000, urokBp, vek, doba, castkaHalere)) as real
+             <= PovolenaOdchylka(castkaHalere, doba))
+  }
 }

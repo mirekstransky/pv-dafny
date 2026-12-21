@@ -57,4 +57,12 @@ module JednorazovePojistneSpec {
     ZaokrouhliNaHalere(
       castkaHalere as real * Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba))
   }
+
+
+  // Česky: Co musí vždy platit – pojistné není záporné a není vyšší než
+  // pojistná částka. Stroj dokazuje, že to pro každý platný vstup splňuje
+  // hodnota funkce Halere.
+  predicate Vlastnosti(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int, vysledek: int) {
+    0 <= vysledek <= castkaHalere
+  }
 }

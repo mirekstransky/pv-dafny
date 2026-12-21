@@ -63,10 +63,13 @@ class Vypocet:
     delka: tuple[str, int] | None = None         # u řady: (parametr, přírůstek)
     prvek_z: str | None = None                   # u prvku řady: jméno řady
     index: Parametr | None = None
+    vlastnosti: tuple[str, str, list[str]] | None = None   # predikát „co musí vždy platit“
 
     @property
     def moduly(self) -> set[str]:
         m = {self.metoda[0], self.platny_vstup[0], self.zaruka[0]}
+        if self.vlastnosti:
+            m.add(self.vlastnosti[0])
         if self.vysledek.typ:
             m.add(self.vysledek.typ.split(".")[0])
         return m
@@ -194,7 +197,8 @@ def _vypocet(kde: str, data: dict, manifest: str, specifikace: str,
         return Vypocet(jmeno, popis, manifest, specifikace, rada.parametry, Vysledek("kc"), rada.metoda,
                        rada.platny_vstup, "prvek", rada.zaruka, rada.delka, rada.jmeno, index)
 
-    neznama = set(data) - {"jmeno", "popis", "metoda", "platny_vstup", "zaruka", "delka", "vysledek", "parametry"}
+    neznama = set(data) - {"jmeno", "popis", "metoda", "platny_vstup", "zaruka", "delka", "vysledek",
+                           "parametry", "vlastnosti"}
     if neznama:
         raise Chyba(f"{kde}: neznámé položky {sorted(neznama)}.")
 
@@ -245,7 +249,12 @@ def _vypocet(kde: str, data: dict, manifest: str, specifikace: str,
             raise Chyba(f"{kde}: výsledek s kódy vyžaduje záruku ve tvaru `vysledek == Modul.Funkce(…)`.")
     if "delka" in data and tvar != "rada":
         raise Chyba(f"{kde}: `delka` patří jen k záruce po prvcích.")
-    return Vypocet(jmeno, popis, manifest, specifikace, parametry, vysledek, metoda, platny, tvar, zaruka, delka)
+    vlastnosti = None
+    if "vlastnosti" in data:
+        vlastnosti = _volani(f"{kde}, vlastnosti", data["vlastnosti"], formalni_moduly)
+        _over_argumenty(f"{kde}, vlastnosti", vlastnosti[2], jmena + ["vysledek"])
+    return Vypocet(jmeno, popis, manifest, specifikace, parametry, vysledek, metoda, platny, tvar, zaruka, delka,
+                   vlastnosti=vlastnosti)
 
 
 def nacti(koren: Path) -> list[Manifest]:

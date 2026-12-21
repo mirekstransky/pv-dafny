@@ -24,6 +24,7 @@ platny_vstup = "JednorazovePojistneSpec.PlatnyVstup(qNa100000, urokBp, vek, doba
 zaruka = "vysledek[i] == RezervaSpec.RezervaHalere(qNa100000, urokBp, vek, doba, castkaHalere, i)"
 delka = "doba + 1"
 vysledek = "rada-kc"
+vlastnosti = "RezervaSpec.VlastnostiPrubehu(qNa100000, urokBp, vek, doba, castkaHalere, vysledek)"
 parametry = [
   { jmeno = "qNa100000", druh = "tabulka" },
   { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },

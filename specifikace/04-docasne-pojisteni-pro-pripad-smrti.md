@@ -1,7 +1,7 @@
 # 04 – Jednorázové netto pojistné dočasného pojištění pro případ smrti
 
 Autor: pojistný matematik
-Stav: **čeká na zpracování** (připraveno k vyzkoušení řetězce)
+Stav: zpracováno
 
 ## Co se počítá
 

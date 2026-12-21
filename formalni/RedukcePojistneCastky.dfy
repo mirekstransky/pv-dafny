@@ -216,4 +216,29 @@ module RedukcePojistneCastkySpec {
     HodnotaJeAsponMocnina(q, v, x, n);
     MocninaJeKladna(v, n);
   }
+
+
+  // Česky: Co musí vždy platit –
+  //  - je-li rok menší než 2, je výsledek vždy PRILIS-BRZY (a jindy ne),
+  //  - je-li redukce provedena, je nová částka v celých korunách, aspoň
+  //    10 000 Kč a nižší než původní pojistná částka,
+  //  - je-li redukce provedena, rezerva na novou částku stačí a na částku
+  //    o korunu vyšší už nestačí (zaokrouhlení nevzalo celou korunu),
+  //  - POD-MINIMEM nastane právě tehdy, když rok je aspoň 2 a R před
+  //    zaokrouhlením je menší než 10 000 Kč; stejně by to vyšlo s částkou
+  //    zaokrouhlenou na koruny dolů.
+  ghost predicate Vlastnosti(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int, rok: nat, vysledek: Vysledek)
+    requires PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere, rok)
+  {
+    && ((rok < 2) <==> (vysledek == PrilisBrzy))
+    && (vysledek.Provedena? ==>
+          && vysledek.castkaHalere % 100 == 0
+          && MinimalniCastkaHalere <= vysledek.castkaHalere < castkaHalere
+          && RezervaStaciNa(qNa100000, urokBp, vek, doba, castkaHalere, rok, vysledek.castkaHalere)
+          && !RezervaStaciNa(qNa100000, urokBp, vek, doba, castkaHalere, rok, vysledek.castkaHalere + 100))
+    && ((vysledek == PodMinimem) <==>
+          (2 <= rok && RedukovanaCastkaPresne(qNa100000, urokBp, vek, doba, castkaHalere, rok) < MinimalniCastkaHalere as real))
+    && ((vysledek == PodMinimem) <==>
+          (2 <= rok && NaCeleKorunyDolu(RedukovanaCastkaPresne(qNa100000, urokBp, vek, doba, castkaHalere, rok)) < MinimalniCastkaHalere))
+  }
 }

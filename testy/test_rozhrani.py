@@ -56,6 +56,13 @@ class Tvar(unittest.TestCase):
         self.odmitne("argumenty", platny_vstup="XSpec.PlatnyVstup(a)")
         self.odmitne("argumenty", zaruka="XSpec.P(a, b)")
 
+    def test_vlastnosti(self):
+        v = nacti(vlastnosti="XSpec.Vlastnosti(a, b, vysledek)")
+        self.assertEqual(v.vlastnosti, ("XSpec", "Vlastnosti", ["a", "b", "vysledek"]))
+        self.odmitne("není ve formalni/", vlastnosti="X.Vlastnosti(a, b, vysledek)")
+        self.odmitne("argumenty", vlastnosti="XSpec.Vlastnosti(a, b)")
+        self.odmitne("vlastnosti", vlastnosti="true")
+
     def test_metoda_jen_z_implementace(self):
         self.odmitne("není v implementace/", metoda="XSpec.Vypocti")
 

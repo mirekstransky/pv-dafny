@@ -260,7 +260,13 @@ class Odolnost(unittest.TestCase):
             self.nahrad(IMPL, "    ensures 0 <= halere\n", "")(cil)
             self.nahrad(IMPL, "    NezapornySoucin(cenaHalere as real, (10000 - slevaBp) as real);\n", "")(cil)
             self.nahrad(IMPL, "    assert 0.0 <= presne;\n", "")(cil)
+            self.nahrad(MANIFEST, 'vlastnosti = "ZkusebniSlevaSpec.Vlastnosti(cenaHalere, slevaBp, vysledek)"\n', "")(cil)
         self.odmitnuto(zmena, "vstup měl být odmítnut")
+
+    def test_e5_vlastnost_ze_specifikace_neplati(self):
+        # Formální specifikace tvrdí o výsledku vlastnost, kterou nemá. Brána ji nedokáže.
+        self.odmitnuto(self.nahrad(FORM, "    0 <= vysledek\n", "    0 <= vysledek < cenaHalere\n"),
+                       "Důkaz NEPROŠEL", "Brana.dfy")
 
     # == F. Poctivá práce projde =========================================
 

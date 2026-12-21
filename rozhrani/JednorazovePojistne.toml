@@ -10,6 +10,7 @@ metoda = "JednorazovePojistne.Vypocti"
 platny_vstup = "JednorazovePojistneSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
 zaruka = "vysledek == JednorazovePojistneSpec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)"
 vysledek = "kc"
+vlastnosti = "JednorazovePojistneSpec.Vlastnosti(qNa100000, urokBp, vek, doba, castkaHalere, vysledek)"
 parametry = [
   { jmeno = "qNa100000", druh = "tabulka" },
   { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },

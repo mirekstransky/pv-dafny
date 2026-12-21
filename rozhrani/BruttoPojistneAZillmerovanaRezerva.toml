@@ -8,6 +8,7 @@ metoda = "BruttoPojistneAZillmerovanaRezerva.BruttoPojistne"
 platny_vstup = "BruttoPojistneAZillmerovanaRezervaSpec.PlatnyVstup(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)"
 zaruka = "vysledek == BruttoPojistneAZillmerovanaRezervaSpec.BruttoPojistneHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)"
 vysledek = "kc"
+vlastnosti = "BruttoPojistneAZillmerovanaRezervaSpec.VlastnostiPojistneho(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, vysledek)"
 parametry = [
   { jmeno = "qNa100000", druh = "tabulka" },
   { jmeno = "katalog", druh = "katalog" },
@@ -27,6 +28,7 @@ platny_vstup = "BruttoPojistneAZillmerovanaRezervaSpec.PlatnyVstup(qNa100000, ka
 zaruka = "vysledek[i] == BruttoPojistneAZillmerovanaRezervaSpec.ZillmerovaRezervaHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, i)"
 delka = "doba + 1"
 vysledek = "rada-kc"
+vlastnosti = "BruttoPojistneAZillmerovanaRezervaSpec.VlastnostiRezervy(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, vysledek)"
 parametry = [
   { jmeno = "qNa100000", druh = "tabulka" },
   { jmeno = "katalog", druh = "katalog" },

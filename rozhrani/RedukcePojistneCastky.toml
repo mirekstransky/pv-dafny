@@ -7,6 +7,7 @@ popis = "Redukce pojistné částky (převod do splaceného stavu) ke konci roku
 metoda = "RedukcePojistneCastky.Vypocti"
 platny_vstup = "RedukcePojistneCastkySpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere, rok)"
 zaruka = "vysledek == RedukcePojistneCastkySpec.Redukce(qNa100000, urokBp, vek, doba, castkaHalere, rok)"
+vlastnosti = "RedukcePojistneCastkySpec.Vlastnosti(qNa100000, urokBp, vek, doba, castkaHalere, rok, vysledek)"
 parametry = [
   { jmeno = "qNa100000", druh = "tabulka" },
   { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },

@@ -67,4 +67,12 @@ module MesicniJistyDuchodSpec {
     forall w :: JeMesicniDiskont(w, Diskont(urokBp))
       ==> halere == Halere(splatkaHalere, doba, w)
   }
+
+
+  // Česky: Co musí vždy platit – současná hodnota není záporná, není vyšší
+  // než součet všech splátek a při úrokové míře 0 % se mu rovná.
+  predicate Vlastnosti(splatkaHalere: int, doba: int, urokBp: int, vysledek: int) {
+    && 0 <= vysledek <= 12 * doba * splatkaHalere
+    && (urokBp == 0 ==> vysledek == 12 * doba * splatkaHalere)
+  }
 }

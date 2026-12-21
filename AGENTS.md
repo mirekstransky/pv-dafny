@@ -18,13 +18,25 @@ Pro specifikaci `specifikace/NN-nazev.md` **přidáš** nové soubory:
 | `implementace/<Nazev>Lemmata.dfy` | (podle potřeby) pomocná tvrzení, moduly začínající `<Nazev>` |
 | `rozhrani/<Nazev>.toml` | manifest: jak se výpočet volá a co zaručuje |
 
-`<Nazev>` je jméno bez diakritiky s velkými počátečními písmeny
-(`RedukcePojistneCastky`).
+`<Nazev>` odvoď ze jména souboru specifikace: bez čísla a diakritiky,
+s velkými počátečními písmeny (`06-redukce-pojistne-castky.md` →
+`RedukcePojistneCastky`). Jméno výpočtu v manifestu je něco jiného: to se
+bere z řádku ``Výpočet: `Jmeno` `` ve specifikaci.
 
 **Nic jiného neměníš.** Žádný existující soubor, žádné C#, žádné
 `specifikace/`, `data/`, `pv.py`, `pvlib/`, `dotnet/`, `schvaleni/`.
 Ani `implementace/Lemmata.dfy`: je to sdílená knihovna, ze které smíš
-dovážet, ale vlastní tvrzení patří do tvého souboru. Příjem (`pv.py prijmi`)
+dovážet, ale vlastní tvrzení patří do tvého souboru. Dovážet smíš i z
+formálních specifikací a implementací jiných výpočtů; měnit je nesmíš.
+
+Co je ve sdílené knihovně `implementace/Lemmata.dfy`:
+
+- modul `Algebra` – čistá algebra nad reálnými čísly a kroky výpočtu
+  zabalené do `opaque function` (`KrokHodnoty`, `KrokDuchodu`, `Posun`),
+- modul `Lemmata` – tvrzení o funkcích z formálních specifikací
+  (rekurze hodnoty pojištění a důchodu, meze, monotonie).
+
+Drobná tvrzení o základních pojmech jsou přímo v `formalni/Zaklady.dfy`. Příjem (`pv.py prijmi`)
 převezme jen nové soubory ve třech složkách výše; při jakékoli jiné změně
 tvou práci odmítne celou.
 
@@ -59,7 +71,9 @@ Zadání má tvar „zpracuj `specifikace/NN-nazev.md`“.
 
 1. **Přečti** zadanou specifikaci, `specifikace/00-umrtnostni-tabulka.md`
    a `docs/sablona-specifikace.md`. Podívej se, jak jsou zpracované
-   specifikace 01, 03 a 06 (všechny čtyři soubory).
+   specifikace 01, 03 a 06 (formální specifikace, implementace, manifest;
+   jejich pomocná tvrzení jsou ještě ve sdíleném `Lemmata.dfy`) a 09
+   (`DocasnyDuchod`, nové uspořádání se čtyřmi soubory).
 2. **Zkontroluj úplnost.** Musí být jasné: vzorec, rozsahy vstupů,
    zaokrouhlení, co má vždy platit, kontrolní příklady. Když něco chybí nebo
    si odporuje, nic nepiš a vrať seznam otázek pro matematika.
@@ -70,6 +84,9 @@ Zadání má tvar „zpracuj `specifikace/NN-nazev.md`“.
    - **predikát `PlatnyVstup(…)`** přes všechny vstupy výpočtu. Nesmí být
      `ghost`: knihovna ho za běhu vyhodnocuje, aby odmítla neplatný vstup,
    - funkce nebo predikát, kterému se má výsledek rovnat (smí být `ghost`),
+   - **predikát `Vlastnosti(…, vysledek)`**, který doslova přepisuje oddíl
+     „Co musí vždy platit“ (smí být `ghost`). Schvalovatel ho čte spolu se
+     specifikací a stroj dokazuje, že ho výsledek vždy splňuje,
    - na zaokrouhlení používej funkce ze `Zaklady`; vlastní zaokrouhlení jen
      když ho specifikace výslovně žádá, a vždy ho uveď ve zprávě,
    - využij `Zaklady` a existující formální specifikace; nic nekopíruj.
@@ -77,12 +94,14 @@ Zadání má tvar „zpracuj `specifikace/NN-nazev.md`“.
    - metoda bere přesně parametry z manifestu ve stejném pořadí,
    - `requires` jen to, co plyne z `PlatnyVstup(…)`,
    - `ensures vysledek == Spec.…` (nebo `ensures Spec.Predikat(…, vysledek)`),
-   - každá položka z oddílu „Co musí vždy platit“ jako další `ensures`.
+   - `ensures Spec.Vlastnosti(…, vysledek)`.
 5. **Manifest** `rozhrani/<Nazev>.toml` (viz níže). Jméno výpočtu se musí
    přesně shodovat s řádkem ``Výpočet: `Jmeno` `` ve specifikaci.
-6. **Ověř**: `python pv.py over`. Opakuj kroky 3–5, dokud neprojde všech
-   sedm kroků a příklady tvé specifikace nejsou `OK`. Stabilitu důkazu
-   zkus s `python pv.py over --seminka 3`.
+6. **Ověř**: `python pv.py over --seminka 3`. Hotovo je, až projde všech
+   sedm kroků včetně semínek a příklady tvé specifikace jsou `OK`. Příjem
+   pouští důkazy s více semínky; důkaz, který projde jen někdy, odmítne.
+   Při ladění je rychlejší `python pv.py over` bez semínek, nebo přímo
+   `dafny verify formalni/*.dfy implementace/*.dfy --filter-symbol <Nazev>`.
 7. **Odevzdej zprávu** pro člověka, který formální specifikaci schvaluje:
    - zpětný český popis formální specifikace (co přesně říká),
    - seznam vlastností, které jsou dokázané,
@@ -103,6 +122,7 @@ popis = "Jednorázové netto pojistné smíšeného pojištění"
 metoda = "JednorazovePojistne.Vypocti"   # modul.metoda v implementace/
 platny_vstup = "JednorazovePojistneSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
 zaruka = "vysledek == JednorazovePojistneSpec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)"
+vlastnosti = "JednorazovePojistneSpec.Vlastnosti(qNa100000, urokBp, vek, doba, castkaHalere, vysledek)"
 vysledek = "kc"
 parametry = [
   { jmeno = "qNa100000", druh = "tabulka" },
@@ -133,6 +153,15 @@ predikát z `formalni/`; argumenty jsou všechny parametry, každý jednou:
 - `vysledek[i] == Modul.Funkce(parametry a i)` spolu s `delka = "doba + 1"`
   (řada hodnot, jedna pro každý index).
 
+`vlastnosti` jmenuje predikát z formální specifikace, který přepisuje oddíl
+„Co musí vždy platit“; argumenty jsou všechny parametry a `vysledek`. Uveď
+ho vždy, když specifikace pro tento výpočet nějakou vlastnost žádá. Když ho
+vynecháš, schvalovatel na to dostane upozornění.
+
+Pořadí parametrů v manifestu je pořadí parametrů metody v Dafny i veřejné
+metody v C#. Jména `csharp` vol podle existujících manifestů (`urokProcent`,
+`castkaKc`).
+
 `vysledek` je `"kc"`, `"rada-kc"`, nebo výsledek s kódy:
 
 ```toml
@@ -153,7 +182,7 @@ index = { jmeno = "rok", sloupec = "rok" }
 
 Z manifestu stroj vygeneruje bránu: metodu, která pro každý vstup vrátí
 „neplatný“, nebo výsledek, a jejíž kontrakt říká přesně to, co je v
-`platny_vstup` a `zaruka`. Když tvoje metoda ten kontrakt nesplní, důkaz
+`platny_vstup`, `zaruka` a `vlastnosti`. Když tvoje metoda ten kontrakt nesplní, důkaz
 brány neprojde.
 
 ## Rady pro stabilní důkazy

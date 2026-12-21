@@ -8,6 +8,7 @@ metoda = "OdkupneASplatky.Odkupne"
 platny_vstup = "OdkupneASplatkySpec.PlatnyVstupOdkupneho(rezervaHalere, rok, srazkaBp)"
 zaruka = "vysledek == OdkupneASplatkySpec.Odkupne(rezervaHalere, rok, srazkaBp)"
 vysledek = "kc"
+vlastnosti = "OdkupneASplatkySpec.VlastnostiOdkupneho(rezervaHalere, rok, srazkaBp, vysledek)"
 parametry = [
   { jmeno = "rezervaHalere", druh = "kc", sloupec = "rezerva Kč", csharp = "rezervaKc" },
   { jmeno = "rok", druh = "nat", sloupec = "rok" },

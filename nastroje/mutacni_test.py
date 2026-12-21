@@ -28,7 +28,9 @@ from pathlib import Path
 
 KOREN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOREN))
-import pv  # noqa: E402  (čtení příkladů z Markdownu)
+from pvlib.retezec import Retezec, nacti_priklady, najdi  # noqa: E402  (čtení příkladů z Markdownu)
+
+_RETEZEC = Retezec(KOREN)
 
 FORMALNI = KOREN / "formalni"
 PRACE = KOREN / "build" / "mutace"
@@ -111,7 +113,7 @@ body = setiny
 
 def sestav_zkousku() -> tuple[str, list[tuple[str, str]]]:
     """Vrátí zdroják Dafny a seznam (označení, očekávaný výstup)."""
-    tabulka = [r.split(";")[1] for r in pv.TABULKA.read_text(encoding="utf-8").split()[1:]]
+    tabulka = [r.split(";")[1] for r in _RETEZEC.tabulka.read_text(encoding="utf-8").split()[1:]]
     katalog = [r.split(";") for r in (KOREN / "data" / "katalog-nakladu.csv").read_text(encoding="utf-8").split()[1:]]
     naklady = {k[0]: (k[1], k[2], k[3]) for k in katalog}
     kat_dafny = "[" + ", ".join(f'BS.PolozkaKatalogu("{k[0]}", BS.Naklady({k[1]}, {k[2]}, {k[3]}))' for k in katalog) + "]"
@@ -140,7 +142,7 @@ def sestav_zkousku() -> tuple[str, list[tuple[str, str]]]:
             return None
         return f'Q, {body(h["úrok %"])}, {h["věk"]}, {h["doba"]}, {halere(h["pojistná částka Kč"])}'
 
-    for p in pv.nacti_priklady():
+    for p in nacti_priklady(KOREN):
         h, kde = p["hodnoty"], f'{p["soubor"][:2]}:{p["radek"]}'
         vypocet, druh = p["vypocet"], p.get("druh", "vypocet")
         odmitnout = h.get("očekáváno Kč", "").strip() == "ODMÍTNOUT"
@@ -242,16 +244,16 @@ PROJEKT = """<Project Sdk="Microsoft.NET.Sdk">
 
 def pust(slozka: Path, ocekavano: list[tuple[str, str]], limit_s: int = 60) -> tuple[str, str]:
     """Přeloží a spustí zkoušku ve složce. Vrací (stav, podrobnost)."""
-    dafny, dotnet = pv.najdi("dafny"), pv.najdi("dotnet")
+    dafny, dotnet = najdi("dafny"), najdi("dotnet")
     cil = slozka / "cs"
     shutil.rmtree(cil, ignore_errors=True)
     cil.mkdir()
     (cil / "Zkouska.csproj").write_text(PROJEKT, encoding="utf-8")
-    preklad = pv.spust([dafny, "translate", "cs", str(slozka / "Zkouska.dfy"), "--no-verify",
+    preklad = _RETEZEC.spust([dafny, "translate", "cs", str(slozka / "Zkouska.dfy"), "--no-verify",
                         "--allow-warnings", "--include-runtime", "--output", str(cil / "Program")])
     if preklad.returncode != 0:
         return "neplatný", (preklad.stdout + preklad.stderr).strip().splitlines()[0][:200]
-    sestaveni = pv.spust([dotnet, "build", str(cil), "-c", "Release", "-v", "quiet"])
+    sestaveni = _RETEZEC.spust([dotnet, "build", str(cil), "-c", "Release", "-v", "quiet"])
     if sestaveni.returncode != 0:
         return "neplatný", "C# nejde sestavit"
     try:

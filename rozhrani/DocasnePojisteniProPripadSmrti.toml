@@ -1,0 +1,20 @@
+# Rozhraní výpočtu specifikace 04. Píše agent, schvaluje člověk spolu
+# s formální specifikací. Popis formátu: docs/produkcni-varianta.md.
+specifikace = "04-docasne-pojisteni-pro-pripad-smrti.md"
+formalni = "DocasnePojisteniProPripadSmrti.dfy"
+
+[[vypocet]]
+jmeno = "DocasnePojisteniSmrt"
+popis = "Jednorázové netto pojistné dočasného pojištění pro případ smrti"
+metoda = "DocasnePojisteniProPripadSmrti.Vypocti"
+platny_vstup = "DocasnePojisteniProPripadSmrtiSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
+zaruka = "vysledek == DocasnePojisteniProPripadSmrtiSpec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)"
+vysledek = "kc"
+vlastnosti = "DocasnePojisteniProPripadSmrtiSpec.Vlastnosti(qNa100000, urokBp, vek, doba, castkaHalere, vysledek)"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+]

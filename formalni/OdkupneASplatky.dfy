@@ -51,4 +51,13 @@ module OdkupneASplatkySpec {
     && (forall i :: 0 <= i < |s| ==> rocniHalere / pocet <= s[i] <= rocniHalere / pocet + 1)
     && (forall i, j :: 0 <= i < j < |s| ==> s[i] >= s[j])
   }
+
+
+  // Česky: Co musí vždy platit pro odkupné – není záporné, není vyšší než
+  // (nezáporná) rezerva a v prvních dvou letech je nula.
+  predicate VlastnostiOdkupneho(rezervaHalere: int, rok: nat, srazkaBp: int, vysledek: int) {
+    && 0 <= vysledek
+    && (0 <= rezervaHalere ==> vysledek <= rezervaHalere)
+    && (rok < 2 ==> vysledek == 0)
+  }
 }

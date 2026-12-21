@@ -120,6 +120,9 @@ def upozorneni_pro_schvalovatele(koren: Path, manifest: rozhrani.Manifest) -> li
                         f"(mimo Zaklady) – porovnej s oddílem „Zaokrouhlení“ ve specifikaci: {kod.strip()}")
     priklady = [p for p in nacti_priklady(koren) if p["soubor"] == manifest.specifikace]
     for v in manifest.vypocty:
+        if v.prvek_z is None and v.vlastnosti is None:
+            body.append(f"výpočet {v.jmeno} nemá v manifestu `vlastnosti`: oddíl „Co musí vždy platit“ "
+                        "stroj pro něj nevynucuje (zkontroluj, že tam pro tento výpočet nic není)")
         moje = [p for p in priklady if p["vypocet"] == v.jmeno and p["druh"] == "vypocet"]
         odmitnute = [p for p in moje if p["hodnoty"].get("očekáváno Kč", "").strip() == "ODMÍTNOUT"]
         if v.prvek_z is None and not moje and not any(
@@ -151,6 +154,8 @@ def prikaz_schval(koren: Path, jednotka: str, kdo: str) -> int:
         else:
             tvar = {"funkce": "výsledek ==", "rada": "každý prvek ==", "predikat": "platí"}[v.tvar]
             print(f"    {v.jmeno}: {tvar} {modul}.{jmeno}(…); platný vstup: {v.platny_vstup[0]}.{v.platny_vstup[1]}(…)")
+            if v.vlastnosti:
+                print(f"      a vždy platí {v.vlastnosti[0]}.{v.vlastnosti[1]}(…)")
     body = upozorneni_pro_schvalovatele(koren, manifest)
     if body:
         print("  POZOR, zkontroluj zvlášť:")

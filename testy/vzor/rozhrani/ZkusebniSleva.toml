@@ -7,6 +7,7 @@ popis = "Zkušební výpočet: cena po slevě"
 metoda = "ZkusebniSleva.Vypocti"
 platny_vstup = "ZkusebniSlevaSpec.PlatnyVstup(cenaHalere, slevaBp)"
 zaruka = "vysledek == ZkusebniSlevaSpec.Halere(cenaHalere, slevaBp)"
+vlastnosti = "ZkusebniSlevaSpec.Vlastnosti(cenaHalere, slevaBp, vysledek)"
 vysledek = "kc"
 parametry = [
   { jmeno = "cenaHalere", druh = "kc", sloupec = "cena Kč", csharp = "cenaKc" },

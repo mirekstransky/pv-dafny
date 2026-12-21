@@ -22,4 +22,9 @@ module ZkusebniSlevaSpec {
   {
     ZaokrouhliNaHalere(Presne(cenaHalere, slevaBp))
   }
+
+  // Česky: Co musí vždy platit – výsledek není záporný.
+  predicate Vlastnosti(cenaHalere: int, slevaBp: int, vysledek: int) {
+    0 <= vysledek
+  }
 }

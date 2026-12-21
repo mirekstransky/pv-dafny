@@ -8,6 +8,7 @@ metoda = "MesicniJistyDuchod.Vypocti"
 platny_vstup = "MesicniJistyDuchodSpec.PlatnyVstup(splatkaHalere, doba, urokBp)"
 zaruka = "MesicniJistyDuchodSpec.JeVysledek(splatkaHalere, doba, urokBp, vysledek)"
 vysledek = "kc"
+vlastnosti = "MesicniJistyDuchodSpec.Vlastnosti(splatkaHalere, doba, urokBp, vysledek)"
 parametry = [
   { jmeno = "splatkaHalere", druh = "kc", sloupec = "měsíční splátka Kč", csharp = "mesicniSplatkaKc" },
   { jmeno = "doba", druh = "cele", sloupec = "doba" },

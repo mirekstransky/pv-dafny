@@ -7,6 +7,7 @@ popis = "Jednorázové pojistné přes komutační čísla zaokrouhlená na 6 de
 metoda = "JednorazovePojistneKomutacni.Vypocti"
 platny_vstup = "JednorazovePojistneKomutacniSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
 zaruka = "vysledek == JednorazovePojistneKomutacniSpec.KomutacniPojistne(qNa100000, urokBp, vek, doba, castkaHalere)"
+vlastnosti = "JednorazovePojistneKomutacniSpec.Vlastnosti(qNa100000, urokBp, vek, doba, castkaHalere, vysledek)"
 parametry = [
   { jmeno = "qNa100000", druh = "tabulka" },
   { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },

@@ -1,0 +1,25 @@
+# Rozdílový test: dokázaný tarif (specifikace 10) proti staré tarifní službě.
+# Adaptér stare/TarifAdapter jen předá vstupy staré službě; píše ho člověk.
+projekt = "stare/TarifAdapter"
+trida = "TarifAdapter.Adapter"
+data = "data"
+
+[[vypocet]]
+jmeno = "TarifBruttoPojistne"
+metoda = "BruttoPojistne"
+argumenty = ["produkt", "vek", "doba", "dobaPlaceni", "urokProcent", "castkaKc"]
+
+[[vypocet]]
+jmeno = "TarifPrubehRezervy"
+metoda = "Rezervy"
+argumenty = ["produkt", "vek", "doba", "dobaPlaceni", "urokProcent", "castkaKc"]
+
+# Losování vstupů. Rozsahy schválně přesahují povolené hranice, aby se
+# porovnalo i to, co se odmítá.
+[vstupy]
+produkt = ["SMISENE-A", "SMISENE-B", "SMISENE-C", "BEZ-NAKLADU", "SMISENE-A", "SMISENE-B", "NEEXISTUJE", "smisene-a"]
+vek = { od = 15, do = 82 }
+doba = { od = 3, do = 40 }
+dobaPlaceni = { od = 0, do = "doba + 1" }
+urokProcent = { od = -0.05, do = 6.05, krok = 0.01 }
+castkaKc = { od = 9500, do = 2000000, krok = 0.01 }

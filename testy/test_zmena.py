@@ -95,7 +95,9 @@ class Zmena(unittest.TestCase):
         navrat, vystup = pv(self.otevrena, "prijmi", str(self.kandidat()), "--seminka", "1",
                             "--uprava", "ZkusebniSleva", "--zapis")
         self.assertEqual(navrat, 0, vystup[-4000:])
-        self.assertIn("Změn proti předchozí verzi k dokázání: 1", vystup)
+        # Počet zahrnuje i změny otevřené v samotném repozitáři; zkušební výpočet přidá jednu.
+        self.assertRegex(vystup, r"Změn proti předchozí verzi k dokázání: [1-9]")
+        self.assertIn("BranaZmenaZkusebniSleva", (self.otevrena / "build" / "prijem" / "build" / "overeni" / "Brana.dfy").read_text(encoding="utf-8"))
         self.assertIn("=== Příjem prošel ===", vystup)
 
         # Proti starému kódu se výsledek liší jen uvnitř oblasti (sleva nad 50 %).

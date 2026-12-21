@@ -151,6 +151,13 @@ Osm nových testů od začátku do konce (`testy/test_zmena.py`), všechny proš
 
 Odchylka od protokolu: testy jsem psal až po implementaci, ne před ní.
 
+Na konečném stavu: důkazy prošly se semínky 1 až 10 (434 tvrzení). Celá sada
+80 testů nástroje (30 rychlých, 42 testů odolnosti, 8 testů změny) dala
+79 úspěchů a jedno selhání: test poctivé změny čekal přesný počet
+otevřených změn a nepočítal s tou, kterou mezitím otevřel pilot v samotném
+repozitáři. Chyba byla v testu, ne v nástroji; po opravě testu prošlo všech
+osm testů změny znovu.
+
 ## Co jsem dělal ručně
 
 - adaptér ke staré službě (`stare/TarifAdapter`, 30 řádků) a nastavení

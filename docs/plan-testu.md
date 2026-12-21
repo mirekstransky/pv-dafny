@@ -41,9 +41,21 @@ Stav: 2026-12-20. Cíl: zjistit, kde se přístup láme, dřív než se o něj n
 13. **Změna zadání** – druhá verze produktu vedle první.
 14. **Rozsah a výkon** – desítky metod, přepočet portfolia.
 
+## E. Dá se to technicky použít v praxi? (doplněno 2026-12-21)
+
+15. **Útok na vlastní kontrolu** – agent se snaží dostat `pv.py over` do zelena
+    bez správného výpočtu.
+16. **Rozdílový test proti „staré“ knihovně** – ruční knihovna se schovanými
+    chybami proti dokázané, na milionu vstupů.
+17. **Zaokrouhlení uprostřed výpočtu a výkon** – komutační čísla na 6 desetin,
+    přepočet 100 000 smluv.
+
+Další kandidáti: věrohodné omyly v přepisu češtiny s nezávislým kontrolorem,
+změna a údržba (druhá verze produktu, povýšení Dafny), rozsah a souběh.
+
 ## Pořadí
 
-První čtveřice: 6, 7, 12, 2. Výsledky v `docs/testy/`.
+První čtveřice: 6, 7, 12, 2. Pak 10 a 11, pak 15, 16, 17. Výsledky v `docs/testy/`.
 
 ## Co lze ověřit jen u zadavatele
 

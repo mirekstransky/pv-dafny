@@ -1,7 +1,7 @@
 # 08 – Jednorázové pojistné přes zaokrouhlená komutační čísla
 
 Autor: pojistný matematik
-Stav: čeká na zpracování
+Stav: zpracováno
 
 ## Co se počítá
 

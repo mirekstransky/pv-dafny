@@ -188,6 +188,24 @@ public static class Kalkulace
         return NaKc(halere);
     }
 
+    /// <summary>
+    /// Jednorázové pojistné smíšeného pojištění počítané přes komutační čísla
+    /// zaokrouhlená na 6 desetinných míst (specifikace 08).
+    /// Vrací částku v Kč, nebo <c>null</c>, když je výsledek <c>NELZE</c>
+    /// (komutační číslo D_x vyšlo po zaokrouhlení nula). <c>NELZE</c> není
+    /// odmítnutí vstupu, je to řádný výsledek pro platný vstup.
+    /// Kontroluje totéž, co v Dafny říká predikát
+    /// JednorazovePojistneKomutacniSpec.PlatnyVstup, tedy totéž co specifikace 01.
+    /// </summary>
+    public static decimal? JednorazovePojistneKomutacni(
+        UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc)
+    {
+        var (urokBp, castka) = ZkontrolujSmlouvu(tabulka, urokProcent, vek, doba, castkaKc);
+        var vysledek = global::JednorazovePojistneKomutacni.__default.Vypocti(
+            tabulka.Hodnoty, urokBp, vek, doba, castka);
+        return vysledek.is_Nelze ? null : NaKc(vysledek.dtor_halere);
+    }
+
     // ------------------------------------------------------------------
     // Kontroly předpokladů a převody jednotek
     // ------------------------------------------------------------------

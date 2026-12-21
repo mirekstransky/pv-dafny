@@ -15,7 +15,7 @@ zavádí u lidí.
 | 15 | Znamená zelený `pv.py over` opravdu správný a dokázaný výpočet? | Ne. 13 různých způsobů, jak projít bez správného výpočtu, 12 z nich jen povolenými soubory |
 | 16 | Najde porovnání s dokázanou knihovnou chyby ve staré, nedokázané? | Ano u 2 ze 3; třetí chybu našlo, ale nerozeznalo od zaokrouhlení |
 | 17a | Unese řetězec zaokrouhlení uprostřed výpočtu a dokáže odchylku? | Ano. Zaokrouhlení na správném místě a mez odchylky dokázaná |
-| 17b | Je dokázaná knihovna dost rychlá pro portfolio? | 1,7–5,8× pomalejší než ruční `decimal`. Práh pro zrychlování nepřekročen |
+| 17b | Je dokázaná knihovna dost rychlá pro portfolio? | 1,7–5,8× pomalejší než ruční `decimal`; 100 000 smluv do dvou minut. Práh pro zrychlování nepřekročen |
 
 Hlavní závěr: dokázané jádro drží (16, 17). Slabé místo není matematika,
 ale **obálka kolem důkazu**: fasáda, napojení v konzoli a kontrolní skript
@@ -177,9 +177,8 @@ Přeměřeno:
 tím výsledek liší od přesného. Agent sám upozornil na důsledek, který jsem
 do specifikace nedal: u vysokých věků a úroků může komutační pojistné vyjít
 vyšší než pojistná částka (věk 96, doba 1, úrok 0 % → o 2 haléře). Mez to
-splňuje, ale matematik by to měl vědět. Zpracovaná specifikace 08 je zatím
-jen v pracovní kopii agenta, do `main` ji nevkládám (do `main` jde jen
-zadání, specifikace 08).
+splňuje, ale matematik by to měl vědět. Zpracovaná specifikace 08 je
+součástí `main`; po vložení prošel celý řetězec a důkazy znovu 10 semínek.
 
 ## Test 17b: výkon
 
@@ -195,7 +194,8 @@ dokázaná knihovna proti staré ruční z testu 16:
 Dokázaná knihovna počítá v přesných zlomcích přes `BigInteger`, proto je
 pomalejší. Práh pro další krok (zrychlení) byl 20×; nejhorší poměr je 5,8×,
 takže **17c (rychlá celočíselná dokázaná verze) nebylo potřeba**. Portfolio
-100 000 smluv se dokázanou knihovnou přepočítá do minuty. Čísla jsou
+100 000 smluv dokázaná knihovna přepočítala za 46 s (brutto a zillmerovaná
+rezerva) a 84 s (roční pojistné a průběh rezervy). Čísla jsou
 orientační: stroj měl jen dvě jádra a na pozadí běžely jiné výpočty.
 
 ## Co tyto testy neukázaly

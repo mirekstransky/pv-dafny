@@ -1,7 +1,7 @@
 # 06 – Redukce pojistné částky (převod do splaceného stavu)
 
 Autor: pojistný matematik
-Stav: **čeká na zpracování**
+Stav: zpracováno
 
 ## Co se počítá
 

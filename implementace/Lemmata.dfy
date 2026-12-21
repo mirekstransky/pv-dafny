@@ -532,6 +532,208 @@ module Algebra {
     assert c * (1.0 - w) == c - w * c;
     PoradiPoVynasobeni(w, r, c);
   }
+
+  // -------------------------------------------------------------------
+  // Jednorázové pojistné přes komutační čísla (specifikace 08)
+  // -------------------------------------------------------------------
+
+  // Polovina miliontiny. O tolik se nejvýš změní číslo, když se zaokrouhlí
+  // na 6 desetinných míst.
+  const PulMiliontiny: real := 0.0000005
+
+  // Kroky výpočtu. Implementace volá přesně tyto funkce (l je počet
+  // žijících l_k, u úmrtnost q_k, m mocnina diskontu v^k). Jsou zabalené,
+  // aby stroj mimo algebraická tvrzení neviděl součiny a podíly.
+
+  // l_{k+1} = l_k · (1 − q_k)
+  opaque function DalsiPocetZijicich(l: real, u: real): real {
+    l * (1.0 - u)
+  }
+
+  // v^(k+1) = v · v^k
+  opaque function DalsiMocnina(v: real, m: real): real {
+    v * m
+  }
+
+  // l_k · v^k   (komutační číslo D_k před zaokrouhlením)
+  opaque function SoucinKomutacnihoD(l: real, m: real): real {
+    l * m
+  }
+
+  // l_k · q_k · v^(k+1)   (komutační číslo C_k před zaokrouhlením)
+  opaque function SoucinKomutacnihoC(l: real, u: real, m: real): real {
+    l * u * m
+  }
+
+  // c / d   (hodnota pojištění: čitatel dělený D_x)
+  opaque function Podil(c: real, d: real): real
+    requires d != 0.0
+  {
+    c / d
+  }
+
+  // s · a   (pojistné před zaokrouhlením: S · A)
+  opaque function Nasobek(s: real, a: real): real {
+    s * a
+  }
+
+  // Mez odchylky ze specifikace 08 bez haléře navíc:   S · m / 2 000 000
+  opaque function MezNasobku(s: real, m: real): real {
+    s * m / 2000000.0
+  }
+
+  // Podíl vynásobený jmenovatelem je čitatel.
+  lemma AlgebraPodilKratJmenovatel(c: real, d: real)
+    requires d != 0.0
+    ensures Podil(c, d) * d == c
+  {
+    reveal Podil();
+  }
+
+  // Podíl nezáporného čitatele a kladného jmenovatele není záporný.
+  lemma AlgebraPodilNeniZaporny(c: real, d: real)
+    requires 0.0 <= c
+    requires 0.0 < d
+    ensures 0.0 <= Podil(c, d)
+  {
+    reveal Podil();
+    PodilJeNezaporny(c, d);
+  }
+
+  // Násobek nezáporných čísel není záporný.
+  lemma AlgebraNasobekNeniZaporny(s: real, a: real)
+    requires 0.0 <= s
+    requires 0.0 <= a
+    ensures 0.0 <= Nasobek(s, a)
+  {
+    reveal Nasobek();
+    NezapornySoucin(s, a);
+  }
+
+  // Násobek nuly je nula.
+  lemma AlgebraNasobekNuly(s: real)
+    ensures Nasobek(s, 0.0) == 0.0
+  {
+    reveal Nasobek();
+  }
+
+  // Násobek součtu je součet násobků:   s · (a + b) = s · a + s · b
+  lemma AlgebraNasobekSouctu(s: real, a: real, b: real, soucet: real)
+    requires soucet == a + b
+    ensures Nasobek(s, soucet) == Nasobek(s, a) + Nasobek(s, b)
+  {
+    reveal Nasobek();
+  }
+
+  // Nezaokrouhlené D o n let dál:   d_{x+n} = d_x · (v^n · n_p_x)
+  // Značení: l = l_x, d = n_p_x, mx = v^x, mn = v^n.
+  lemma AlgebraKomutacnihoD(l: real, d: real, mx: real, mn: real,
+                            lDalsi: real, mDalsi: real, dx: real, doziti: real, dDalsi: real)
+    requires lDalsi == l * d
+    requires mDalsi == mx * mn
+    requires dx == l * mx
+    requires doziti == mn * d
+    requires dDalsi == lDalsi * mDalsi
+    ensures dDalsi == Nasobek(dx, doziti)
+  {
+    reveal Nasobek();
+  }
+
+  // Nezaokrouhlené C v k-tém roce:   c_{x+k−1} = d_x · (v^k · (k−1)_p_x · q_{x+k−1})
+  // Značení: l = l_x, d = (k−1)_p_x, u = q_{x+k−1}, mx = v^x, mn = v^k.
+  lemma AlgebraKomutacnihoC(l: real, d: real, u: real, mx: real, mn: real,
+                            lPred: real, mDalsi: real, dx: real, plneni: real, c: real)
+    requires lPred == l * d
+    requires mDalsi == mx * mn
+    requires dx == l * mx
+    requires plneni == mn * d * u
+    requires c == lPred * u * mDalsi
+    ensures c == Nasobek(dx, plneni)
+  {
+    reveal Nasobek();
+  }
+
+  // Součin čísla g mezi −f a f a čísla a mezi 0 a 1 zůstane mezi −f a f.
+  lemma AlgebraZmenseniOdchylky(g: real, a: real, f: real)
+    requires -f <= g <= f
+    requires 0.0 <= a <= 1.0
+    ensures -f <= g * a <= f
+  {
+    if g >= 0.0 {
+      NezapornySoucin(g, a);
+      SoucinNeprevysiCinitel(g, a);
+    } else {
+      var h := 0.0 - g;
+      NezapornySoucin(h, a);
+      SoucinNeprevysiCinitel(h, a);
+      assert h * a == 0.0 - g * a;
+    }
+  }
+
+  // Když je t · dz mezi −m a m a dz je aspoň 1, je i t mezi −m a m
+  // (dělení číslem aspoň 1 odchylku nezvětší).
+  lemma AlgebraDeleniOdchylky(t: real, dz: real, m: real)
+    requires 1.0 <= dz
+    requires -m <= t * dz <= m
+    ensures -m <= t <= m
+  {
+    if t > m {
+      NezapornySoucin(t, dz - 1.0);
+      assert t * (dz - 1.0) == t * dz - t;
+    }
+    if t < 0.0 - m {
+      var u := 0.0 - t;
+      NezapornySoucin(u, dz - 1.0);
+      assert u * (dz - 1.0) == t - t * dz;
+    }
+  }
+
+  // Odchylka podílu. Značení: cz a dz jsou zaokrouhlený čitatel a jmenovatel,
+  // c a d přesný čitatel a jmenovatel, a je přesný podíl (c = d · a)
+  // a podil je podíl zaokrouhlených čísel (podil · dz = cz).
+  // Když se čitatel liší nejvýš o e, jmenovatel nejvýš o f, přesný podíl a
+  // je mezi 0 a 1 a zaokrouhlený jmenovatel je aspoň 1, liší se podíl
+  // nejvýš o e + f.
+  lemma AlgebraOdchylkyPodilu(cz: real, dz: real, c: real, d: real, a: real, podil: real,
+                              e: real, f: real)
+    requires 1.0 <= dz
+    requires 0.0 <= a <= 1.0
+    requires c == Nasobek(d, a)
+    requires podil * dz == cz
+    requires -e <= cz - c <= e
+    requires -f <= dz - d <= f
+    ensures -(e + f) <= podil - a <= e + f
+  {
+    assert c == d * a by {
+      reveal Nasobek();
+    }
+    // g · a leží mezi −f a f, protože a je mezi 0 a 1.
+    var g := dz - d;
+    AlgebraZmenseniOdchylky(g, a, f);
+    assert dz * a == d * a + g * a;
+    // t · dz = cz − dz · a = (cz − c) − g · a, to je mezi −(e + f) a e + f.
+    var t := podil - a;
+    assert t * dz == podil * dz - a * dz;
+    assert t * dz == (cz - c) - g * a;
+    AlgebraDeleniOdchylky(t, dz, e + f);
+  }
+
+  // Odchylka po vynásobení nezápornou částkou s: když se a a b liší nejvýš
+  // o m půlmiliontin, liší se s · a a s · b nejvýš o s · m / 2 000 000.
+  lemma AlgebraOdchylkyNasobku(s: real, a: real, b: real, m: real)
+    requires 0.0 <= s
+    requires -(m * PulMiliontiny) <= a - b <= m * PulMiliontiny
+    ensures -MezNasobku(s, m) <= Nasobek(s, a) - Nasobek(s, b) <= MezNasobku(s, m)
+  {
+    reveal Nasobek();
+    reveal MezNasobku();
+    var e := m * PulMiliontiny;
+    NezapornySoucin(s, e - (a - b));
+    assert s * (e - (a - b)) == s * e - s * a + s * b;
+    NezapornySoucin(s, e + (a - b));
+    assert s * (e + (a - b)) == s * e + s * a - s * b;
+    assert s * e == s * m / 2000000.0;
+  }
 }
 
 // Tvrzení o funkcích ze specifikace. Úpravy součinů dodává výslovně
@@ -544,6 +746,7 @@ module Lemmata {
   import BS = BruttoPojistneAZillmerovanaRezervaSpec
   import RC = RedukcePojistneCastkySpec
   import MD = MesicniJistyDuchodSpec
+  import KS = JednorazovePojistneKomutacniSpec
 
   lemma MocninaJedna(v: real)
     ensures Mocnina(v, 1) == v
@@ -1279,5 +1482,393 @@ module Lemmata {
       RozhodnutiOHodnote(splatka, doba, v, w, d, Hranice(t + 1));
     }
     assert t as real - 0.5 <= pv < t as real + 0.5;
+  }
+
+  // -------------------------------------------------------------------
+  // Jednorázové pojistné přes komutační čísla (specifikace 08)
+  // -------------------------------------------------------------------
+  //
+  // Jádro důkazu, že se výsledek od specifikace 01 liší jen málo:
+  //  1. Nezaokrouhlená komutační čísla dávají přesně hodnotu ze
+  //     specifikace 01:  c_x + … + c_{x+n−1} + d_{x+n} = d_x · A_{x:n}
+  //     (tvrzení PresnaKomutacniCisla).
+  //  2. Každé zaokrouhlení na 6 míst změní číslo nejvýš o půl miliontiny
+  //     (ZaokrouhleniNaSestMistJeBlizko), čitatel se tedy změní nejvýš
+  //     o (n + 1) půlmiliontin a jmenovatel o jednu.
+  //  3. Když je zaokrouhlený jmenovatel aspoň 1, změní se podíl nejvýš
+  //     o (n + 2) půlmiliontin (KomutacniHodnotaJeBlizko).
+  //  4. Vynásobení částkou S a zaokrouhlení na haléře přidá nejvýš haléř
+  //     (NasobekJeVPovoleneOdchylce).
+
+  // Nezaokrouhlené komutační číslo:   d_k = l_k · v^k
+  // (Formální specifikace ho zaokrouhluje: KS.CisloD je zaokrouhlené d_k.)
+  ghost function PresneD(q: seq<real>, v: real, k: nat): real
+    requires k <= |q|
+  {
+    KS.PocetZijicich(q, k) * Mocnina(v, k)
+  }
+
+  // Nezaokrouhlené komutační číslo:   c_k = l_k · q_k · v^(k+1)
+  ghost function PresneC(q: seq<real>, v: real, k: nat): real
+    requires k < |q|
+  {
+    KS.PocetZijicich(q, k) * q[k] * Mocnina(v, k + 1)
+  }
+
+  // Součet nezaokrouhlených čísel:   c_x + c_{x+1} + … + c_{x+n−1}
+  ghost function SoucetPresnychC(q: seq<real>, v: real, x: nat, n: nat): real
+    requires x + n <= |q|
+  {
+    if n == 0 then 0.0
+    else SoucetPresnychC(q, v, x, n - 1) + PresneC(q, v, x + n - 1)
+  }
+
+  // --- Formální specifikace zapsaná kroky výpočtu z modulu Algebra ---
+
+  // Kroky DalsiPocetZijicich a DalsiMocnina dávají l_{k+1} a v^(k+1),
+  // kroky SoucinKomutacnihoD a SoucinKomutacnihoC dávají nezaokrouhlená
+  // komutační čísla d_k a c_k a komutační čísla z formální specifikace
+  // jsou jejich zaokrouhlení.
+  lemma KomutacniCislaJsouKroky(q: seq<real>, v: real, k: nat)
+    requires k <= |q|
+    ensures Mocnina(v, k + 1) == DalsiMocnina(v, Mocnina(v, k))
+    ensures SoucinKomutacnihoD(KS.PocetZijicich(q, k), Mocnina(v, k)) == PresneD(q, v, k)
+    ensures KS.CisloD(q, v, k) == KS.ZaokrouhliNaSestMist(PresneD(q, v, k))
+    ensures k < |q| ==>
+              KS.PocetZijicich(q, k + 1) == DalsiPocetZijicich(KS.PocetZijicich(q, k), q[k])
+    ensures k < |q| ==>
+              SoucinKomutacnihoC(KS.PocetZijicich(q, k), q[k], Mocnina(v, k + 1)) == PresneC(q, v, k)
+    ensures k < |q| ==> KS.CisloC(q, v, k) == KS.ZaokrouhliNaSestMist(PresneC(q, v, k))
+  {
+    reveal DalsiPocetZijicich();
+    reveal DalsiMocnina();
+    reveal SoucinKomutacnihoD();
+    reveal SoucinKomutacnihoC();
+  }
+
+  // Hodnota pojištění z formální specifikace je krok Podil.
+  lemma KomutacniHodnotaJePodil(q: seq<real>, v: real, x: nat, n: nat)
+    requires x + n <= |q|
+    requires KS.CisloD(q, v, x) != 0.0
+    ensures KS.Hodnota(q, v, x, n)
+         == Podil(KS.SoucetC(q, v, x, n) + KS.CisloD(q, v, x + n), KS.CisloD(q, v, x))
+  {
+    reveal Podil();
+  }
+
+  // Výsledek z formální specifikace, když jde dělit, je zaokrouhlený
+  // krok Nasobek.
+  lemma KomutacniPojistneJeNasobek(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int)
+    requires KS.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
+    requires KS.Delitel(qNa100000, urokBp, vek) != 0.0
+    ensures KS.KomutacniPojistne(qNa100000, urokBp, vek, doba, castkaHalere)
+         == KS.Pojistne(ZaokrouhliNaHalere(
+              Nasobek(castkaHalere as real, KS.Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba))))
+  {
+    reveal Nasobek();
+  }
+
+  // Jednorázové pojistné podle specifikace 01 je zaokrouhlený krok Nasobek.
+  lemma JednorazovePojistneJeNasobek(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int)
+    requires JP.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
+    ensures JP.Halere(qNa100000, urokBp, vek, doba, castkaHalere)
+         == ZaokrouhliNaHalere(
+              Nasobek(castkaHalere as real, JP.Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba)))
+  {
+    reveal Nasobek();
+  }
+
+  // --- Zaokrouhlení na 6 desetinných míst ---
+
+  // Zaokrouhlení na 6 desetinných míst změní číslo nejvýš o půl miliontiny.
+  lemma ZaokrouhleniNaSestMistJeBlizko(y: real)
+    ensures y - PulMiliontiny < KS.ZaokrouhliNaSestMist(y) <= y + PulMiliontiny
+  {
+    var z := y * 1000000.0 + 0.5;
+    var c := z.Floor;
+    assert c as real <= z < c as real + 1.0;
+    assert KS.ZaokrouhliNaSestMist(y) == c as real / 1000000.0;
+  }
+
+  // Zaokrouhlení nezáporného čísla na 6 desetinných míst není záporné.
+  lemma ZaokrouhleniNaSestMistNezaporneho(y: real)
+    requires 0.0 <= y
+    ensures 0.0 <= KS.ZaokrouhliNaSestMist(y)
+  {
+    var z := y * 1000000.0 + 0.5;
+    var c := z.Floor;
+    assert 0 <= c;
+    assert KS.ZaokrouhliNaSestMist(y) == c as real / 1000000.0;
+  }
+
+  // --- Nic není záporné ---
+
+  // Počet žijících není záporný.
+  lemma {:induction false} PocetZijicichJeNezaporny(q: seq<real>, k: nat)
+    requires PlatnaTabulka(q)
+    requires k <= |q|
+    ensures 0.0 <= KS.PocetZijicich(q, k)
+  {
+    if k > 0 {
+      PocetZijicichJeNezaporny(q, k - 1);
+      NezapornySoucin(KS.PocetZijicich(q, k - 1), 1.0 - q[k - 1]);
+    }
+  }
+
+  // Zaokrouhlené D_k není záporné.
+  lemma CisloDJeNezaporne(q: seq<real>, v: real, k: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires k <= |q|
+    ensures 0.0 <= KS.CisloD(q, v, k)
+  {
+    PocetZijicichJeNezaporny(q, k);
+    MocninaJeNezaporna(v, k);
+    NezapornySoucin(KS.PocetZijicich(q, k), Mocnina(v, k));
+    ZaokrouhleniNaSestMistNezaporneho(PresneD(q, v, k));
+  }
+
+  // Zaokrouhlené C_k není záporné.
+  lemma CisloCJeNezaporne(q: seq<real>, v: real, k: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires k < |q|
+    ensures 0.0 <= KS.CisloC(q, v, k)
+  {
+    PocetZijicichJeNezaporny(q, k);
+    MocninaJeNezaporna(v, k + 1);
+    NezapornySoucin(KS.PocetZijicich(q, k), q[k]);
+    NezapornySoucin(KS.PocetZijicich(q, k) * q[k], Mocnina(v, k + 1));
+    ZaokrouhleniNaSestMistNezaporneho(PresneC(q, v, k));
+  }
+
+  // Součet zaokrouhlených C_k není záporný.
+  lemma {:induction false} SoucetCJeNezaporny(q: seq<real>, v: real, x: nat, n: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires x + n <= |q|
+    ensures 0.0 <= KS.SoucetC(q, v, x, n)
+  {
+    if n > 0 {
+      SoucetCJeNezaporny(q, v, x, n - 1);
+      CisloCJeNezaporne(q, v, x + n - 1);
+    }
+  }
+
+  // Hodnota pojištění z komutačních čísel není záporná
+  // (pokud jde dělit, tedy zaokrouhlené D_x není nula).
+  lemma KomutacniHodnotaNeniZaporna(q: seq<real>, v: real, x: nat, n: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v
+    requires x + n <= |q|
+    requires KS.CisloD(q, v, x) != 0.0
+    ensures 0.0 <= KS.Hodnota(q, v, x, n)
+  {
+    SoucetCJeNezaporny(q, v, x, n);
+    CisloDJeNezaporne(q, v, x + n);
+    CisloDJeNezaporne(q, v, x);
+    KomutacniHodnotaJePodil(q, v, x, n);
+    AlgebraPodilNeniZaporny(KS.SoucetC(q, v, x, n) + KS.CisloD(q, v, x + n), KS.CisloD(q, v, x));
+  }
+
+  // --- Bez zaokrouhlení vychází přesně specifikace 01 ---
+
+  // l_{x+k} = l_x · k_p_x
+  lemma {:induction false} PocetZijicichADoziti(q: seq<real>, x: nat, k: nat)
+    requires x + k <= |q|
+    ensures KS.PocetZijicich(q, x + k) == KS.PocetZijicich(q, x) * Doziti(q, x, k)
+  {
+    if k == 0 {
+      assert Doziti(q, x, 0) == 1.0;
+    } else {
+      PocetZijicichADoziti(q, x, k - 1);
+      var p := 1.0 - q[x + k - 1];
+      assert KS.PocetZijicich(q, x + k) == KS.PocetZijicich(q, x + k - 1) * p;
+      assert Doziti(q, x, k) == Doziti(q, x, k - 1) * p;
+      AlgebraDoziti(KS.PocetZijicich(q, x), Doziti(q, x, k - 1), p,
+                    KS.PocetZijicich(q, x + k - 1), Doziti(q, x, k));
+    }
+  }
+
+  // d_{x+n} = d_x · (plnění při dožití ze specifikace 01)
+  lemma PresneDADoziti(q: seq<real>, v: real, x: nat, n: nat)
+    requires x + n <= |q|
+    ensures PresneD(q, v, x + n) == Nasobek(PresneD(q, v, x), JP.PlneniPriDoziti(q, v, x, n))
+  {
+    PocetZijicichADoziti(q, x, n);
+    MocninaSouctu(v, x, n);
+    AlgebraKomutacnihoD(KS.PocetZijicich(q, x), Doziti(q, x, n), Mocnina(v, x), Mocnina(v, n),
+                        KS.PocetZijicich(q, x + n), Mocnina(v, x + n),
+                        PresneD(q, v, x), JP.PlneniPriDoziti(q, v, x, n), PresneD(q, v, x + n));
+  }
+
+  // c_{x+k−1} = d_x · (plnění při smrti v k-tém roce ze specifikace 01)
+  lemma PresneCAPlneniPriSmrti(q: seq<real>, v: real, x: nat, k: nat)
+    requires 1 <= k
+    requires x + k <= |q|
+    ensures PresneC(q, v, x + k - 1) == Nasobek(PresneD(q, v, x), JP.PlneniPriSmrti(q, v, x, k))
+  {
+    PocetZijicichADoziti(q, x, k - 1);
+    MocninaSouctu(v, x, k);
+    assert PresneC(q, v, x + k - 1)
+        == KS.PocetZijicich(q, x + k - 1) * q[x + k - 1] * Mocnina(v, x + k);
+    AlgebraKomutacnihoC(KS.PocetZijicich(q, x), Doziti(q, x, k - 1), q[x + k - 1],
+                        Mocnina(v, x), Mocnina(v, k),
+                        KS.PocetZijicich(q, x + k - 1), Mocnina(v, x + k),
+                        PresneD(q, v, x), JP.PlneniPriSmrti(q, v, x, k), PresneC(q, v, x + k - 1));
+  }
+
+  // c_x + … + c_{x+n−1} = d_x · (součet plnění při smrti ze specifikace 01)
+  lemma {:induction false} SoucetPresnychCAPlneniPriSmrti(q: seq<real>, v: real, x: nat, n: nat)
+    requires x + n <= |q|
+    ensures SoucetPresnychC(q, v, x, n)
+         == Nasobek(PresneD(q, v, x), JP.SoucetPlneniPriSmrti(q, v, x, n))
+  {
+    if n == 0 {
+      AlgebraNasobekNuly(PresneD(q, v, x));
+    } else {
+      SoucetPresnychCAPlneniPriSmrti(q, v, x, n - 1);
+      PresneCAPlneniPriSmrti(q, v, x, n);
+      AlgebraNasobekSouctu(PresneD(q, v, x), JP.SoucetPlneniPriSmrti(q, v, x, n - 1),
+                           JP.PlneniPriSmrti(q, v, x, n), JP.SoucetPlneniPriSmrti(q, v, x, n));
+    }
+  }
+
+  // Bez zaokrouhlení dávají komutační čísla přesně hodnotu ze specifikace 01:
+  //   c_x + … + c_{x+n−1} + d_{x+n} = d_x · A_{x:n}
+  lemma PresnaKomutacniCisla(q: seq<real>, v: real, x: nat, n: nat)
+    requires x + n <= |q|
+    ensures SoucetPresnychC(q, v, x, n) + PresneD(q, v, x + n)
+         == Nasobek(PresneD(q, v, x), JP.Hodnota(q, v, x, n))
+  {
+    SoucetPresnychCAPlneniPriSmrti(q, v, x, n);
+    PresneDADoziti(q, v, x, n);
+    AlgebraNasobekSouctu(PresneD(q, v, x), JP.SoucetPlneniPriSmrti(q, v, x, n),
+                         JP.PlneniPriDoziti(q, v, x, n), JP.Hodnota(q, v, x, n));
+  }
+
+  // --- Zaokrouhlení změní výsledek jen málo ---
+
+  // Součet n zaokrouhlených čísel C_k se od součtu nezaokrouhlených liší
+  // nejvýš o n půlmiliontin.
+  lemma {:induction false} SoucetCJeBlizko(q: seq<real>, v: real, x: nat, n: nat)
+    requires x + n <= |q|
+    ensures -(n as real * PulMiliontiny)
+         <= KS.SoucetC(q, v, x, n) - SoucetPresnychC(q, v, x, n)
+         <= n as real * PulMiliontiny
+  {
+    if n > 0 {
+      SoucetCJeBlizko(q, v, x, n - 1);
+      ZaokrouhleniNaSestMistJeBlizko(PresneC(q, v, x + n - 1));
+      assert KS.CisloC(q, v, x + n - 1) == KS.ZaokrouhliNaSestMist(PresneC(q, v, x + n - 1));
+    }
+  }
+
+  // Když je zaokrouhlené D_x aspoň 1, liší se hodnota pojištění z komutačních
+  // čísel od hodnoty ze specifikace 01 nejvýš o (n + 2) půlmiliontin.
+  lemma KomutacniHodnotaJeBlizko(q: seq<real>, v: real, x: nat, n: nat)
+    requires PlatnaTabulka(q)
+    requires 0.0 <= v <= 1.0
+    requires x + n <= |q|
+    requires 1.0 <= KS.CisloD(q, v, x)
+    ensures -((n + 2) as real * PulMiliontiny)
+         <= KS.Hodnota(q, v, x, n) - JP.Hodnota(q, v, x, n)
+         <= (n + 2) as real * PulMiliontiny
+  {
+    var citatel := KS.SoucetC(q, v, x, n) + KS.CisloD(q, v, x + n);
+    var jmenovatel := KS.CisloD(q, v, x);
+    HodnotaVMezich(q, v, x, n);
+    // Přesný čitatel je d_x · A.
+    PresnaKomutacniCisla(q, v, x, n);
+    // Čitatel: n čísel C a jedno D, každé se liší nejvýš o půl miliontiny.
+    SoucetCJeBlizko(q, v, x, n);
+    ZaokrouhleniNaSestMistJeBlizko(PresneD(q, v, x + n));
+    assert KS.CisloD(q, v, x + n) == KS.ZaokrouhliNaSestMist(PresneD(q, v, x + n));
+    // Jmenovatel: jedno D.
+    ZaokrouhleniNaSestMistJeBlizko(PresneD(q, v, x));
+    assert jmenovatel == KS.ZaokrouhliNaSestMist(PresneD(q, v, x));
+    // Hodnota z komutačních čísel krát jmenovatel je čitatel.
+    KomutacniHodnotaJePodil(q, v, x, n);
+    AlgebraPodilKratJmenovatel(citatel, jmenovatel);
+    AlgebraOdchylkyPodilu(citatel, jmenovatel,
+                          SoucetPresnychC(q, v, x, n) + PresneD(q, v, x + n), PresneD(q, v, x),
+                          JP.Hodnota(q, v, x, n), KS.Hodnota(q, v, x, n),
+                          (n + 1) as real * PulMiliontiny, PulMiliontiny);
+  }
+
+  // Dvě čísla, která se liší nejvýš o e, se po zaokrouhlení na haléře
+  // liší nejvýš o e + 1.
+  lemma ZaokrouhleniNaHalereJeBlizko(a: real, b: real, e: real)
+    requires -e <= a - b <= e
+    ensures -(e + 1.0) <= (ZaokrouhliNaHalere(a) - ZaokrouhliNaHalere(b)) as real <= e + 1.0
+  {
+    var ca := (a + 0.5).Floor;
+    var cb := (b + 0.5).Floor;
+    assert ca as real <= a + 0.5 < ca as real + 1.0;
+    assert cb as real <= b + 0.5 < cb as real + 1.0;
+  }
+
+  // Když se hodnoty a a b liší nejvýš o (n + 2) půlmiliontin, liší se
+  // pojistné S · a a S · b po zaokrouhlení na haléře nejvýš o mez ze
+  // specifikace 08 (KS.PovolenaOdchylka), tedy S · (n + 2) / 2 000 000 + 1.
+  lemma NasobekJeVPovoleneOdchylce(castkaHalere: int, doba: nat, a: real, b: real)
+    requires 0 <= castkaHalere
+    requires -((doba + 2) as real * PulMiliontiny) <= a - b <= (doba + 2) as real * PulMiliontiny
+    ensures -KS.PovolenaOdchylka(castkaHalere, doba)
+         <= (ZaokrouhliNaHalere(Nasobek(castkaHalere as real, a))
+             - ZaokrouhliNaHalere(Nasobek(castkaHalere as real, b))) as real
+         <= KS.PovolenaOdchylka(castkaHalere, doba)
+  {
+    AlgebraOdchylkyNasobku(castkaHalere as real, a, b, (doba + 2) as real);
+    assert KS.PovolenaOdchylka(castkaHalere, doba)
+        == MezNasobku(castkaHalere as real, (doba + 2) as real) + 1.0 by {
+      reveal MezNasobku();
+    }
+    ZaokrouhleniNaHalereJeBlizko(Nasobek(castkaHalere as real, a), Nasobek(castkaHalere as real, b),
+                                 MezNasobku(castkaHalere as real, (doba + 2) as real));
+  }
+
+  // --- Co musí vždy platit (specifikace 08) ---
+
+  // Když výsledek není NELZE, pojistné není záporné.
+  lemma KomutacniPojistneNeniZaporne(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int)
+    requires KS.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
+    ensures var vysledek := KS.KomutacniPojistne(qNa100000, urokBp, vek, doba, castkaHalere);
+            vysledek.Pojistne? ==> 0 <= vysledek.halere
+  {
+    TabulkaJePlatna(qNa100000);
+    DiskontJeMeziNulouAJednou(urokBp);
+    if KS.Delitel(qNa100000, urokBp, vek) != 0.0 {
+      KomutacniHodnotaNeniZaporna(Tabulka(qNa100000), Diskont(urokBp), vek, doba);
+      AlgebraNasobekNeniZaporny(castkaHalere as real,
+                                KS.Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba));
+      ZaokrouhleniNezapornehoCisla(
+        Nasobek(castkaHalere as real, KS.Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba)));
+      KomutacniPojistneJeNasobek(qNa100000, urokBp, vek, doba, castkaHalere);
+    }
+  }
+
+  // Když je zaokrouhlené D_x aspoň 1, liší se výsledek od jednorázového
+  // pojistného podle specifikace 01 (obojí zaokrouhlené na haléře) nejvýš
+  // o S · (n + 2) / 2 000 000 plus 1 haléř.
+  lemma KomutacniPojistneJeBlizko(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int)
+    requires KS.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
+    requires 1.0 <= KS.Delitel(qNa100000, urokBp, vek)
+    ensures var vysledek := KS.KomutacniPojistne(qNa100000, urokBp, vek, doba, castkaHalere);
+            && vysledek.Pojistne?
+            && -KS.PovolenaOdchylka(castkaHalere, doba)
+               <= (vysledek.halere - JP.Halere(qNa100000, urokBp, vek, doba, castkaHalere)) as real
+               <= KS.PovolenaOdchylka(castkaHalere, doba)
+  {
+    TabulkaJePlatna(qNa100000);
+    DiskontJeMeziNulouAJednou(urokBp);
+    // Hodnoty na 1 Kč se liší nejvýš o (n + 2) půlmiliontin …
+    KomutacniHodnotaJeBlizko(Tabulka(qNa100000), Diskont(urokBp), vek, doba);
+    // … a tedy pojistné nejvýš o S · (n + 2) / 2 000 000 + 1.
+    NasobekJeVPovoleneOdchylce(castkaHalere, doba,
+                               KS.Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba),
+                               JP.Hodnota(Tabulka(qNa100000), Diskont(urokBp), vek, doba));
+    KomutacniPojistneJeNasobek(qNa100000, urokBp, vek, doba, castkaHalere);
+    JednorazovePojistneJeNasobek(qNa100000, urokBp, vek, doba, castkaHalere);
   }
 }

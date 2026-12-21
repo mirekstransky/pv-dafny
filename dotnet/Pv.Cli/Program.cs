@@ -189,7 +189,8 @@ static int Priklady(string cestaJson, UmrtnostniTabulka tabulka, KatalogNakladu 
 // Některé výpočty vracejí místo částky textový kód (například důvod, proč
 // nejde výsledek spočítat). Tady se zapisuje, které kódy ke kterému výpočtu patří.
 static bool JeKodVysledku(string vypocet, string text) =>
-    vypocet == "RedukovanaPojistnaCastka" && (text is "PRILIS-BRZY" or "POD-MINIMEM");
+    vypocet == "RedukovanaPojistnaCastka" && (text is "PRILIS-BRZY" or "POD-MINIMEM")
+    || vypocet == "JednorazovePojistneKomutacni" && text is "NELZE";
 
 // Zkusí z řádku tabulky „Platná data“ / „Neplatná data“ sestavit data.
 // true = knihovna data přijala, false = odmítla, null = tento druh dat neznám.
@@ -291,6 +292,13 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
         case "MesicniDuchod":
             return Kc(Kalkulace.MesicniDuchod(Des(h, "měsíční splátka Kč"), Cele(h, "doba"), Des(h, "úrok %")));
 
+        case "JednorazovePojistneKomutacni":
+        {
+            var pojistne = Kalkulace.JednorazovePojistneKomutacni(
+                tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč"));
+            return pojistne is null ? "NELZE" : Kc(pojistne.Value);
+        }
+
         default:
             return null;
     }
@@ -372,6 +380,16 @@ static int Kontroly(UmrtnostniTabulka tabulka)
         ("měsíční důchod: doba 51 let", () => Kalkulace.MesicniDuchod(1_000m, 51, 2.5m)),
         ("měsíční důchod: záporná úroková míra", () => Kalkulace.MesicniDuchod(1_000m, 10, -0.01m)),
         ("měsíční důchod: úroková míra na tisíciny procenta", () => Kalkulace.MesicniDuchod(1_000m, 10, 2.555m)),
+
+        // Specifikace 08: jednorázové pojistné přes komutační čísla
+        ("komutační pojistné: věk + doba mimo tabulku", () => Kalkulace.JednorazovePojistneKomutacni(tabulka, 2.5m, 90, 20, 100_000m)),
+        ("komutační pojistné: doba 0 let", () => Kalkulace.JednorazovePojistneKomutacni(tabulka, 2.5m, 40, 0, 100_000m)),
+        ("komutační pojistné: záporný věk", () => Kalkulace.JednorazovePojistneKomutacni(tabulka, 2.5m, -1, 10, 100_000m)),
+        ("komutační pojistné: záporná pojistná částka", () => Kalkulace.JednorazovePojistneKomutacni(tabulka, 2.5m, 40, 20, -0.01m)),
+        ("komutační pojistné: částka na desetiny haléře", () => Kalkulace.JednorazovePojistneKomutacni(tabulka, 2.5m, 40, 20, 100_000.001m)),
+        ("komutační pojistné: záporná úroková míra", () => Kalkulace.JednorazovePojistneKomutacni(tabulka, -0.01m, 40, 20, 100_000m)),
+        ("komutační pojistné: úroková míra na tisíciny procenta", () => Kalkulace.JednorazovePojistneKomutacni(tabulka, 2.555m, 40, 20, 100_000m)),
+        ("komutační pojistné: neplatný vstup, i když by vyšlo NELZE", () => Kalkulace.JednorazovePojistneKomutacni(tabulka, 50m, 100, 2, 100_000m)),
     };
 
     var selhalo = 0;

@@ -19,6 +19,9 @@ parametry = [
   { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
 ]
 
+[vypocet.zmena]
+dukaz = "TarifBruttoARezervaZmena.BruttoPojistneBezeZmeny"
+
 [[vypocet]]
 jmeno = "TarifPrubehRezervy"
 popis = "Rezerva tarifu ke konci každého roku 0 až doba"
@@ -38,6 +41,10 @@ parametry = [
   { jmeno = "dobaPlaceni", druh = "nat", sloupec = "doba placení" },
   { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
 ]
+
+[vypocet.zmena]
+oblast = "TarifBruttoARezervaSpec.OblastZmeny(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)"
+dukaz = "TarifBruttoARezervaZmena.PrubehRezervyBezeZmenyMimoOblast"
 
 [[vypocet]]
 jmeno = "TarifRezerva"

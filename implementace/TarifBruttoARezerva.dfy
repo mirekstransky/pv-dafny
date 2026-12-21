@@ -6,6 +6,7 @@
 // průchod odzadu, při kterém si spočítá A(x+j, n−j) a ä(x+j, n−j) pro
 // všechny roky, druhým průchodem ä(x+j, m−j) pro dobu placení, a z nich
 // pak brutto pojistné a rezervy pro celý průběh pojištění.
+// (Změna HD-4471: ä(x+j, n−j) se teď používá i v rezervě, u sazby γ.)
 // Sazby produktu si najde v katalogu dokázaným hledáním od konce.
 
 module TarifBruttoARezerva {
@@ -36,24 +37,25 @@ module TarifBruttoARezerva {
     naklady := katalog[i].naklady;
   }
 
-  // Společný základ obou výpočtů: A pro všechny roky, ä pro dobu placení
-  // a roční brutto pojistné zaokrouhlené na haléře.
+  // Společný základ obou výpočtů: A a ä pro všechny roky pojistné doby,
+  // ä pro dobu placení a roční brutto pojistné zaokrouhlené na haléře.
   method Podklady(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
                   alfa: real, beta: real, gama: real)
-    returns (pojistneHalere: int, hodnoty: array<real>, duchodyPlaceni: array<real>)
+    returns (pojistneHalere: int, hodnoty: array<real>, duchody: array<real>,
+             duchodyPlaceni: array<real>)
     requires PlatnaTabulka(q)
     requires 0.0 <= v
     requires 1 <= m <= n
     requires x + n <= |q|
     requires beta != 1.0
-    ensures fresh(hodnoty) && fresh(duchodyPlaceni)
-    ensures hodnoty.Length == n + 1 && duchodyPlaceni.Length == m + 1
+    ensures fresh(hodnoty) && fresh(duchody) && fresh(duchodyPlaceni)
+    ensures hodnoty.Length == n + 1 && duchody.Length == n + 1 && duchodyPlaceni.Length == m + 1
     ensures forall j :: 0 <= j <= n ==> hodnoty[j] == JP.Hodnota(q, v, x + j, n - j)
+    ensures forall j :: 0 <= j <= n ==> duchody[j] == RS.Duchod(q, v, x + j, n - j)
     ensures forall j :: 0 <= j <= m ==> duchodyPlaceni[j] == RS.Duchod(q, v, x + j, m - j)
     ensures pojistneHalere
          == Spec.ZaokrouhliOdNuly(Spec.BruttoPojistnePresne(q, v, x, n, m, castka, alfa, beta, gama))
   {
-    var duchody;
     hodnoty, duchody := Rezerva.HodnotyADuchody(q, v, x, n);
     duchodyPlaceni := BruttoPojistneAZillmerovanaRezerva.DuchodyProDobu(q, v, x, m);
     var hodnota := hodnoty[0];
@@ -88,8 +90,9 @@ module TarifBruttoARezerva {
     var beta := BS.Podil(naklady.betaBp);
     var gama := BS.Podil(naklady.gamaBp);
 
-    var hodnoty, duchodyPlaceni;
-    pojistneHalere, hodnoty, duchodyPlaceni := Podklady(q, v, vek, doba, dobaPlaceni, castka, alfa, beta, gama);
+    var hodnoty, duchody, duchodyPlaceni;
+    pojistneHalere, hodnoty, duchody, duchodyPlaceni :=
+      Podklady(q, v, vek, doba, dobaPlaceni, castka, alfa, beta, gama);
   }
 
   method PrubehRezervy(qNa100000: seq<int>, katalog: seq<BS.PolozkaKatalogu>, kod: string,
@@ -101,8 +104,7 @@ module TarifBruttoARezerva {
     ensures forall t :: 0 <= t <= doba ==>
               rezervy[t] == Spec.RezervaHalere(qNa100000, katalog, kod, urokBp, vek, doba,
                                                dobaPlaceni, castkaHalere, t)
-    // Co musí vždy platit: rezerva není záporná, V_n = S a po skončení
-    // placení rezerva není vyšší než pojistná částka.
+    // Co musí vždy platit: rezerva není záporná a V_n = S.
     ensures Spec.VlastnostiRezervy(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere,
                                    rezervy)
   {
@@ -118,7 +120,7 @@ module TarifBruttoARezerva {
     var beta := BS.Podil(naklady.betaBp);
     var gama := BS.Podil(naklady.gamaBp);
 
-    var pojistneHalere, hodnoty, duchodyPlaceni :=
+    var pojistneHalere, hodnoty, duchody, duchodyPlaceni :=
       Podklady(q, v, vek, doba, dobaPlaceni, castka, alfa, beta, gama);
     assert pojistneHalere
         == Spec.BruttoPojistneHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere);
@@ -131,6 +133,7 @@ module TarifBruttoARezerva {
     forall j | 0 <= j <= doba
       ensures Spec.RezervaPredOriznutim(q, v, vek, doba, dobaPlaceni, castka, beta, gama, pojistne, j)
            == VzorecRezervy(castka, JP.Hodnota(q, v, vek + j, doba - j), beta, gama, pojistne,
+                            RS.Duchod(q, v, vek + j, doba - j),
                             RS.Duchod(q, v, vek + j, BS.ZbyvajiciDobaPlaceni(dobaPlaceni, j)))
     {
       RezervaJeVzorec(q, v, vek, doba, dobaPlaceni, castka, beta, gama, pojistne, j);
@@ -150,7 +153,10 @@ module TarifBruttoARezerva {
       assert duchodPlaceni == RS.Duchod(q, v, vek + t, BS.ZbyvajiciDobaPlaceni(dobaPlaceni, t));
       var hodnota := hodnoty[t];
       assert hodnota == JP.Hodnota(q, v, vek + t, doba - t);
-      var r := VzorecRezervy(castka, hodnota, beta, gama, pojistne, duchodPlaceni);
+      // ä pro zbývající pojistnou dobu (správní náklady γ).
+      var duchod := duchody[t];
+      assert duchod == RS.Duchod(q, v, vek + t, doba - t);
+      var r := VzorecRezervy(castka, hodnota, beta, gama, pojistne, duchod, duchodPlaceni);
       assert r == Spec.RezervaPredOriznutim(q, v, vek, doba, dobaPlaceni, castka, beta, gama, pojistne, t);
       assert r == Spec.RezervaPresne(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni,
                                      castkaHalere, t);
@@ -165,12 +171,7 @@ module TarifBruttoARezerva {
       RezervaNeniZaporna(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, j);
     }
 
-    // Po skončení placení rezerva není vyšší než pojistná částka; V_n = S.
-    forall j | dobaPlaceni <= j <= doba
-      ensures rezervy[j] <= castkaHalere
-      ensures j == doba ==> rezervy[j] == castkaHalere
-    {
-      RezervaPoSkonceniPlaceni(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, j);
-    }
+    // V_n = S.
+    RezervaNaKonci(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere);
   }
 }

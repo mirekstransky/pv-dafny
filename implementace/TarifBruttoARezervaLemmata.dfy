@@ -51,9 +51,11 @@ module TarifBruttoARezervaLemmata {
     s * (a + alfa + gama * an) / ((1.0 - beta) * am)
   }
 
-  // R_t = S · A + γ · S · ä_z − (1 − β) · B · ä_z
-  opaque function VzorecRezervy(s: real, a: real, beta: real, gama: real, b: real, az: real): real {
-    s * a + gama * s * az - (1.0 - beta) * b * az
+  // R_t = S · A + γ · S · ä_n − (1 − β) · B · ä_z
+  // (ä_n je důchod na zbývající pojistnou dobu, ä_z na zbývající dobu placení)
+  opaque function VzorecRezervy(s: real, a: real, beta: real, gama: real, b: real,
+                                an: real, az: real): real {
+    s * a + gama * s * an - (1.0 - beta) * b * az
   }
 
   // Vzorec pro B_přesné ve formální specifikaci je přesně krok VzorecPojistneho.
@@ -82,6 +84,7 @@ module TarifBruttoARezervaLemmata {
     requires t <= n
     ensures Spec.RezervaPredOriznutim(q, v, x, n, m, castka, beta, gama, pojistne, t)
          == VzorecRezervy(castka, JP.Hodnota(q, v, x + t, n - t), beta, gama, pojistne,
+                          RS.Duchod(q, v, x + t, n - t),
                           RS.Duchod(q, v, x + t, BS.ZbyvajiciDobaPlaceni(m, t)))
   {
     reveal VzorecRezervy();
@@ -91,22 +94,10 @@ module TarifBruttoARezervaLemmata {
   // Co musí vždy platit
   // ---------------------------------------------------------------------
 
-  // Členy s nulovým důchodem ze vzorce vypadnou.
-  lemma AlgebraRezervyBezPlateb(s: real, a: real, beta: real, gama: real, b: real)
-    ensures s * a + gama * s * 0.0 - (1.0 - beta) * b * 0.0 == s * a
+  // Ke konci pojistné doby je A = 1 a oba důchody jsou nulové: zbývá S.
+  lemma AlgebraRezervyNaKonci(s: real, beta: real, gama: real, b: real)
+    ensures s * 1.0 + gama * s * 0.0 - (1.0 - beta) * b * 0.0 == s
   {
-  }
-
-  // S · A leží mezi 0 a S, když S není záporné a A je mezi 0 a 1;
-  // pro A = 1 je to přesně S.
-  lemma AlgebraPodiluCastky(s: real, a: real)
-    requires 0.0 <= s
-    requires 0.0 <= a <= 1.0
-    ensures 0.0 <= s * a <= s
-    ensures a == 1.0 ==> s * a == s
-  {
-    NezapornySoucin(s, a);
-    SoucinNeprevysiCinitel(s, a);
   }
 
   // Rezerva po oříznutí a zaokrouhlení není nikdy záporná.
@@ -135,53 +126,37 @@ module TarifBruttoARezervaLemmata {
       Spec.RezervaPresne(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, t));
   }
 
-  // Po skončení placení (t ≥ m) je z = 0, oba členy s důchodem jsou nulové
-  // a zbývá R_t = S · A(x+t, n−t).
-  lemma RezervaPoSkonceniPlaceniJeHodnota(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
-                                          beta: real, gama: real, pojistne: real, t: nat)
-    requires m <= t <= n
+  // Ke konci pojistné doby (t = n) je A(x+n, 0) = 1, ä(x+n, 0) = 0 a z = 0,
+  // takže R_n = S.
+  lemma RezervaNaKonciJeCastka(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
+                               beta: real, gama: real, pojistne: real)
+    requires m <= n
     requires x + n <= |q|
-    ensures Spec.RezervaPredOriznutim(q, v, x, n, m, castka, beta, gama, pojistne, t)
-         == castka * JP.Hodnota(q, v, x + t, n - t)
+    ensures Spec.RezervaPredOriznutim(q, v, x, n, m, castka, beta, gama, pojistne, n) == castka
   {
-    assert BS.ZbyvajiciDobaPlaceni(m, t) == 0;
-    assert RS.Duchod(q, v, x + t, 0) == 0.0;
-    AlgebraRezervyBezPlateb(castka, JP.Hodnota(q, v, x + t, n - t), beta, gama, pojistne);
+    assert BS.ZbyvajiciDobaPlaceni(m, n) == 0;
+    assert RS.Duchod(q, v, x + n, 0) == 0.0;
+    Lemmata.HodnotaNaKonci(q, v, x + n);
+    AlgebraRezervyNaKonci(castka, beta, gama, pojistne);
   }
 
-  // Pro každý rok t ≥ m rezerva není vyšší než pojistná částka,
-  // a ke konci pojistné doby (t = n) se jí rovná.
-  lemma RezervaPoSkonceniPlaceni(qNa100000: seq<int>, katalog: seq<BS.PolozkaKatalogu>, kod: string,
-                                 urokBp: int, vek: nat, doba: nat, dobaPlaceni: nat, castkaHalere: int,
-                                 t: nat)
+  // V_n = S: ke konci pojistné doby je rezerva rovna pojistné částce.
+  lemma RezervaNaKonci(qNa100000: seq<int>, katalog: seq<BS.PolozkaKatalogu>, kod: string,
+                       urokBp: int, vek: nat, doba: nat, dobaPlaceni: nat, castkaHalere: int)
     requires Spec.PlatnyVstup(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)
-    requires dobaPlaceni <= t <= doba
-    ensures Spec.RezervaHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, t)
-         <= castkaHalere
-    ensures t == doba ==>
-              (Spec.RezervaHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, t)
-                 == castkaHalere)
+    ensures Spec.RezervaHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, doba)
+         == castkaHalere
   {
     TabulkaJePlatna(qNa100000);
     DiskontJeMeziNulouAJednou(urokBp);
-    var q := Tabulka(qNa100000);
-    var v := Diskont(urokBp);
-    var castka := castkaHalere as real;
     var naklady := Spec.NakladyProduktu(katalog, kod);
     var pojistne := Spec.BruttoPojistneHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni,
                                               castkaHalere) as real;
-    var r := Spec.RezervaPresne(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, t);
-    var a := JP.Hodnota(q, v, vek + t, doba - t);
+    var r := Spec.RezervaPresne(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, doba);
 
-    RezervaPoSkonceniPlaceniJeHodnota(q, v, vek, doba, dobaPlaceni, castka,
-                                      BS.Podil(naklady.betaBp), BS.Podil(naklady.gamaBp), pojistne, t);
-    assert r == castka * a;
-
-    Lemmata.HodnotaVMezich(q, v, vek + t, doba - t);
-    if t == doba {
-      Lemmata.HodnotaNaKonci(q, v, vek + doba);
-    }
-    AlgebraPodiluCastky(castka, a);
+    RezervaNaKonciJeCastka(Tabulka(qNa100000), Diskont(urokBp), vek, doba, dobaPlaceni, castkaHalere as real,
+                           BS.Podil(naklady.betaBp), BS.Podil(naklady.gamaBp), pojistne);
+    assert r == castkaHalere as real;
     OriznutaVMezich(r, castkaHalere);
   }
 }

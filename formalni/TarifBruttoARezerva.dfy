@@ -10,9 +10,12 @@
 //
 // Specifikace popisuje, co počítá stávající kód. Od specifikace 05 se liší:
 // sazby nákladů se nekontrolují, při opakovaném kódu platí poslední řádek
-// katalogu, rezerva se počítá ze ZAOKROUHLENÉHO pojistného, γ se v rezervě
-// násobí důchodem na zbývající dobu PLACENÍ a zaokrouhluje se od poloviny
-// směrem od nuly.
+// katalogu, rezerva se počítá ze ZAOKROUHLENÉHO pojistného a zaokrouhluje se
+// od poloviny směrem od nuly.
+//
+// Změna HD-4471: γ se v rezervě násobí důchodem na zbývající POJISTNOU dobu
+// n − t (dřív na zbývající dobu placení z). Kterých vstupů se změna týká,
+// říká predikát OblastZmeny níže.
 
 module TarifBruttoARezervaSpec {
   import opened Zaklady
@@ -78,11 +81,12 @@ module TarifBruttoARezervaSpec {
   }
 
   // Česky: Krok 2 – rezerva ke konci roku t před oříznutím a zaokrouhlením:
-  //   R_t = S · A(x+t, n−t) + γ · S · ä(x+t, z) − (1 − β) · B · ä(x+t, z)
+  //   R_t = S · A(x+t, n−t) + γ · S · ä(x+t, n−t) − (1 − β) · B · ä(x+t, z)
   // kde z je zbývající počet plateb pojistného: z = m − t pro t < m, jinak
   // z = 0 (BS.ZbyvajiciDobaPlaceni). Parametr `pojistne` je roční brutto
   // pojistné B dosazené do vzorce; sazba α ve vzorci není. Sazba γ se násobí
-  // důchodem na zbývající dobu placení z, ne na zbývající pojistnou dobu.
+  // důchodem na zbývající pojistnou dobu n − t (změna HD-4471); důchodem na
+  // zbývající dobu placení z se násobí jen člen s pojistným B.
   function RezervaPredOriznutim(q: seq<real>, v: real, x: nat, n: nat, m: nat, castka: real,
                                 beta: real, gama: real, pojistne: real, t: nat): real
     requires m <= n
@@ -91,7 +95,7 @@ module TarifBruttoARezervaSpec {
   {
     var z := BS.ZbyvajiciDobaPlaceni(m, t);
     castka * JP.Hodnota(q, v, x + t, n - t)
-      + gama * castka * RS.Duchod(q, v, x + t, z)
+      + gama * castka * RS.Duchod(q, v, x + t, n - t)
       - (1.0 - beta) * pojistne * RS.Duchod(q, v, x + t, z)
   }
 
@@ -185,17 +189,36 @@ module TarifBruttoARezervaSpec {
   // Česky: Co musí vždy platit pro průběh rezervy (jedna hodnota pro každý
   // rok 0 … n) –
   //  - rezerva není v žádném roce záporná,
-  //  - V_n = S (ke konci pojistné doby je rezerva rovna pojistné částce),
-  //  - pro každý rok t ≥ m (po skončení placení) rezerva není vyšší než
-  //    pojistná částka.
+  //  - V_n = S (ke konci pojistné doby je rezerva rovna pojistné částce).
   // Pro roční brutto pojistné zdroj žádnou vlastnost nežádá.
+  // (Vlastnost „pro t ≥ m rezerva není vyšší než pojistná částka“ změna
+  // HD-4471 zrušila.)
   ghost predicate VlastnostiRezervy(qNa100000: seq<int>, katalog: seq<BS.PolozkaKatalogu>, kod: string,
       urokBp: int, vek: nat, doba: nat, dobaPlaceni: nat, castkaHalere: int, vysledek: seq<int>)
   {
     && |vysledek| == doba + 1
     && (forall t :: 0 <= t <= doba ==> 0 <= vysledek[t])
     && vysledek[doba] == castkaHalere
-    && (forall t :: dobaPlaceni <= t <= doba ==> vysledek[t] <= castkaHalere)
+  }
+
+  // ---------------------------------------------------------------------
+  // Oblast změny HD-4471 proti předchozí verzi
+  // (formalni/TarifBruttoARezervaPred.dfy)
+  // ---------------------------------------------------------------------
+
+  // Česky: Vstupy, u kterých se průběh rezervy smí lišit od předchozí verze –
+  //  - vstup je platný (neplatný vstup obě verze odmítnou stejně),
+  //  - doba placení je kratší než pojistná doba (m < n),
+  //  - sazba γ produktu z katalogu není nula.
+  // Pro všechny ostatní vstupy je průběh rezervy v každém roce stejný jako
+  // dřív. Roční brutto pojistné se nemění pro žádný vstup, proto pro něj
+  // oblast není. Uvnitř oblasti se mění jen roky před koncem pojištění
+  // (t < n); ke konci pojistné doby je rezerva dál rovna pojistné částce.
+  predicate OblastZmeny(qNa100000: seq<int>, katalog: seq<BS.PolozkaKatalogu>, kod: string,
+                        urokBp: int, vek: nat, doba: nat, dobaPlaceni: nat, castkaHalere: int) {
+    && PlatnyVstup(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)
+    && dobaPlaceni < doba
+    && NakladyProduktu(katalog, kod).gamaBp != 0
   }
 
   // ---------------------------------------------------------------------

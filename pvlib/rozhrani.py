@@ -111,9 +111,17 @@ def _argumenty(text: str) -> list[str]:
 
 
 def _over_argumenty(kde: str, argumenty: list[str], ocekavane: list[str]) -> None:
+    """Argumenty jsou právě parametry výpočtu (každý jednou) ve stejném pořadí
+    jako v manifestu; `vysledek` a `i` smí stát kdekoli. Pořadí se hlídá, aby
+    nešlo potichu prohodit dva parametry stejného typu (věk a doba)."""
     if sorted(argumenty) != sorted(ocekavane):
         raise Chyba(f"{kde}: argumenty musí být právě {', '.join(ocekavane)} (každý jednou), "
                     f"jsou {', '.join(argumenty) or '(žádné)'}.")
+    zvlastni = ("vysledek", "i")
+    if [a for a in argumenty if a not in zvlastni] != [a for a in ocekavane if a not in zvlastni]:
+        raise Chyba(f"{kde}: pořadí argumentů musí být pořadí parametrů v manifestu "
+                    f"({', '.join(a for a in ocekavane if a not in zvlastni)}), "
+                    f"je {', '.join(argumenty)}.")
 
 
 def _volani(kde: str, text: str, formalni_moduly: dict[str, str]) -> tuple[str, str, list[str]]:
@@ -259,6 +267,9 @@ def _vypocet(kde: str, data: dict, manifest: str, specifikace: str,
     if "vlastnosti" in data:
         vlastnosti = _volani(f"{kde}, vlastnosti", data["vlastnosti"], formalni_moduly)
         _over_argumenty(f"{kde}, vlastnosti", vlastnosti[2], jmena + ["vysledek"])
+        if tvar == "predikat" and vlastnosti[:2] == zaruka[:2]:
+            raise Chyba(f"{kde}: `zaruka` a `vlastnosti` jmenují tentýž predikát. Záruka má říkat, čemu se "
+                        "výsledek rovná; „co musí vždy platit“ je jen vlastnost navíc.")
     return Vypocet(jmeno, popis, manifest, specifikace, parametry, vysledek, metoda, platny, tvar, zaruka, delka,
                    vlastnosti=vlastnosti)
 

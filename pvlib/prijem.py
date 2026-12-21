@@ -51,7 +51,7 @@ def soubory(slozka: Path) -> dict[str, Path]:
 
 
 def je_povoleny(rel: str, upravy: list[str]) -> bool:
-    return any(v.match(rel) for v in POVOLENE)
+    return any(v.fullmatch(rel) for v in POVOLENE)
 
 
 def patri_k_jednotce(rel: str, jednotky: list[str]) -> bool:
@@ -154,20 +154,27 @@ def prijmi(zaklad: Path, kandidat: Path, zapis: bool, upravy: list[str], seminka
         cil = pracovni / rel
         cil.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(cesta, cil)
-    specifikace = set()
     for rel in prevzate:
         cil = pracovni / rel
         cil.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(kandidat / rel, cil)
-        if rel.startswith("rozhrani/"):
-            try:
-                data = tomllib.loads(cil.read_text(encoding="utf-8"))
-                if isinstance(data.get("specifikace"), str):
-                    specifikace.add(data["specifikace"])
-            except (tomllib.TOMLDecodeError, UnicodeDecodeError):
-                pass   # nahlásí to kontrola rozhraní
-    if not any(rel.startswith("rozhrani/") for rel in prevzate):
+
+    # Manifesty, kterých se práce týká: nové a ty u upravovaných jednotek
+    # (oprava důkazu manifest nemění, ale jeho příklady se musí spočítat).
+    manifesty = {rel for rel in prevzate if rel.startswith("rozhrani/")}
+    for jednotka in upravy:
+        if (pracovni / "rozhrani" / f"{jednotka}.toml").is_file():
+            manifesty.add(f"rozhrani/{jednotka}.toml")
+    if not manifesty:
         raise Chyba("Mezi převzatými soubory není žádný manifest rozhrani/*.toml; výpočet by nešel zavolat.")
+    specifikace = set()
+    for rel in sorted(manifesty):
+        try:
+            data = tomllib.loads((pracovni / rel).read_text(encoding="utf-8"))
+            if isinstance(data.get("specifikace"), str):
+                specifikace.add(data["specifikace"])
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+            pass   # nahlásí to kontrola rozhraní
 
     prikaz = [sys.executable, "pv.py", "over", "--seminka", str(seminka), "--nahodna-seminka"]
     for s in sorted(specifikace):
@@ -186,8 +193,19 @@ def prijmi(zaklad: Path, kandidat: Path, zapis: bool, upravy: list[str], seminka
         print("  Soubory jsou zapsané do pracovní kopie základny (necommitované).")
     else:
         print("  Soubory zatím zůstaly jen u agenta; zapíše je `--zapis`.")
-    jednotky = sorted(Path(rel).stem for rel in prevzate if rel.startswith("rozhrani/"))
-    print("  Teď je řada na člověku: přečíst formální specifikaci a manifest a schválit:")
-    for j in jednotky:
-        print(f"    python pv.py schval {j} --kdo \"Jméno Příjmení\"")
+    # Schválení se váže na specifikaci, manifest a formální specifikaci.
+    # Když se změnil jen důkaz, schválení platí dál.
+    ke_schvaleni = sorted({Path(rel).stem for rel in prevzate
+                           if rel.startswith(("rozhrani/", "formalni/"))})
+    jen_dukaz = sorted(j for j in upravy
+                       if not any(patri_k_jednotce(rel, [j]) and rel.startswith(("rozhrani/", "formalni/"))
+                                  for rel in prevzate))
+    for j in jen_dukaz:
+        print(f"  Schválení jednotky {j} platí dál: změnil se jen důkaz, "
+              "formální specifikace ani manifest ne.")
+    ke_schvaleni = [j for j in ke_schvaleni if j not in jen_dukaz]
+    if ke_schvaleni:
+        print("  Teď je řada na člověku: přečíst formální specifikaci a manifest a schválit:")
+        for j in ke_schvaleni:
+            print(f"    python pv.py schval {j} --kdo \"Jméno Příjmení\"")
     return 0

@@ -2,6 +2,8 @@
 import unittest
 
 from pvlib import Chyba
+from pvlib.prijem import je_povoleny
+from pvlib.retezec import rezervovane_moduly
 from pvlib.rozhrani import _vypocet
 
 FORMALNI = {"XSpec": "formalni/X.dfy", "Zaklady": "formalni/Zaklady.dfy"}
@@ -46,6 +48,19 @@ class Tvar(unittest.TestCase):
                      "vysledek == XSpec.Halere(a, b) || true", "XSpec.P(a, b, vysledek) ==> true"):
             self.odmitne("zaruka", zaruka=text)
 
+    def test_poradi_argumentu_je_poradi_parametru(self):
+        # Nález 2. kola prověrky: prohozené argumenty stejného typu.
+        self.odmitne("pořadí", zaruka="vysledek == XSpec.Halere(b, a)")
+        self.odmitne("pořadí", platny_vstup="XSpec.PlatnyVstup(b, a)")
+        self.odmitne("pořadí", zaruka="XSpec.JeVysledek(b, vysledek, a)")
+        self.odmitne("pořadí", vlastnosti="XSpec.Vlastnosti(b, a, vysledek)")
+        nacti(zaruka="XSpec.JeVysledek(vysledek, a, b)")
+
+    def test_zaruka_nesmi_byt_predikat_vlastnosti(self):
+        # Nález 2. kola prověrky: „co musí vždy platit“ vydávané za záruku výsledku.
+        self.odmitne("tentýž predikát", zaruka="XSpec.Vlastnosti(a, b, vysledek)",
+                     vlastnosti="XSpec.Vlastnosti(a, b, vysledek)")
+
     def test_zaruka_jen_z_formalni_specifikace(self):
         self.odmitne("není ve formalni/", zaruka="vysledek == X.Cokoli(a, b)")
         self.odmitne("není ve formalni/", platny_vstup="X.Vzdy(a, b)")
@@ -84,6 +99,21 @@ class Tvar(unittest.TestCase):
         self.odmitne("z formalni/", vysledek={"typ": "X.V", "kody": {"Nelze": "NELZE"}})
         self.odmitne("vyžaduje záruku", zaruka="XSpec.P(a, b, vysledek)",
                      vysledek={"typ": "XSpec.V", "kody": {"Nelze": "NELZE"}})
+
+
+
+class Jmena(unittest.TestCase):
+    def test_jmeno_souboru_s_koncem_radku(self):
+        self.assertTrue(je_povoleny("formalni/X.dfy", []))
+        for rel in ("formalni/X.dfy\n", "rozhrani/X.toml\n", "implementace/X.dfy\n"):
+            self.assertFalse(je_povoleny(rel, []), repr(rel))
+
+    def test_moduly_se_nesmi_jmenovat_jako_typy_knihovny(self):
+        from pathlib import Path
+        jmena = rezervovane_moduly(Path(__file__).resolve().parent.parent)
+        for jmeno in ("Brana", "Prevody", "Kalkulace", "Vysledek", "UmrtnostniTabulka", "KatalogNakladu",
+                      "Program", "System", "Dafny"):
+            self.assertIn(jmeno, jmena)
 
 
 if __name__ == "__main__":

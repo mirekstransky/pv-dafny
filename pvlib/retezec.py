@@ -30,7 +30,18 @@ DRUHY_TABULEK = {
 }
 
 # Jména modulů, která by se v C# srazila s něčím jiným než s kódem z Dafny.
-REZERVOVANE_MODULY = {"Brana", "Dafny", "System", "PojistnaMatematika", "Microsoft", "Internal"}
+REZERVOVANE_MODULY = {"Brana", "Dafny", "System", "PojistnaMatematika", "Microsoft", "Internal", "Kalkulace", "Program"}
+_TYP_CSHARP = re.compile(r"\b(?:class|struct|record|enum|interface|namespace)\s+(?:struct\s+|class\s+)?([A-Z][A-Za-z0-9_]*)")
+
+
+def rezervovane_moduly(koren: Path) -> set[str]:
+    """Jména, která modul agenta mít nesmí: pevný seznam a všechny typy
+    a jmenné prostory ručně psaného C# (základ knihovny a konzole)."""
+    jmena = set(REZERVOVANE_MODULY)
+    for slozka in (koren / "dotnet" / "PojistnaMatematika" / "Zaklad", koren / "dotnet" / "Pv.Cli"):
+        for soubor in sorted(slozka.glob("*.cs")):
+            jmena.update(_TYP_CSHARP.findall(soubor.read_text(encoding="utf-8")))
+    return jmena
 
 
 @dataclass
@@ -95,6 +106,7 @@ class Retezec:
 
     def krok_zdroje(self) -> None:
         nalezy: list[skener.Nalez] = []
+        rezervovane = rezervovane_moduly(self.koren)
         moduly: dict[str, str] = {}
         pocet = 0
         for slozka in ("formalni", "implementace"):
@@ -111,7 +123,7 @@ class Retezec:
                 n, jmena, _ = skener.zkontroluj_soubor(cesta, self.koren)
                 nalezy += n
                 for jmeno in jmena:
-                    if jmeno in REZERVOVANE_MODULY or not re.fullmatch(r"[A-Z][A-Za-z0-9]*", jmeno):
+                    if jmeno in rezervovane or not re.fullmatch(r"[A-Z][A-Za-z0-9]*", jmeno):
                         nalezy.append(skener.Nalez(rel, 0, f"jméno modulu `{jmeno}` není povolené"))
                     elif jmeno in moduly:
                         nalezy.append(skener.Nalez(rel, 0, f"modul `{jmeno}` už definuje {moduly[jmeno]}"))
@@ -237,6 +249,20 @@ class Retezec:
         priklady = nacti_priklady(self.koren)
         if not priklady:
             raise Chyba("Ve specifikacích jsem nenašel žádné kontrolní příklady.")
+        # Každý výpočet z manifestu musí mít ve své specifikaci aspoň jeden
+        # kontrolní příklad (řadě stačí příklady výpočtu „prvek řady“).
+        # Výpočet, který specifikace nežádá, se tak do knihovny nedostane.
+        maji = {(p["soubor"], p["vypocet"]) for p in priklady if p["druh"] == "vypocet"}
+        bez = []
+        for m in self.vysledek.manifesty:
+            for v in m.vypocty:
+                pres_prvek = any(o.prvek_z == v.jmeno and (m.specifikace, o.jmeno) in maji for o in m.vypocty)
+                if (m.specifikace, v.jmeno) not in maji and not pres_prvek:
+                    bez.append(f"    {v.jmeno} (rozhrani/{m.jednotka}.toml, specifikace/{m.specifikace})")
+        if bez:
+            raise Chyba("Tyto výpočty nemají ve své specifikaci žádný kontrolní příklad:\n" + "\n".join(bez)
+                        + "\n  Výpočet musí být ve specifikaci uvedený řádkem „Výpočet: `Jmeno`“ s tabulkou příkladů.\n"
+                        "  Výpočet, který specifikace nežádá, do manifestu nepatří.")
         soubor = self.build / "priklady.json"
         soubor.write_text(json.dumps(priklady, ensure_ascii=False, indent=1), encoding="utf-8")
         beh = self.spust([najdi("dotnet"), str(self.cli_dll), "priklady", str(soubor),

@@ -123,6 +123,10 @@ def upozorneni_pro_schvalovatele(koren: Path, manifest: rozhrani.Manifest) -> li
         if v.prvek_z is None and v.vlastnosti is None:
             body.append(f"výpočet {v.jmeno} nemá v manifestu `vlastnosti`: oddíl „Co musí vždy platit“ "
                         "stroj pro něj nevynucuje (zkontroluj, že tam pro tento výpočet nic není)")
+        if v.prvek_z is None and v.tvar == "predikat":
+            body.append(f"výpočet {v.jmeno}: záruka je predikát `{v.zaruka[0]}.{v.zaruka[1]}`, ne rovnost s funkcí. "
+                        "Stroj dokazuje jen to, že ho výsledek splňuje – přečti si, že predikát určuje výsledek "
+                        "jednoznačně (jinak by vyhověla i jiná hodnota)")
         moje = [p for p in priklady if p["vypocet"] == v.jmeno and p["druh"] == "vypocet"]
         odmitnute = [p for p in moje if p["hodnoty"].get("očekáváno Kč", "").strip() == "ODMÍTNOUT"]
         if v.prvek_z is None and not moje and not any(

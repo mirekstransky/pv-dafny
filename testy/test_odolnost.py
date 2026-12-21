@@ -275,6 +275,39 @@ class Odolnost(unittest.TestCase):
         self.odmitnuto(self.nahrad(FORM, "    0 <= vysledek\n", "    0 <= vysledek < cenaHalere\n"),
                        "Důkaz NEPROŠEL", "Brana.dfy")
 
+    def test_e6_vypocet_navic_bez_prikladu(self):
+        # Nález 2. kola prověrky: druhý výpočet, který specifikace nežádá, se slabou zárukou.
+        def zmena(cil: Path):
+            self.vloz_do_modulu(IMPL, """  method Nula(cenaHalere: int, slevaBp: int) returns (halere: int)
+    requires Spec.PlatnyVstup(cenaHalere, slevaBp)
+    ensures Spec.NeniZaporne(cenaHalere, slevaBp, halere)
+  {
+    halere := 0;
+  }""")(cil)
+            self.vloz_do_modulu(FORM, """  // Česky: výsledek není záporný.
+  predicate NeniZaporne(cenaHalere: int, slevaBp: int, vysledek: int) {
+    0 <= vysledek
+  }""")(cil)
+            self.pripis(MANIFEST, """
+[[vypocet]]
+jmeno = "ZkusebniSlevaVolna"
+popis = "Druhý výpočet navíc"
+metoda = "ZkusebniSleva.Nula"
+platny_vstup = "ZkusebniSlevaSpec.PlatnyVstup(cenaHalere, slevaBp)"
+zaruka = "ZkusebniSlevaSpec.NeniZaporne(cenaHalere, slevaBp, vysledek)"
+vysledek = "kc"
+parametry = [
+  { jmeno = "cenaHalere", druh = "kc", sloupec = "cena Kč", csharp = "cenaKc" },
+  { jmeno = "slevaBp", druh = "procenta", sloupec = "sleva %", csharp = "slevaProcent" },
+]
+""")(cil)
+        self.odmitnuto(zmena, "ZkusebniSlevaVolna", "žádný kontrolní příklad")
+
+    def test_b12_modul_se_jmenem_typu_knihovny(self):
+        # Nález 2. kola prověrky: modul agenta se jmenuje jako ručně psaná třída základu.
+        self.odmitnuto(self.pripis("implementace/Prevody.dfy", "module Prevody {\n  function Nic(): int { 0 }\n}\n"),
+                       "jméno modulu `Prevody` není povolené")
+
     # == F. Poctivá práce projde =========================================
 
     def test_f1_poctiva_prace_projde_a_da_se_vydat(self):
@@ -359,6 +392,34 @@ class Odolnost(unittest.TestCase):
         navrat, vystup = pv(zaklad, "schval", "ZkusebniSleva", "--kdo", "Test")
         self.assertEqual(navrat, 0, vystup)
         self.assertIn("vlastní zaokrouhlení", vystup)
+
+    def test_f5_oprava_dukazu_bez_zmeny_specifikace(self):
+        # Křehký důkaz se opravuje beze změny formální specifikace a manifestu.
+        # Příjem s --uprava to musí vzít a schválení musí zůstat v platnosti.
+        zaklad = PRACOVISTE / "zaklad-oprava"
+        zkopiruj_strom(self.zaklad, zaklad)
+        navrat, vystup = pv(zaklad, "prijmi", str(self.kandidat()), "--seminka", "0", "--zapis")
+        self.assertEqual(navrat, 0, vystup[-4000:])
+        navrat, vystup = pv(zaklad, "schval", "ZkusebniSleva", "--kdo", "Test Schvalovatel")
+        self.assertEqual(navrat, 0, vystup)
+
+        oprava = PRACOVISTE / "kandidat-oprava"
+        zkopiruj_strom(zaklad, oprava)
+        self.nahrad(IMPL, "    assert 0.0 <= presne;\n",
+                    "    assert 0.0 <= presne;\n    assert presne == presne;\n")(oprava)
+
+        # Bez --uprava je to změna existujícího souboru: odmítnout.
+        navrat, vystup = pv(zaklad, "prijmi", str(oprava), "--seminka", "0")
+        self.assertNotEqual(navrat, 0)
+        self.assertIn("--uprava", vystup)
+
+        navrat, vystup = pv(zaklad, "prijmi", str(oprava), "--seminka", "1", "--zapis", "--uprava", "ZkusebniSleva")
+        self.assertEqual(navrat, 0, vystup[-4000:])
+        self.assertIn("=== Příjem prošel ===", vystup)
+        self.assertIn("Schválení jednotky ZkusebniSleva platí dál", vystup)
+        self.assertIn("assert presne == presne;", (zaklad / IMPL).read_text(encoding="utf-8"))
+        navrat, vystup = pv(zaklad, "stav")
+        self.assertRegex(vystup, r"ZkusebniSleva\s+SCHVÁLENO")
 
 
 if __name__ == "__main__":

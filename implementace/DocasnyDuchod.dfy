@@ -39,11 +39,7 @@ module DocasnyDuchod {
 
     RS.DuchodJeAsponJedna(q, v, vek, doba);
     DuchodNeniVetsiNezDoba(q, v, vek, doba);
-    var d := duchodHalere as real;
-    SoucinVMezich(d, a, doba as real);
-    assert doba as real * d == (doba * duchodHalere) as real;
-    ZaokrouhleniZdola(d * a, duchodHalere);
-    ZaokrouhleniVMezich(d * a, doba * duchodHalere);
-    pvHalere := ZaokrouhliNaHalere(d * a);
+    MezeVysledku(duchodHalere, a, doba);
+    pvHalere := ZaokrouhliNaHalere(duchodHalere as real * a);
   }
 }

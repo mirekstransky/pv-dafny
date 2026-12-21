@@ -47,4 +47,35 @@ module DocasnyDuchodLemmata {
     assert n * d - d * a == d * (n - a);
     NezapornySoucin(d, n - a);
   }
+
+  // Zaokrouhlení nikdy nevyjde nad celé číslo, které x nepřesahuje.
+  lemma ZaokrouhleniShora(x: real, c: int)
+    requires x <= c as real
+    ensures ZaokrouhliNaHalere(x) <= c
+  {
+  }
+
+  // Součin dvou celých čísel převedený na reálné číslo je součin reálných.
+  lemma SoucinCelychJakoRealny(m: int, k: int)
+    ensures (m * k) as real == m as real * k as real
+  {
+  }
+
+  // Meze výsledku v haléřích: D ≤ zaokrouhlené D·ä ≤ n·D pro 1 ≤ ä ≤ n.
+  // Všechny součiny jsou jen tady; metoda z tvrzení čte hotové nerovnosti
+  // mezi celými čísly.
+  lemma MezeVysledku(duchodHalere: int, a: real, doba: nat)
+    requires 0 <= duchodHalere
+    requires 1.0 <= a <= doba as real
+    ensures duchodHalere <= ZaokrouhliNaHalere(duchodHalere as real * a) <= doba * duchodHalere
+  {
+    var d := duchodHalere as real;
+    var x := d * a;
+    SoucinVMezich(d, a, doba as real);
+    assert d <= x <= doba as real * d;
+    SoucinCelychJakoRealny(doba, duchodHalere);
+    assert x <= (doba * duchodHalere) as real;
+    ZaokrouhleniZdola(x, duchodHalere);
+    ZaokrouhleniShora(x, doba * duchodHalere);
+  }
 }

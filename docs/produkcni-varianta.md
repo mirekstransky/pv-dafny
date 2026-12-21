@@ -1,5 +1,8 @@
 # Produkční varianta – návrh a stav (verze 1)
 
+Popisuje **cestu A** z README (od specifikace ke kódu) a společný základ obou
+cest. Cesta B, od stávajícího kódu, je v `docs/opravy-ze-stavajiciho-kodu.md`.
+
 Datum: 2026-12-21. Navazuje na test 15, který ukázal, že zelený výsledek
 pilotního `pv.py over` jde 13 způsoby získat bez správného výpočtu.
 

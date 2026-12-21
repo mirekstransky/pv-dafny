@@ -7,6 +7,17 @@ Všechno ostatní (C#, kontrolu, konzoli) dělá stroj.
 Jedna specifikace popisuje jednu ohraničenou kalkulační metodu. Nedokazuje
 se výpočet celé smlouvy ani řetězení metod.
 
+## Která pravidla platí pro tvé zadání
+
+| zadání | pravidla |
+|---|---|
+| „zpracuj `specifikace/…`“ | tento soubor |
+| „zapracuj změnu specifikace …“ | tento soubor, hlavně oddíl „Změna existujícího výpočtu“ |
+| „napiš specifikaci metody … ze souboru …“ (extrakce ze starého C#) | jen `docs/extrakce-specifikace.md`; píšeš specifikaci a poznámky, žádné Dafny |
+| „diagnostikuj tiket …“ | jen `docs/oprava-chyby.md`; žádný soubor neměníš |
+
+Zbytek tohoto souboru platí pro první dva řádky.
+
 ## Co smíš
 
 Pro specifikaci `specifikace/NN-nazev.md` **přidáš** nové soubory:

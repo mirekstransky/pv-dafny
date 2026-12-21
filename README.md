@@ -5,8 +5,22 @@ napíše AI, stroj ten důkaz zkontroluje a člověk schválí, že formální
 zápis říká totéž co čeština.** Když je pak ve výpočtu chyba, je ve
 specifikaci, ne v kódu.
 
-Repozitář obsahuje první **produkční variantu** tohoto postupu: nástroj
-`pv.py`, deset učebnicových specifikací a čtrnáct dokázaných výpočtů.
+Nástroj `pv.py` umí dvě cesty a obě jsou stejně platné:
+
+| | Cesta A: od specifikace ke kódu | Cesta B: od kódu ke specifikaci a zpátky |
+|---|---|---|
+| kdy | vzniká **nová** metoda | metoda **už existuje v C#** a přijde tiket nebo požadavek na rozšíření |
+| začíná | matematik napíše specifikaci | agent vytáhne specifikaci ze starého kódu |
+| pokračuje | AI napíše kód a důkaz | chyba se najde a opraví ve specifikaci, AI napíše kód a důkaz |
+| navíc zaručuje | – | mimo vymezenou oblast je výsledek stejný jako před opravou (důkaz pro všechny vstupy) |
+| jak na to | [Cesta A](#cesta-a-od-specifikace-ke-kódu) | [Cesta B](#cesta-b-od-kódu-ke-specifikaci-a-zpátky) |
+| ověření | [Ověření produkční varianty](#ověření-produkční-varianty) | [Pilot cesty B](#pilot-cesty-b) |
+
+Obě cesty mají společný formát specifikace, důkazy, příjem, schválení
+i vydání. Metoda převzatá cestou B je pak v repozitáři stejná jako metoda
+z cesty A a další změny obou se dělají stejně.
+
+Repozitář obsahuje jedenáct specifikací (00–10) a sedmnáct dokázaných výpočtů.
 Všechno je smyšlené: výpočty životního pojištění, vymyšlená úmrtnostní
 tabulka a vymyšlený katalog nákladů. Žádná firemní data ani vzorce.
 
@@ -17,7 +31,7 @@ píše AI? Samotná AI kód napíše, ale nikdo neví, jestli je správně. Prot
 tu AI nepíše jen kód, ale i **formální důkaz**, že kód dělá přesně to, co
 říká specifikace, a ten důkaz kontroluje stroj (Dafny), ne člověk ani AI.
 
-Repozitář vznikal v pěti krocích:
+Repozitář vznikal v šesti krocích:
 
 1. **Pilot.** Řetězec od české specifikace po C# knihovnu, tři učebnicové
    výpočty, jeden příkaz, který všechno ověří.
@@ -32,10 +46,9 @@ Repozitář vznikal v pěti krocích:
 5. **Produkční varianta.** Kontrola postavená tak, aby na poctivosti agenta
    nezáleželo, ověřená automatickými testy, nezávislými agenty a dvěma koly
    nezávislé prověrky.
-6. **Opravy stávajících metod přes specifikaci.** Ze starého kódu v C# se
-   vytáhne specifikace, chyba se opraví v ní a stroj dokáže, že se oprava
-   nedotkla ničeho jiného. Pilot je v oddílu
-   [Opravy stávajících metod](#opravy-stávajících-metod-přes-specifikaci).
+6. **Opačný směr (cesta B).** Ze starého kódu v C# se vytáhne specifikace,
+   chyba se opraví v ní a stroj dokáže, že se oprava nedotkla ničeho jiného.
+   Vyzkoušeno [pilotem](#pilot-cesty-b).
 
 Jak dopadlo ověření produkční varianty, je v oddílu
 [Ověření produkční varianty](#ověření-produkční-varianty); starší testy
@@ -141,7 +154,9 @@ balíčky nepotřebuje, stačí o složku výš než repozitář položit soubor
 `NuGet.config` s obsahem
 `<configuration><packageSources><clear /></packageSources></configuration>`.
 
-## Jak se s tím pracuje
+## Cesta A: od specifikace ke kódu
+
+Pro novou metodu. Návrh a záruky: `docs/produkcni-varianta.md`.
 
 1. **Matematik** napíše `specifikace/NN-nazev.md` podle
    `docs/sablona-specifikace.md` a commitne ji.
@@ -187,6 +202,76 @@ specifikace a manifest se nemění, takže schválení platí dál.
 V repozitáři zatím **není schválená žádná jednotka**: schválit je má člověk,
 ne nástroj ani AI. `python pv.py stav` ukáže, co čeká.
 
+## Cesta B: od kódu ke specifikaci a zpátky
+
+Pro metodu, která už existuje v C#, typicky když přijde tiket z helpdesku.
+Návrh a záruky: `docs/opravy-ze-stavajiciho-kodu.md`. Hotový příklad je
+v repozitáři: stará služba `stare/StaraKnihovna`, specifikace 10 a tikety
+`tikety/`.
+
+Kroky 1, 2 a 5 dělá AI agent, ale vlastní příkaz v `pv.py` zatím nemají:
+agent se pustí ručně s uvedeným zadáním. Žádný z agentů neschvaluje vlastní
+práci, proto má být každý krok samostatný běh.
+
+### Převzetí metody (jednou)
+
+1. **Extrakce.** Agent přečte starý kód a napíše českou specifikaci toho, co
+   kód dělá, včetně chyb. Nic neopravuje; podezřelá místa vypíše. Zadání:
+
+   > Podle `docs/extrakce-specifikace.md` napiš specifikaci metody
+   > `<Třída.Metoda>` ze souboru `<cesta>` do `specifikace/NN-nazev.md`
+   > a poznámky do `extrakce/NN-nazev-poznamky.md`. Výpočty pojmenuj `<Jmeno>`.
+
+2. **Dokázaný kód** stejně jako v cestě A:
+
+   ```
+   python pv.py zpracuj specifikace/NN-nazev.md
+   ```
+
+3. **Rozdílový test.** Vývojář napíše krátký adaptér ke staré metodě (vzor
+   `stare/TarifAdapter`) a nastavení `rozdil/<Jednotka>.toml`. Pak:
+
+   ```
+   python pv.py rozdil <Jednotka>
+   ```
+
+   Musí vyjít nula rozdílů, jinak specifikace nepopisuje starý kód přesně
+   a vrací se do kroku 1. Je to měření na náhodných vstupech, ne důkaz.
+4. **Schválení** příkazem `schval` jako v cestě A. Od téhle chvíle se metoda
+   mění jen přes specifikaci, ne ručně v C#.
+
+### Oprava nebo rozšíření (každý tiket)
+
+5. **Diagnóza.** Zadání pro agenta:
+
+   > Podle `docs/oprava-chyby.md` diagnostikuj tiket `tikety/<tiket>.md`.
+   > Specifikace metody je `specifikace/NN-nazev.md`. Nic neměň, vrať zprávu.
+
+   Výsledek je návrh změny specifikace, otázka (když by změna odporovala
+   jinému pravidlu), nebo závěr „chyba není ve výpočtu“.
+6. **Rozhodnutí matematika.** Schválí návrh a změna se zapíše do české
+   specifikace i s novými kontrolními příklady. Dělej to na větvi: než změnu
+   někdo zapracuje, příklady nesedí a kontrola je červená.
+7. **Otevření změny.** Uloží dosavadní formální specifikaci jako předchozí
+   verzi:
+
+   ```
+   python pv.py zmena <Jednotka>
+   ```
+
+8. **Zapracování.** Agent v kopii repozitáře dostane zadání „zapracuj změnu
+   specifikace `specifikace/NN-nazev.md` podle `AGENTS.md`“. Příjem:
+
+   ```
+   python pv.py prijmi <složka> --uprava <Jednotka> --zapis
+   ```
+
+   Stroj sám formuluje větu „mimo vymezenou oblast je platnost vstupu
+   i výsledek stejný jako dřív“ a bez jejího důkazu změnu nepřijme.
+9. **Dopad.** `python pv.py rozdil <Jednotka>` ukáže, jaké části náhodných
+   smluv se oprava týká a o kolik; mimo oblast musí být nula rozdílů.
+10. **Schválení a vydání** příkazy `schval` a `vydej` jako v cestě A.
+
 ## Co dělá `python pv.py over`
 
 1. **Zdroje v Dafny.** Lexikální rozbor, povolený seznam atributů
@@ -229,45 +314,7 @@ s 10 semínky řešiče z 10.
 Výpočty 01–03 a 05–08 vznikly v pilotním uspořádání a do produkčního jsem
 je převedl sám: dostaly manifest a predikát vlastností, jejich důkazy se
 neměnily. Výpočty 04 a 09 už zpracovali agenti podle nových pravidel.
-
-## Opravy stávajících metod přes specifikaci
-
-Návrh: `docs/opravy-ze-stavajiciho-kodu.md`. Výsledky pilotu:
-`docs/testy/opravy-vysledky.md`.
-
-Metoda už existuje v C# a přijde tiket, že počítá špatně. Místo úpravy kódu:
-
-1. **Extrakce.** Agent přečte starý kód a napíše českou specifikaci toho, co
-   kód dělá. Nic neopravuje; podezřelá místa vypíše.
-2. **Dokázaný kód** ze specifikace běžným postupem.
-3. **Rozdílový test** `python pv.py rozdil <Jednotka>`: dokázaný kód proti
-   starému na tisících náhodných vstupů. Nula rozdílů znamená, že specifikace
-   popisuje starý kód přesně. Je to měření, ne důkaz.
-4. **Diagnóza tiketu.** Jiný agent najde pravidlo, které výsledek způsobuje,
-   a navrhne změnu češtiny. Když změna odporuje jinému pravidlu, vrátí
-   otázku. Když chyba ve výpočtu není, řekne to.
-5. **Změna s důkazem.** Po schválení matematikem `python pv.py zmena`
-   uloží předchozí verzi specifikace. Stroj pak sám formuluje větu „mimo
-   vymezenou oblast je platnost vstupu i výsledek stejný jako dřív“ a agent
-   ji musí dokázat, pro všechny vstupy.
-6. **Dopad.** Rozdílový test ukáže, kolika smluv se oprava týká a o kolik.
-
-Pilot na smyšlené staré tarifní službě (obdoba specifikace 05 se schovanou
-chybou, kterou agenti neznali):
-
-| krok | výsledek |
-|---|---|
-| extrakce ze starého kódu | 17 minut; chyba zapsaná, jak je, a označená jako podezřelá |
-| dokázaný kód | 15 minut, bez otázek; 400 tvrzení, 127 příkladů ze starého kódu sedí |
-| rozdílový test proti starému kódu | 0 rozdílů na 20 000 náhodných vstupech |
-| diagnóza tiketu s chybou | pravidlo nalezeno; kolize s jinou vlastností odhalena a vrácena jako otázka |
-| diagnóza tiketu bez chyby ve výpočtu | „chyba je v datech katalogu, specifikaci neměnit“ |
-| změna s důkazem „jinde beze změny“ | 12 minut; přijato |
-| dopad | rezerva se změnila u 6 451 z 8 289 platných smluv, všechny v oblasti; mimo oblast 0 rozdílů; proti referenci záměru 0 rozdílů |
-
-Pilot je snadnější než provoz: starý kód je krátký, čistý a v `decimal`,
-chyba byla nedůslednost viditelná v kódu a matematika hrál autor testu.
-Podrobně, včetně toho, co nástroj neumí, ve zprávě o pilotu.
+Specifikace 01–09 vznikly cestou A, specifikace 10 cestou B.
 
 ## Ověření produkční varianty
 
@@ -300,6 +347,28 @@ a mají regresní test:
    starší než základna. Změny se teď počítají proti výchozímu stavu kopie.
 
 Co ověření neukázalo, je v oddílu [Hranice](#hranice).
+
+## Pilot cesty B
+
+Podrobně v `docs/testy/opravy-vysledky.md`; kritéria sepsaná předem
+(`docs/testy/protokol-kriteria-predem-opravy.md`).
+
+Pilot na smyšlené staré tarifní službě (obdoba specifikace 05 se schovanou
+chybou, kterou agenti neznali):
+
+| krok | výsledek |
+|---|---|
+| extrakce ze starého kódu | 17 minut; chyba zapsaná, jak je, a označená jako podezřelá |
+| dokázaný kód | 15 minut, bez otázek; 400 tvrzení, 127 příkladů ze starého kódu sedí |
+| rozdílový test proti starému kódu | 0 rozdílů na 20 000 náhodných vstupech |
+| diagnóza tiketu s chybou | pravidlo nalezeno; kolize s jinou vlastností odhalena a vrácena jako otázka |
+| diagnóza tiketu bez chyby ve výpočtu | „chyba je v datech katalogu, specifikaci neměnit“ |
+| změna s důkazem „jinde beze změny“ | 12 minut; přijato |
+| dopad | rezerva se změnila u 6 451 z 8 289 platných smluv, všechny v oblasti; mimo oblast 0 rozdílů; proti referenci záměru 0 rozdílů |
+
+Pilot je snadnější než provoz: starý kód je krátký, čistý a v `decimal`,
+chyba byla nedůslednost viditelná v kódu a matematika hrál autor testu.
+Podrobně, včetně toho, co nástroj neumí, ve zprávě o pilotu.
 
 ## Testy: co se zkoušelo, jak a co vyšlo
 
@@ -526,6 +595,9 @@ a výsledek má vlastnosti z oddílu „Co musí vždy platit“.
 - **Matematik** napíše specifikaci: vzorec, rozsahy vstupů, zaokrouhlení,
   „co musí vždy platit“ a kontrolní příklady včetně vstupů, které se musí
   odmítnout. Dafny nikdy nevidí.
+- **Extraktor a diagnostik** (AI, jen cesta B): první napíše specifikaci ze
+  starého kódu, druhý najde v ní příčinu tiketu a navrhne změnu. O změně
+  rozhoduje matematik.
 - **AI agent** podle `AGENTS.md` napíše formální specifikaci, implementaci
   s důkazem a manifest. Nic jiného. Když je zadání neúplné, vrátí otázky.
 - **Schvalovatel** (matematik nebo vývojář) přečte formální specifikaci
@@ -608,6 +680,11 @@ odmítne právě každý vstup mimo povolený rozsah, je dokázané.
 - **Rychlost.** Počítá se v přesných zlomcích; knihovna je několikrát
   pomalejší než ruční `decimal` (test 17). Brána přidává 4–24 %. Portfolio
   100 000 smluv trvá kolem 20 vteřin na úlohu.
-- **Neověřeno:** skutečný aktuár a metoda z provozu, rozdílový test proti
-  stávající knihovně jako hotový příkaz, běh na Windows, `pv.py zpracuj`
+- **Cesta B: shoda se starým kódem je změřená, ne dokázaná.** Vzácnou větev,
+  kterou náhodné vstupy netrefí, může rozdílový test minout. U starého kódu
+  v `double` nemusí vyjít nula.
+- **Cesta B: co nástroj neumí.** Změnu výpočtu s kódy ve výsledku nebo se
+  zárukou ve tvaru predikátu, oblast změny podle roku řady a uzavření změny
+  po vydání.
+- **Neověřeno:** skutečný aktuár, metoda a tiket z provozu, běh na Windows, `pv.py zpracuj`
   s agentem z příkazové řádky, model jiného výrobce.

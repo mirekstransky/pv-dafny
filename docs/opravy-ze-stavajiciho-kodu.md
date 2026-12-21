@@ -1,7 +1,8 @@
 # Opravy a rozšíření stávajících metod přes specifikaci – návrh
 
-Stav: návrh, nástroj a pilot na větvi `opravy-ze-stareho-kodu`. Navazuje na produkční
-variantu (`docs/produkcni-varianta.md`); všechno, co tam platí pro příjem,
+Stav: nástroj i pilot jsou hotové. Je to **cesta B** z README (od kódu ke
+specifikaci a zpátky), rovnocenná s cestou A. Navazuje na produkční variantu
+(`docs/produkcni-varianta.md`); všechno, co tam platí pro příjem,
 schválení a vydání, platí i tady.
 
 ## 1. K čemu to je

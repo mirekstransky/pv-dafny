@@ -1,0 +1,19 @@
+specifikace = "90-zkusebni-sleva.md"
+formalni = "ZkusebniSleva.dfy"
+
+[[vypocet]]
+jmeno = "ZkusebniSleva"
+popis = "Zkušební výpočet: cena po slevě"
+metoda = "ZkusebniSleva.Vypocti"
+platny_vstup = "ZkusebniSlevaSpec.PlatnyVstup(cenaHalere, slevaBp)"
+zaruka = "vysledek == ZkusebniSlevaSpec.Halere(cenaHalere, slevaBp)"
+vlastnosti = "ZkusebniSlevaSpec.Vlastnosti(cenaHalere, slevaBp, vysledek)"
+vysledek = "kc"
+parametry = [
+  { jmeno = "cenaHalere", druh = "kc", sloupec = "cena Kč", csharp = "cenaKc" },
+  { jmeno = "slevaBp", druh = "procenta", sloupec = "sleva %", csharp = "slevaProcent" },
+]
+
+[vypocet.zmena]
+oblast = "ZkusebniSlevaSpec.OblastZmeny(cenaHalere, slevaBp)"
+dukaz = "ZkusebniSleva.BezeZmenyMimoOblast"

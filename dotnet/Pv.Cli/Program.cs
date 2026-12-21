@@ -3,6 +3,7 @@
 //   Pv.Cli priklady <priklady.json> <rozhrani.json> <tabulka.csv> [katalog-nakladu.csv]
 //   Pv.Cli prevody  <priklady.json> <rozhrani.json> <tabulka.csv> [katalog-nakladu.csv]
 //   Pv.Cli ukazka   <tabulka.csv>
+//   Pv.Cli rozdil   <nastaveni.json> <rozhrani.json> <tabulka.csv> <zprava.json> [katalog-nakladu.csv]
 //
 // Konzole je OBECNÁ. Pro nový výpočet se nemění: které sloupce tabulky patří
 // kterému parametru, se dozví ze souboru rozhrani.json (vzniká z manifestů
@@ -34,6 +35,24 @@ if (args.Length >= 4 && args[0] is "priklady" or "prevody")
     return args[0] == "priklady" ? beh.Priklady(args[1]) : beh.Prevody(args[1]);
 }
 
+if (args.Length >= 5 && args[0] == "rozdil")
+{
+    var tabulka = UmrtnostniTabulka.NactiCsv(args[3]);
+    var katalog = KatalogNakladu.NactiCsv(args.Length >= 6
+        ? args[5]
+        : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "katalog-nakladu.csv"));
+    try
+    {
+        return new Rozdil(NactiRozhrani(args[2]), tabulka, katalog).Spust(args[1], args[4]);
+    }
+    catch (Exception chyba) when (chyba is KeyNotFoundException or FormatException or FileNotFoundException
+                                      or InvalidOperationException)
+    {
+        Console.Error.WriteLine(chyba.Message);
+        return 2;
+    }
+}
+
 Console.Error.WriteLine("Použití: Pv.Cli priklady|prevody <priklady.json> <rozhrani.json> <tabulka.csv> [katalog.csv]"
     + " | ukazka <tabulka.csv>");
 return 2;
@@ -52,7 +71,8 @@ static Dictionary<string, PopisVypoctu> NactiRozhrani(string cesta)
             .ToList();
         var kody = v.GetProperty("kody").EnumerateArray().Select(k => k.GetString()!).ToHashSet();
         var jmeno = v.GetProperty("jmeno").GetString()!;
-        vypocty[jmeno] = new PopisVypoctu(jmeno, parametry, kody);
+        var oblast = v.TryGetProperty("oblast", out var o) && o.ValueKind == JsonValueKind.True;
+        vypocty[jmeno] = new PopisVypoctu(jmeno, parametry, kody, oblast);
     }
 
     return vypocty;
@@ -95,7 +115,8 @@ static int Ukazka(UmrtnostniTabulka tabulka)
 
 internal sealed record PopisParametru(string Jmeno, string Druh, string? Sloupec);
 
-internal sealed record PopisVypoctu(string Jmeno, List<PopisParametru> Parametry, HashSet<string> Kody);
+internal sealed record PopisVypoctu(string Jmeno, List<PopisParametru> Parametry, HashSet<string> Kody,
+    bool Oblast = false);
 
 internal sealed class Beh(Dictionary<string, PopisVypoctu> vypocty, UmrtnostniTabulka tabulka, KatalogNakladu katalog)
 {
@@ -339,6 +360,200 @@ internal sealed class Beh(Dictionary<string, PopisVypoctu> vypocty, UmrtnostniTa
         {
             return false;
         }
+    }
+}
+
+// ---------------------------------------------------------------------
+// rozdil: dokázaná knihovna proti starému kódu na náhodných vstupech
+// ---------------------------------------------------------------------
+internal sealed class Rozdil(Dictionary<string, PopisVypoctu> vypocty, UmrtnostniTabulka tabulka, KatalogNakladu katalog)
+{
+    private const int Ukazek = 5;
+
+    public int Spust(string cestaNastaveni, string cestaZpravy)
+    {
+        using var dokument = JsonDocument.Parse(File.ReadAllText(cestaNastaveni));
+        var n = dokument.RootElement;
+        var typ = Assembly.LoadFrom(n.GetProperty("knihovna").GetString()!).GetType(n.GetProperty("trida").GetString()!)
+            ?? throw new KeyNotFoundException($"ve staré knihovně není třída {n.GetProperty("trida").GetString()}");
+        typ.GetMethod("Inicializuj", BindingFlags.Public | BindingFlags.Static, [typeof(string)])
+            ?.Invoke(null, [n.GetProperty("data").GetString()!]);
+        var pocet = n.GetProperty("pocet").GetInt32();
+        var seminko = n.GetProperty("seminko").GetInt32();
+        var vstupy = n.GetProperty("vstupy").EnumerateArray().ToList();
+
+        var zprava = new List<object>();
+        var spatne = false;
+        foreach (var v in n.GetProperty("vypocty").EnumerateArray())
+        {
+            var jmeno = v.GetProperty("jmeno").GetString()!;
+            if (!vypocty.TryGetValue(jmeno, out var popis))
+            {
+                throw new KeyNotFoundException($"výpočet {jmeno} není v rozhraní knihovny");
+            }
+
+            var nova = typeof(Kalkulace).GetMethod(jmeno, BindingFlags.Public | BindingFlags.Static)
+                ?? throw new KeyNotFoundException($"knihovna nemá veřejnou metodu Kalkulace.{jmeno}");
+            var oblast = popis.Oblast
+                ? typeof(Kalkulace).GetMethod(jmeno + "VOblastiZmeny", BindingFlags.Public | BindingFlags.Static)
+                    ?? throw new KeyNotFoundException($"knihovna nemá metodu Kalkulace.{jmeno}VOblastiZmeny")
+                : null;
+            var stara = typ.GetMethod(v.GetProperty("metoda").GetString()!, BindingFlags.Public | BindingFlags.Static)
+                ?? throw new KeyNotFoundException($"adaptér nemá statickou metodu {v.GetProperty("metoda").GetString()}");
+            var poradi = v.GetProperty("argumenty").EnumerateArray().Select(a => a.GetString()!).ToList();
+
+            var nahoda = new Random(seminko);
+            int obaHodnota = 0, obaOdmitnuto = 0, vOblasti = 0;
+            int hodnotyUvnitr = 0, hodnotyMimo = 0, platnostUvnitr = 0, platnostMimo = 0;
+            decimal nejvetsi = 0m;
+            var ukazkyMimo = new List<string>();
+            var ukazkyUvnitr = new List<string>();
+
+            for (var k = 0; k < pocet; k++)
+            {
+                var hodnoty = Losuj(vstupy, nahoda);
+                var argumentyNove = popis.Parametry.Select(p => p.Druh switch
+                {
+                    "tabulka" => (object)tabulka,
+                    "katalog" => katalog,
+                    _ => Preved(hodnoty[p.Jmeno], p.Druh),
+                }).ToArray();
+                var a = Zavolej(nova, argumentyNove, jenArgument: true);
+                var parametryStare = stara.GetParameters();
+                var b = Zavolej(stara, poradi.Select((jm, i) =>
+                    Convert.ChangeType(hodnoty[jm], parametryStare[i].ParameterType, CultureInfo.InvariantCulture)).ToArray(),
+                    jenArgument: false);
+                var uvnitr = oblast != null && (bool)oblast.Invoke(null, argumentyNove)!;
+                if (uvnitr) vOblasti++;
+
+                string? rozdil = null;
+                var platnost = false;
+                if (a == null && b == null) obaOdmitnuto++;
+                else if (a == null || b == null)
+                {
+                    platnost = true;
+                    rozdil = a == null ? "nová knihovna vstup odmítá, starý kód počítá" : "starý kód vstup odmítá, nová knihovna počítá";
+                }
+                else
+                {
+                    obaHodnota++;
+                    if (a.Length != b.Length) rozdil = $"jiný počet hodnot: nová {a.Length}, stará {b.Length}";
+                    else
+                    {
+                        var odchylka = a.Zip(b, (x, y) => Math.Abs(x - y)).DefaultIfEmpty(0m).Max();
+                        if (odchylka != 0m)
+                        {
+                            nejvetsi = Math.Max(nejvetsi, odchylka);
+                            var i = Array.FindIndex(a.Zip(b, (x, y) => x != y).ToArray(), r => r);
+                            rozdil = $"hodnota č. {i}: nová {Cisla.Kc(a[i])}, stará {Cisla.Kc(b[i])} (největší odchylka {Cisla.Kc(odchylka)})";
+                        }
+                    }
+                }
+
+                if (rozdil == null) continue;
+                if (platnost) { if (uvnitr) platnostUvnitr++; else platnostMimo++; }
+                else if (uvnitr) hodnotyUvnitr++;
+                else hodnotyMimo++;
+                var kam = uvnitr ? ukazkyUvnitr : ukazkyMimo;
+                if (kam.Count < Ukazek)
+                {
+                    kam.Add(string.Join(", ", hodnoty.Select(h => $"{h.Key}={Convert.ToString(h.Value, CultureInfo.InvariantCulture)}")) + " → " + rozdil);
+                }
+            }
+
+            var mimo = hodnotyMimo + platnostMimo;
+            var uvnitrCelkem = hodnotyUvnitr + platnostUvnitr;
+            spatne |= mimo > 0;
+            Console.WriteLine($"{jmeno}: {pocet} náhodných vstupů, oba počítají {obaHodnota}, oba odmítají {obaOdmitnuto}");
+            if (oblast == null)
+            {
+                Console.WriteLine($"  rozdíly v hodnotách: {hodnotyMimo}, rozdíly v odmítání: {platnostMimo}"
+                    + (nejvetsi != 0m ? $", největší odchylka {Cisla.Kc(nejvetsi)} Kč" : ""));
+            }
+            else
+            {
+                Console.WriteLine($"  v oblasti změny leží {vOblasti} vstupů; výsledek se v ní liší u {uvnitrCelkem}"
+                    + (nejvetsi != 0m ? $", největší odchylka {Cisla.Kc(nejvetsi)} Kč" : ""));
+                Console.WriteLine($"  mimo oblast změny: rozdíly v hodnotách {hodnotyMimo}, rozdíly v odmítání {platnostMimo}");
+                foreach (var u in ukazkyUvnitr) Console.WriteLine("    v oblasti:  " + u);
+            }
+
+            foreach (var u in ukazkyMimo) Console.WriteLine("    ROZDÍL:     " + u);
+            zprava.Add(new
+            {
+                vypocet = jmeno, pocet, obaPocitaji = obaHodnota, obaOdmitaji = obaOdmitnuto, maOblast = oblast != null,
+                vOblasti, rozdilyVOblasti = uvnitrCelkem, rozdilyHodnotMimo = hodnotyMimo, rozdilyOdmitaniMimo = platnostMimo,
+                nejvetsiOdchylkaKc = nejvetsi, ukazkyMimo, ukazkyUvnitr,
+            });
+        }
+
+        File.WriteAllText(cestaZpravy, JsonSerializer.Serialize(zprava, new JsonSerializerOptions
+        {
+            WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        }));
+        Console.WriteLine();
+        Console.WriteLine(spatne
+            ? "Rozdílový test: NALEZENY ROZDÍLY, které tam být nemají."
+            : "Rozdílový test: bez nečekaných rozdílů.");
+        return spatne ? 1 : 0;
+    }
+
+    // Vylosuje hodnotu pro každý vstup; meze rozsahu se smí odkazovat na dřív vylosovaný vstup.
+    private static Dictionary<string, object> Losuj(List<JsonElement> vstupy, Random nahoda)
+    {
+        var hodnoty = new Dictionary<string, object>();
+        foreach (var vstup in vstupy)
+        {
+            var jmeno = vstup.GetProperty("jmeno").GetString()!;
+            if (vstup.TryGetProperty("hodnoty", out var seznam))
+            {
+                hodnoty[jmeno] = seznam[nahoda.Next(seznam.GetArrayLength())].GetString()!;
+                continue;
+            }
+
+            decimal Mez(JsonElement m) => m.TryGetProperty("cislo", out var c)
+                ? decimal.Parse(c.GetString()!, NumberStyles.Float, CultureInfo.InvariantCulture)
+                : Convert.ToDecimal(hodnoty[m.GetProperty("vstup").GetString()!], CultureInfo.InvariantCulture)
+                  + m.GetProperty("posun").GetInt32();
+
+            var od = Mez(vstup.GetProperty("od"));
+            var po = Math.Max(od, Mez(vstup.GetProperty("do")));
+            var krok = decimal.Parse(vstup.GetProperty("krok").GetString()!, NumberStyles.Float, CultureInfo.InvariantCulture);
+            var kroku = (long)Math.Floor((po - od) / krok);
+            hodnoty[jmeno] = od + krok * nahoda.NextInt64(0, kroku + 1);
+        }
+
+        return hodnoty;
+    }
+
+    private static object Preved(object hodnota, string druh) => druh switch
+    {
+        "text" => Convert.ToString(hodnota, CultureInfo.InvariantCulture)!,
+        "kc" or "procenta" => Convert.ToDecimal(hodnota, CultureInfo.InvariantCulture),
+        "nat" or "cele" => Convert.ToInt32(hodnota, CultureInfo.InvariantCulture),
+        _ => throw new KeyNotFoundException($"neznámý druh parametru „{druh}“"),
+    };
+
+    // Vrátí hodnoty v Kč, nebo null, když volaný vstup odmítl. Nová knihovna odmítá
+    // jen výjimkou ArgumentException; u starého kódu se za odmítnutí bere každá výjimka.
+    private static decimal[]? Zavolej(MethodInfo metoda, object[] argumenty, bool jenArgument)
+    {
+        object? vysledek;
+        try
+        {
+            vysledek = metoda.Invoke(null, argumenty);
+        }
+        catch (TargetInvocationException obal) when (!jenArgument || obal.InnerException is ArgumentException)
+        {
+            return null;
+        }
+
+        return vysledek switch
+        {
+            decimal castka => [castka],
+            IEnumerable<decimal> rada => rada.ToArray(),
+            _ => throw new InvalidOperationException($"metoda {metoda.Name} vrací typ, který neumím porovnat"),
+        };
     }
 }
 

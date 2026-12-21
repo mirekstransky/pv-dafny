@@ -1,0 +1,12 @@
+# Rozdílový test zkušebního výpočtu proti „starému kódu“ (testy nástroje).
+projekt = "stare/StaraSleva"
+trida = "StaraSleva.Adapter"
+
+[[vypocet]]
+jmeno = "ZkusebniSleva"
+metoda = "CenaPoSleve"
+argumenty = ["cenaKc", "slevaProcent"]
+
+[vstupy]
+cenaKc = { od = -1, do = 5000, krok = 0.01 }
+slevaProcent = { od = -1, do = 101, krok = 0.25 }

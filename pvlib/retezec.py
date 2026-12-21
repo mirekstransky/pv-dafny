@@ -86,6 +86,7 @@ class Retezec:
         self.cli_dll = self.cli_projekt / "bin" / "Release" / "net8.0" / "Pv.Cli.dll"
         self.tabulka = koren / "data" / "umrtnostni-tabulka-ilustrativni.csv"
         self.vysledek = Vysledek()
+        self.vyzaduj_zmenu: list[str] = []     # jednotky, u kterých musí být změna doložená důkazem
         self._soubory: list[Path] = []
 
     # -- pomocné ------------------------------------------------------------
@@ -136,6 +137,13 @@ class Retezec:
                                     "do formalni/, ostatní do implementace/"))
                     else:
                         moduly[jmeno] = rel
+        # Předchozí verze specifikace smí zapsat jen nástroj při otevření změny.
+        for cesta in sorted((self.koren / "formalni").glob("*Pred.dfy")):
+            jednotka = cesta.stem[:-len("Pred")]
+            if rozhrani.nacti_zaznam_zmeny(self.koren, jednotka) is None:
+                nalezy.append(skener.Nalez(cesta.relative_to(self.koren).as_posix(), 0,
+                                           "předchozí verze specifikace bez otevřené změny (zmeny/"
+                                           f"{jednotka}.json); zapisuje ji jen `python pv.py zmena`"))
         if nalezy:
             raise Chyba("Zdroje v Dafny obsahují něco, co není povolené:\n"
                         + odsad("\n".join(str(n) for n in nalezy)))
@@ -160,7 +168,16 @@ class Retezec:
         self._soubory.append(brana)
         (self.build / "rozhrani.json").write_text(generator.rozhrani_json(manifesty), encoding="utf-8")
         pocet = sum(len(m.vypocty) for m in manifesty)
-        print(f"  V pořádku: {len(manifesty)} manifestů, {pocet} výpočtů; brána vygenerována.")
+        for jednotka in self.vyzaduj_zmenu:
+            if rozhrani.nacti_zaznam_zmeny(self.koren, jednotka) is None:
+                continue
+            chybi = rozhrani.chybi_dukaz_zmeny(self.koren, manifesty, jednotka)
+            if chybi:
+                raise Chyba(f"Jednotka {jednotka} má otevřenou změnu, ale těmto výpočtům chybí v manifestu oddíl "
+                            f"`zmena` s důkazem, že se mimo oblast nic nezměnilo: {', '.join(chybi)}.")
+        zmen = sum(1 for m in manifesty for v in m.vypocty if v.zmena)
+        print(f"  V pořádku: {len(manifesty)} manifestů, {pocet} výpočtů; brána vygenerována."
+              + (f" Změn proti předchozí verzi k dokázání: {zmen}." if zmen else ""))
 
     # -- 3. důkazy ----------------------------------------------------------
 

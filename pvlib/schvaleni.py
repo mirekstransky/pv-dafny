@@ -37,8 +37,12 @@ def _formalni_zavislosti(koren: Path, soubor: str) -> list[str]:
 
 
 def soubory_jednotky(koren: Path, manifest: rozhrani.Manifest) -> list[str]:
-    return sorted({f"specifikace/{manifest.specifikace}", f"rozhrani/{manifest.soubor}",
-                   *_formalni_zavislosti(koren, manifest.formalni)})
+    soubory = {f"specifikace/{manifest.specifikace}", f"rozhrani/{manifest.soubor}",
+               *_formalni_zavislosti(koren, manifest.formalni)}
+    # Otevřená změna: ke schvalovanému patří i to, s čím se nová verze porovnává.
+    if rozhrani.nacti_zaznam_zmeny(koren, manifest.jednotka) is not None:
+        soubory |= {f"zmeny/{manifest.jednotka}.json", rozhrani.soubor_predchozi(manifest.jednotka)}
+    return sorted(soubory)
 
 
 def otisky_jednotky(koren: Path, manifest: rozhrani.Manifest) -> dict[str, str]:
@@ -118,6 +122,18 @@ def upozorneni_pro_schvalovatele(koren: Path, manifest: rozhrani.Manifest) -> li
         if _VLASTNI_ZAOKROUHLENI.search(kod):
             body.append(f"formalni/{manifest.formalni}:{cislo}: vlastní zaokrouhlení nebo převod na celé číslo "
                         f"(mimo Zaklady) – porovnej s oddílem „Zaokrouhlení“ ve specifikaci: {kod.strip()}")
+    if rozhrani.nacti_zaznam_zmeny(koren, manifest.jednotka) is not None:
+        for jmeno in rozhrani.chybi_dukaz_zmeny(koren, [manifest], manifest.jednotka):
+            body.append(f"OTEVŘENÁ ZMĚNA BEZ DŮKAZU: výpočet {jmeno} nemá v manifestu oddíl `zmena`; "
+                        "stroj nedokazuje, že se mimo zamýšlenou oblast nic nezměnilo")
+        for v in manifest.vypocty:
+            if v.zmena and v.zmena.oblast:
+                body.append(f"změna výpočtu {v.jmeno}: mimo oblast `{v.zmena.oblast[0]}.{v.zmena.oblast[1]}` je "
+                            "dokázaná stejná platnost vstupu i stejný výsledek jako v předchozí verzi. Přečti si "
+                            "predikát oblasti: říká, kterých vstupů se změna týká. Kolika smluv, ukáže "
+                            f"`python pv.py rozdil {manifest.jednotka}`")
+            elif v.zmena:
+                body.append(f"změna výpočtu {v.jmeno}: dokázáno, že se proti předchozí verzi nezměnil pro žádný vstup")
     priklady = [p for p in nacti_priklady(koren) if p["soubor"] == manifest.specifikace]
     for v in manifest.vypocty:
         if v.prvek_z is None and v.vlastnosti is None:
@@ -165,6 +181,8 @@ def prikaz_schval(koren: Path, jednotka: str, kdo: str) -> int:
         print("  POZOR, zkontroluj zvlášť:")
         for bod in body:
             print(f"    - {bod}")
+    if any(bod.startswith("OTEVŘENÁ ZMĚNA BEZ DŮKAZU") for bod in body):
+        raise Chyba("Jednotku s otevřenou změnou nejde schválit, dokud změna není doložená důkazem.")
 
     zaznam = {
         "jednotka": jednotka,

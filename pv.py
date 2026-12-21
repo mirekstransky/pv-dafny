@@ -7,6 +7,8 @@
     python pv.py prijmi <složka>               přijme práci agenta z jeho kopie (kontrola z této základny)
     python pv.py schval <Jednotka> --kdo "…"   zapíše schválení formální specifikace člověkem
     python pv.py vydej --verze X               vyrobí knihovnu a osvědčení (jen když je vše schválené)
+    python pv.py zmena <Jednotka>              otevře změnu existujícího výpočtu (uloží předchozí verzi specifikace)
+    python pv.py rozdil <Jednotka>             rozdílový test proti starému kódu podle rozdil/<Jednotka>.toml
     python pv.py ukazka                        výpočet pro vzorovou smlouvu
     python pv.py selhani                       předvede, co stroj chytí a co ne
     python pv.py autotest [--uplne]            testy samotného nástroje (odolnost kontroly)
@@ -27,7 +29,7 @@ from pathlib import Path
 if sys.version_info < (3, 11):
     sys.exit("pv.py potřebuje Python 3.11 nebo novější (kvůli čtení souborů TOML).")
 
-from pvlib import Chyba, prijem, schvaleni
+from pvlib import Chyba, prijem, rozdil, rozhrani, schvaleni
 from pvlib.retezec import Retezec, nadpis, najdi, odsad
 
 KOREN = Path(__file__).resolve().parent
@@ -40,7 +42,9 @@ BUILD = KOREN / "build"
 # ---------------------------------------------------------------------------
 
 def prikaz_over(argumenty: argparse.Namespace) -> int:
-    vysledek = Retezec(KOREN).over(argumenty.seminka, argumenty.nahodna)
+    retezec = Retezec(KOREN)
+    retezec.vyzaduj_zmenu = argumenty.vyzaduj_zmenu or []
+    vysledek = retezec.over(argumenty.seminka, argumenty.nahodna)
     for specifikace in argumenty.vyzaduj or []:
         if not any(m.specifikace == specifikace for m in vysledek.manifesty):
             raise Chyba(f"Specifikace {specifikace} nemá manifest v rozhrani/; není zpracovaná.")
@@ -52,6 +56,22 @@ def prikaz_over(argumenty: argparse.Namespace) -> int:
     if vysledek.ceka:
         print(f"  {vysledek.ceka} příkladů čeká na zpracování své specifikace ({', '.join(sorted(vysledek.cekajici))}).")
     print("  Co je schválené člověkem, ukáže `python pv.py stav`.")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# zmena
+# ---------------------------------------------------------------------------
+
+def prikaz_zmena(argumenty: argparse.Namespace) -> int:
+    zapsane = rozhrani.otevri_zmenu(KOREN, argumenty.jednotka)
+    nadpis(f"Změna jednotky {argumenty.jednotka} je otevřená")
+    for rel in zapsane:
+        print(f"  zapsáno: {rel}")
+    print("  Dosavadní formální specifikace je uložená jako předchozí verze. Commitni ji.\n"
+          "  Agent teď upraví formální specifikaci, implementaci a manifest; do manifestu ke každému\n"
+          "  výpočtu doplní oddíl `zmena` (viz AGENTS.md). Příjem:\n"
+          f"    python pv.py prijmi <složka> --uprava {argumenty.jednotka} --zapis")
     return 0
 
 
@@ -208,7 +228,21 @@ def main() -> int:
                       help="semínka vylosovat místo 1..N (tak to dělá příjem a vydání)")
     over.add_argument("--vyzaduj", action="append", metavar="SPECIFIKACE",
                       help="selhat, když příklady této specifikace čekají na zpracování")
+    over.add_argument("--vyzaduj-zmenu", action="append", metavar="JEDNOTKA", dest="vyzaduj_zmenu",
+                      help="selhat, když má jednotka otevřenou změnu a některému výpočtu chybí důkaz „jinde beze změny“")
     over.set_defaults(f=prikaz_over)
+
+    zmena = prikazy.add_parser("zmena", help="otevře změnu jednotky: uloží dosavadní formální specifikaci jako předchozí")
+    zmena.add_argument("jednotka")
+    zmena.set_defaults(f=prikaz_zmena)
+
+    rozd = prikazy.add_parser("rozdil", help="rozdílový test dokázané knihovny proti starému kódu (rozdil/<Jednotka>.toml)")
+    rozd.add_argument("jednotka")
+    rozd.add_argument("--pocet", type=int, default=20000, metavar="N", help="počet náhodných vstupů na výpočet")
+    rozd.add_argument("--seminko", type=int, default=1, metavar="S")
+    rozd.add_argument("--bez-overeni", action="store_true", dest="bez_overeni",
+                      help="nepouštět předtím `over` (knihovna už je sestavená z aktuálních zdrojů)")
+    rozd.set_defaults(f=lambda a: rozdil.prikaz_rozdil(KOREN, a.jednotka, a.pocet, a.seminko, not a.bez_overeni))
 
     prikazy.add_parser("stav", help="co je zpracované, schválené a co čeká") \
         .set_defaults(f=lambda a: schvaleni.prikaz_stav(KOREN))

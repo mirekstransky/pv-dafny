@@ -198,6 +198,65 @@ Z manifestu stroj vygeneruje bránu: metodu, která pro každý vstup vrátí
 `platny_vstup`, `zaruka` a `vlastnosti`. Když tvoje metoda ten kontrakt nesplní, důkaz
 brány neprojde.
 
+## Změna existujícího výpočtu
+
+Zadání má tvar „zapracuj změnu specifikace `specifikace/NN-nazev.md`“. Česká
+specifikace už je upravená a schválená matematikem a nástroj uložil dosavadní
+formální specifikaci jako **předchozí verzi**: `formalni/<Nazev>Pred.dfy`,
+modul `<Nazev>PredSpec`. Tu neměníš (příjem by tvou práci odmítl).
+
+Smíš měnit jen soubory této jednotky: `formalni/<Nazev>.dfy`,
+`implementace/<Nazev>*.dfy`, `rozhrani/<Nazev>.toml`. Řekni to ve zprávě.
+
+Navíc proti běžnému postupu:
+
+1. Ve formální specifikaci změň jen to, co změnila čeština. Jména funkcí
+   a predikátů, na které ukazuje manifest, nech stejná.
+2. Do formální specifikace přidej **predikát oblasti změny** (nesmí být
+   `ghost` a nesmí mít `requires`), například
+   `predicate OblastZmeny(…všechny parametry výpočtu v pořadí manifestu…)`,
+   s komentářem `// Česky:`. Říká, pro které vstupy se výsledek smí lišit od
+   předchozí verze. Má být co nejužší a čitelný: schvalovatel ho čte a
+   nástroj měří, kolika smluv se týká. Oblast „všechno“ je k ničemu.
+3. V `implementace/` dokaž pro každý výpočet jednotky tvrzení, že mimo
+   oblast je všechno jako dřív. Parametry jsou parametry výpočtu ve stejném
+   pořadí a typech jako u metody:
+
+   ```dafny
+   import Pred = <Nazev>PredSpec
+
+   lemma BezeZmenyMimoOblast(…parametry…)
+     requires !Spec.OblastZmeny(…)
+     ensures Spec.PlatnyVstup(…) <==> Pred.PlatnyVstup(…)
+     ensures Spec.PlatnyVstup(…) ==> Spec.Funkce(…) == Pred.Funkce(…)
+   ```
+
+   U řady po prvcích je druhý řádek
+   `ensures Spec.PlatnyVstup(…) ==> forall i :: 0 <= i < delka ==> Spec.Funkce(…, i) == Pred.Funkce(…, i)`.
+   Parametry druhu `nat` piš jako `nat`.
+4. Do manifestu doplň ke **každému** výpočtu jednotky (kromě „prvku řady“)
+   oddíl `zmena`. Výpočet, který se nemění vůbec, má oddíl bez `oblast`
+   a tvrzení bez prvního `requires`:
+
+   ```toml
+   [[vypocet]]
+   jmeno = "…"
+   # … beze změny …
+
+   [vypocet.zmena]
+   oblast = "<Nazev>Spec.OblastZmeny(…parametry…)"
+   dukaz = "<Nazev>.BezeZmenyMimoOblast"
+   ```
+
+   Oddíl `[vypocet.zmena]` patří hned za položky svého výpočtu, před další
+   `[[vypocet]]`. S čím se porovnává, neříkáš: nástroj to má zapsané ze
+   stavu před změnou.
+5. Větu „mimo oblast stejná platnost vstupu a stejný výsledek“ formuluje
+   stroj v bráně a tvoje tvrzení ji musí dokázat. Když ji dokázat nejde,
+   oblast je moc malá, nebo změna sahá dál, než čeština říká: nerozšiřuj
+   oblast potichu, napiš to ve zprávě.
+6. Ověř: `python pv.py over --seminka 3 --vyzaduj-zmenu <Nazev>`.
+
 ## Rady pro stabilní důkazy
 
 Nelineární aritmetika (součiny proměnných) je pro Z3 nejistá. Co se osvědčilo:

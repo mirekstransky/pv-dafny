@@ -10,6 +10,8 @@ Tvrzení jako „true“ do něj napsat nejde.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -54,6 +56,19 @@ class Vysledek:
 
 
 @dataclass
+class Zmena:
+    """Změna výpočtu proti předchozí schválené verzi (docs/opravy-ze-stavajiciho-kodu.md).
+
+    Co je „předchozí“, neříká agent: bere se ze záznamu zmeny/<Jednotka>.json,
+    který při otevření změny zapsal nástroj. Agent dodá jen oblast a důkaz.
+    """
+    oblast: tuple[str, str, list[str]] | None    # predikát z nové formální specifikace; None = nikde se nic nemění
+    dukaz: tuple[str, str]                       # (modul, tvrzení) v implementace/
+    pred_platny_vstup: tuple[str, str, list[str]]
+    pred_zaruka: tuple[str, str, list[str]]
+
+
+@dataclass
 class Vypocet:
     jmeno: str
     popis: str
@@ -69,12 +84,17 @@ class Vypocet:
     prvek_z: str | None = None                   # u prvku řady: jméno řady
     index: Parametr | None = None
     vlastnosti: tuple[str, str, list[str]] | None = None   # predikát „co musí vždy platit“
+    zmena: "Zmena | None" = None                 # otevřená změna proti předchozí verzi
 
     @property
     def moduly(self) -> set[str]:
         m = {self.metoda[0], self.platny_vstup[0], self.zaruka[0]}
         if self.vlastnosti:
             m.add(self.vlastnosti[0])
+        if self.zmena:
+            m |= {self.zmena.dukaz[0], self.zmena.pred_platny_vstup[0], self.zmena.pred_zaruka[0]}
+            if self.zmena.oblast:
+                m.add(self.zmena.oblast[0])
         if self.vysledek.typ:
             m.add(self.vysledek.typ.split(".")[0])
         return m
@@ -188,7 +208,7 @@ def _vysledek(kde: str, data, formalni_moduly: dict[str, str]) -> Vysledek:
 
 def _vypocet(kde: str, data: dict, manifest: str, specifikace: str,
              formalni_moduly: dict[str, str], impl_moduly: dict[str, str],
-             predchozi: dict[str, Vypocet]) -> Vypocet:
+             predchozi: dict[str, Vypocet], zaznam: dict | None = None) -> Vypocet:
     jmeno = data.get("jmeno", "")
     if not _JMENO_VYPOCTU.match(jmeno):
         raise Chyba(f"{kde}: jméno výpočtu „{jmeno}“ není povolené (velké písmeno, pak písmena a číslice).")
@@ -212,7 +232,7 @@ def _vypocet(kde: str, data: dict, manifest: str, specifikace: str,
                        rada.platny_vstup, "prvek", rada.zaruka, rada.delka, rada.jmeno, index)
 
     neznama = set(data) - {"jmeno", "popis", "metoda", "platny_vstup", "zaruka", "delka", "vysledek",
-                           "parametry", "vlastnosti"}
+                           "parametry", "vlastnosti", "zmena"}
     if neznama:
         raise Chyba(f"{kde}: neznámé položky {sorted(neznama)}.")
 
@@ -270,8 +290,131 @@ def _vypocet(kde: str, data: dict, manifest: str, specifikace: str,
         if tvar == "predikat" and vlastnosti[:2] == zaruka[:2]:
             raise Chyba(f"{kde}: `zaruka` a `vlastnosti` jmenují tentýž predikát. Záruka má říkat, čemu se "
                         "výsledek rovná; „co musí vždy platit“ je jen vlastnost navíc.")
-    return Vypocet(jmeno, popis, manifest, specifikace, parametry, vysledek, metoda, platny, tvar, zaruka, delka,
-                   vlastnosti=vlastnosti)
+    for kde_je, cil in (("platny_vstup", platny), ("zaruka", zaruka), ("vlastnosti", vlastnosti)):
+        if cil and cil[0].endswith("PredSpec"):
+            raise Chyba(f"{kde}, {kde_je}: modul `{cil[0]}` je předchozí verze specifikace; "
+                        "manifest se na ni odkazovat nesmí.")
+    vypocet = Vypocet(jmeno, popis, manifest, specifikace, parametry, vysledek, metoda, platny, tvar, zaruka, delka,
+                      vlastnosti=vlastnosti)
+    vypocet.zmena = _zmena(kde, data.get("zmena"), vypocet, zaznam, formalni_moduly, impl_moduly)
+    return vypocet
+
+
+def _zmena(kde: str, data, v: Vypocet, zaznam: dict | None,
+           formalni_moduly: dict[str, str], impl_moduly: dict[str, str]) -> Zmena | None:
+    """Oddíl `[vypocet.zmena]`: oblast, kde se výsledek smí změnit, a důkaz, že jinde ne."""
+    drive = (zaznam or {}).get("vypocty", {}).get(v.jmeno)
+    if data is None:
+        return None
+    kde = f"{kde}, zmena"
+    if drive is None:
+        raise Chyba(f"{kde}: pro tento výpočet není otevřená žádná změna (chybí záznam ve složce zmeny/). "
+                    "Změnu otevírá `python pv.py zmena <Jednotka>`.")
+    if not isinstance(data, dict) or set(data) - {"oblast", "dukaz"}:
+        raise Chyba(f"{kde}: čekám položky `dukaz` a volitelně `oblast`.")
+    shoda = _METODA.match(data.get("dukaz", ""))
+    if not shoda or shoda.group(1) not in impl_moduly:
+        raise Chyba(f"{kde}: `dukaz` musí být `Modul.Tvrzeni` z implementace/.")
+    jmena = [p.jmeno for p in v.parametry]
+    oblast = None
+    if "oblast" in data:
+        oblast = _volani(f"{kde}, oblast", data["oblast"], formalni_moduly)
+        _over_argumenty(f"{kde}, oblast", oblast[2], jmena)
+        if oblast[0].endswith("PredSpec"):
+            raise Chyba(f"{kde}: `oblast` musí být predikát z nové formální specifikace.")
+    if v.tvar not in ("funkce", "rada") or v.vysledek.druh == "varianta":
+        raise Chyba(f"{kde}: porovnání s předchozí verzí umím jen pro záruku rovností s funkcí "
+                    "a výsledek v Kč nebo řadu v Kč.")
+    if drive["tvar"] != v.tvar or drive.get("delka") != (list(v.delka) if v.delka else None):
+        raise Chyba(f"{kde}: tvar záruky nebo délka řady se proti předchozí verzi změnily; "
+                    "takovou změnu neumím porovnat.")
+    druhy = {p.jmeno: p.druh for p in v.parametry}
+    for jmeno, druh in drive["parametry"]:
+        if druhy.get(jmeno) != druh:
+            raise Chyba(f"{kde}: parametr `{jmeno}` ({druh}) z předchozí verze v nové chybí nebo má jiný druh.")
+    pred_platny = (drive["platny_vstup"][0], drive["platny_vstup"][1], list(drive["platny_vstup"][2]))
+    pred_zaruka = (drive["zaruka"][0], drive["zaruka"][1], list(drive["zaruka"][2]))
+    for modul in (pred_platny[0], pred_zaruka[0]):
+        if modul not in formalni_moduly:
+            raise Chyba(f"{kde}: modul předchozí verze `{modul}` není ve formalni/.")
+    return Zmena(oblast, (shoda.group(1), shoda.group(2)), pred_platny, pred_zaruka)
+
+
+# ---------------------------------------------------------------------------
+# Otevřené změny (zmeny/<Jednotka>.json)
+# ---------------------------------------------------------------------------
+
+def soubor_predchozi(jednotka: str) -> str:
+    return f"formalni/{jednotka}Pred.dfy"
+
+
+def nacti_zaznam_zmeny(koren: Path, jednotka: str) -> dict | None:
+    """Záznam otevřené změny; hlídá, že předchozí specifikaci od otevření nikdo nezměnil."""
+    soubor = koren / "zmeny" / f"{jednotka}.json"
+    if not soubor.is_file():
+        return None
+    try:
+        zaznam = json.loads(soubor.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as chyba:
+        raise Chyba(f"zmeny/{jednotka}.json nejde přečíst: {chyba}") from None
+    pred = koren / soubor_predchozi(jednotka)
+    if not pred.is_file() or hashlib.sha256(pred.read_bytes()).hexdigest() != zaznam.get("otisk"):
+        raise Chyba(f"{soubor_predchozi(jednotka)} neodpovídá záznamu zmeny/{jednotka}.json. "
+                    "Předchozí specifikaci smí zapsat jen `python pv.py zmena`.")
+    return zaznam
+
+
+def otevri_zmenu(koren: Path, jednotka: str) -> list[str]:
+    """Uloží dosavadní formální specifikaci jednotky jako „předchozí“ a zapíše,
+    čemu se dosud jednotlivé výpočty rovnaly. Vrací seznam zapsaných souborů."""
+    manifest = next((m for m in nacti(koren) if m.jednotka == jednotka), None)
+    if manifest is None:
+        raise Chyba(f"Jednotku „{jednotka}“ neznám (není rozhrani/{jednotka}.toml).")
+    zdroj = koren / "formalni" / manifest.formalni
+    if Path(manifest.formalni).stem != jednotka:
+        raise Chyba(f"Formální specifikace jednotky se musí jmenovat {jednotka}.dfy.")
+    text = zdroj.read_text(encoding="utf-8")
+    _, moduly, _ = zkontroluj_soubor(zdroj, koren)
+    prejmenovani = {m: f"{jednotka}Pred{m[len(jednotka):]}" for m in moduly}
+    for stare, nove in sorted(prejmenovani.items(), key=lambda dvojice: -len(dvojice[0])):
+        text = re.sub(rf"(?<![A-Za-z0-9_'?]){re.escape(stare)}(?![A-Za-z0-9_'?])", nove, text)
+    hlavicka = (f"// PŘEDCHOZÍ VERZE formální specifikace jednotky {jednotka}.\n"
+                "// Zapsal ji nástroj při otevření změny (python pv.py zmena). Neupravovat.\n")
+    pred = koren / soubor_predchozi(jednotka)
+    pred.write_text(hlavicka + text, encoding="utf-8")
+
+    def prejmenuj(cil):
+        if cil[0] not in prejmenovani:
+            raise Chyba(f"Výpočet se odkazuje na modul `{cil[0]}`, který není ve {manifest.formalni}; "
+                        "takovou jednotku neumím porovnávat s předchozí verzí.")
+        return [prejmenovani[cil[0]], cil[1], cil[2]]
+
+    vypocty = {}
+    for v in manifest.vypocty:
+        if v.tvar == "prvek":
+            continue
+        vypocty[v.jmeno] = {
+            "tvar": v.tvar,
+            "delka": list(v.delka) if v.delka else None,
+            "parametry": [[p.jmeno, p.druh] for p in v.parametry],
+            "platny_vstup": prejmenuj(v.platny_vstup),
+            "zaruka": prejmenuj(v.zaruka),
+        }
+    zaznam = {"jednotka": jednotka, "otisk": hashlib.sha256(pred.read_bytes()).hexdigest(), "vypocty": vypocty}
+    (koren / "zmeny").mkdir(exist_ok=True)
+    (koren / "zmeny" / f"{jednotka}.json").write_text(
+        json.dumps(zaznam, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return [soubor_predchozi(jednotka), f"zmeny/{jednotka}.json"]
+
+
+def chybi_dukaz_zmeny(koren: Path, manifesty: list[Manifest], jednotka: str) -> list[str]:
+    """Výpočty jednotky s otevřenou změnou, které v manifestu nemají oddíl `zmena`."""
+    zaznam = nacti_zaznam_zmeny(koren, jednotka)
+    if zaznam is None:
+        return []
+    manifest = next((m for m in manifesty if m.jednotka == jednotka), None)
+    maji = {v.jmeno for v in manifest.vypocty if v.zmena} if manifest else set()
+    return sorted(set(zaznam["vypocty"]) - maji)
 
 
 def nacti(koren: Path) -> list[Manifest]:
@@ -295,9 +438,10 @@ def nacti(koren: Path) -> list[Manifest]:
         if not _SOUBOR.match(formalni) or not (koren / "formalni" / formalni).is_file():
             raise Chyba(f"{kde}: `formalni` musí být jméno souboru ve složce formalni/.")
         vypocty = []
+        zaznam = nacti_zaznam_zmeny(koren, soubor.stem)
         for poradi, polozka in enumerate(data.get("vypocet") or [], start=1):
             v = _vypocet(f"{kde}, výpočet {poradi}", polozka, soubor.name, specifikace,
-                         formalni_moduly, impl_moduly, vsechny)
+                         formalni_moduly, impl_moduly, vsechny, zaznam)
             if v.jmeno in vsechny:
                 raise Chyba(f"{kde}: výpočet „{v.jmeno}“ už definuje rozhrani/{vsechny[v.jmeno].manifest}.")
             vsechny[v.jmeno] = v

@@ -104,6 +104,44 @@ def _zabaleni_vysledku(v: Vypocet) -> list[str]:
     return ["branaOk, branaKod, branaHodnoty := true, 0, [branaV];"]
 
 
+def _zmena(v: Vypocet) -> list[str]:
+    """Věta „mimo oblast změny je platnost vstupu i výsledek stejný jako v předchozí
+    verzi“. Formuluje ji stroj; agent dodá jen důkaz (tvrzení `dukaz`). U změny
+    s oblastí navíc spustitelný test oblasti pro zprávu o dopadu."""
+    z = v.zmena
+    parametry = ", ".join(f"{p.jmeno}: {DAFNY_TYP[p.druh]}" for p in v.parametry)
+    argumenty = ", ".join(p.jmeno for p in v.parametry)
+    nezaporne = [f"0 <= {p.jmeno}" for p in v.parametry if p.druh == "nat"]
+    nova, pred = _volani(v.platny_vstup), _volani(z.pred_platny_vstup)
+    if v.tvar == "rada":
+        shoda = (f"forall i :: 0 <= i < {_delka(v)} ==> "
+                 f"{_volani(v.zaruka)} == {_volani(z.pred_zaruka)}")
+    else:
+        shoda = f"{_volani(v.zaruka)} == {_volani(z.pred_zaruka)}"
+    radky = ["", f"  // {v.jmeno}: změna proti předchozí verzi (zmeny/{v.manifest.removesuffix('.toml')}.json)",
+             f"  lemma BranaZmena{v.jmeno}({parametry})"]
+    radky += [f"    requires {podminka}" for podminka in nezaporne]
+    if z.oblast:
+        radky.append(f"    requires !{_volani(z.oblast)}")
+    radky += [
+        f"    ensures (({nova}) <==> ({pred})) && (({nova}) ==> ({shoda}))",
+        "  {",
+        f"    {z.dukaz[0]}.{z.dukaz[1]}({argumenty});",
+        "  }",
+    ]
+    if z.oblast:
+        podminka = " && ".join(nezaporne + [_volani(z.oblast)])
+        radky += [
+            "",
+            f"  method BranaOblast{v.jmeno}({parametry}) returns (branaVOblasti: bool)",
+            f"    ensures branaVOblasti <==> ({podminka})",
+            "  {",
+            f"    branaVOblasti := {podminka};",
+            "  }",
+        ]
+    return radky
+
+
 def brana_dfy(manifesty: list[Manifest]) -> str:
     vypocty = [v for m in manifesty for v in m.vypocty]
     moduly = sorted({modul for v in vypocty for modul in v.moduly}
@@ -145,6 +183,8 @@ def brana_dfy(manifesty: list[Manifest]) -> str:
             "    }",
             "  }",
         ]
+        if v.zmena:
+            radky += _zmena(v)
     radky.append("}")
     return zkontroluj_vystup("\n".join(radky) + "\n", "Brana.dfy")
 
@@ -222,6 +262,21 @@ def kalkulace_cs(manifesty: list[Manifest]) -> str:
                 f"        return {vyraz};",
                 "    }",
             ]
+            if v.zmena and v.zmena.oblast:
+                parametry = ", ".join(f"{CSHARP_TYP[p.druh]} {p.csharp}" for p in v.parametry)
+                argumenty = ", ".join(_csharp_vyraz(p) for p in v.parametry)
+                radky += [
+                    "",
+                    f"    /// <summary>Leží vstup v oblasti, kde otevřená změna výpočtu {v.jmeno} smí změnit výsledek?</summary>",
+                    f"    public static bool {v.jmeno}VOblastiZmeny({parametry})",
+                    "    {",
+                ]
+                radky += [f"        ArgumentNullException.ThrowIfNull({p.csharp});"
+                          for p in v.parametry if p.druh in ("tabulka", "katalog", "text")]
+                radky += [
+                    f"        return global::Brana.__default.BranaOblast{v.jmeno}({argumenty});",
+                    "    }",
+                ]
     radky.append("}")
     return zkontroluj_vystup("\n".join(radky) + "\n", "Kalkulace.g.cs")
 
@@ -249,6 +304,7 @@ def rozhrani_json(manifesty: list[Manifest]) -> str:
                 "specifikace": m.specifikace,
                 "vysledek": v.vysledek.druh,
                 "kody": [kod for _, kod in v.vysledek.kody],
+                "oblast": bool(v.zmena and v.zmena.oblast),
                 "parametry": [{"jmeno": p.csharp, "druh": p.druh, "sloupec": p.sloupec}
                               for p in v.vsechny_parametry],
             })

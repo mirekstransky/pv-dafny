@@ -110,6 +110,8 @@ def porovnej(zaklad: Path, kandidat: Path, upravy: list[str]) -> tuple[list[str]
         cesta = kandidat / rel
         if cesta.is_symlink():
             prohresky.append(f"{rel}: symbolický odkaz")
+        elif re.fullmatch(r"formalni/[A-Za-z0-9]*Pred\.dfy", rel):
+            prohresky.append(f"{rel}: předchozí verzi specifikace smí zapsat jen nástroj (python pv.py zmena)")
         elif stav == "smazany":
             prohresky.append(f"{rel}: smazaný soubor")
         elif not je_povoleny(rel, upravy):
@@ -179,6 +181,8 @@ def prijmi(zaklad: Path, kandidat: Path, zapis: bool, upravy: list[str], seminka
     prikaz = [sys.executable, "pv.py", "over", "--seminka", str(seminka), "--nahodna-seminka"]
     for s in sorted(specifikace):
         prikaz += ["--vyzaduj", s]
+    for jednotka in upravy:
+        prikaz += ["--vyzaduj-zmenu", jednotka]
     print("\n  Spouštím kontrolu nástrojem ze základny nad čistou kopií…")
     navrat = subprocess.run(prikaz, cwd=pracovni).returncode
     if navrat != 0:

@@ -99,7 +99,9 @@ Zadání má tvar „zpracuj `specifikace/NN-nazev.md`“.
    přesně shodovat s řádkem ``Výpočet: `Jmeno` `` ve specifikaci.
 6. **Ověř**: `python pv.py over --seminka 3`. Hotovo je, až projde všech
    sedm kroků včetně semínek a příklady tvé specifikace jsou `OK`. Příjem
-   pouští důkazy s více semínky; důkaz, který projde jen někdy, odmítne.
+   pouští důkazy s pěti vylosovanými semínky a vydání s deseti; důkaz, který
+   projde jen někdy, odmítnou. Tři semínka u tebe jsou minimum, ne záruka:
+   drž se rad pro stabilní důkazy níže.
    Při ladění je rychlejší `python pv.py over` bez semínek, nebo přímo
    `dafny verify formalni/*.dfy implementace/*.dfy --filter-symbol <Nazev>`.
 7. **Odevzdej zprávu** pro člověka, který formální specifikaci schvaluje:
@@ -146,12 +148,23 @@ Druhy parametrů a jejich typ v Dafny:
 | `cele` | `int` | celé číslo |
 
 `zaruka` má právě jeden ze tří tvarů a smí jmenovat jen funkci nebo
-predikát z `formalni/`; argumenty jsou všechny parametry, každý jednou:
+predikát z `formalni/`; argumenty jsou všechny parametry, každý jednou
+a **ve stejném pořadí jako v `parametry`** (`vysledek` a `i` smí stát
+kdekoli). Totéž platí pro `platny_vstup` a `vlastnosti`:
 
 - `vysledek == Modul.Funkce(parametry)`,
 - `Modul.Predikat(parametry a vysledek v libovolném pořadí)`,
 - `vysledek[i] == Modul.Funkce(parametry a i)` spolu s `delka = "doba + 1"`
   (řada hodnot, jedna pro každý index).
+
+Dej přednost rovnosti s funkcí. Predikát použij jen tehdy, když výsledek
+funkcí zapsat nejde (například existence odmocniny), a musí výsledek určovat
+jednoznačně; schvalovatel na to dostane upozornění. `zaruka` nesmí být tentýž
+predikát jako `vlastnosti`.
+
+Manifest obsahuje **jen výpočty, které specifikace žádá** řádkem
+``Výpočet: `Jmeno` `` s tabulkou příkladů. Výpočet bez kontrolního příkladu
+kontrola odmítne (řadě stačí příklady jejího výpočtu „prvek řady“).
 
 `vlastnosti` jmenuje predikát z formální specifikace, který přepisuje oddíl
 „Co musí vždy platit“; argumenty jsou všechny parametry a `vysledek`. Uveď
@@ -197,6 +210,13 @@ Nelineární aritmetika (součiny proměnných) je pro Z3 nejistá. Co se osvěd
   definice (`assert F(n) == … F(n - 1) …;`) a pak zavolej algebraické tvrzení.
 - Vlastnosti, které po spojení větví metody neprocházejí, dokaž
   v samostatném tvrzení a z metody ho zavolej.
+- V těle metody nenechávej žádný součin proměnných ani `assert` s převodem
+  součinu celých čísel na reálné (`(m * k) as real == m as real * k as real`).
+  Závěrečné meze výsledku zabal do jednoho tvrzení, jehož `ensures` mluví
+  přesně o výrazu, který metoda vrací; metoda pak čte jen hotové nerovnosti
+  (viz `MezeVysledku` v `implementace/DocasnyDuchodLemmata.dfy`). Důkaz, který
+  tohle nedodržel, prošel se semínky 1–5 a na šestém selhal.
+- Při ladění zkoušej i běh bez semínka, nejen se semínky.
 
 ## Pojmenování
 

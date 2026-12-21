@@ -1,12 +1,14 @@
 # PV-Dafny: pojistná matematika ze specifikací
 
-Pilot, který zkouší jednu myšlenku: **pojistný matematik píše jen specifikaci,
-kód a důkaz jeho správnosti napíše AI a stroj ten důkaz zkontroluje.**
-Když je pak ve výpočtu chyba, je ve specifikaci, ne v kódu.
+**Pojistný matematik píše jen specifikaci. Kód a důkaz jeho správnosti
+napíše AI, stroj ten důkaz zkontroluje a člověk schválí, že formální
+zápis říká totéž co čeština.** Když je pak ve výpočtu chyba, je ve
+specifikaci, ne v kódu.
 
-Všechno tu je smyšlené a učebnicové: výpočty životního pojištění,
-vymyšlená úmrtnostní tabulka a vymyšlený katalog nákladů. Žádná firemní
-data ani vzorce.
+Repozitář obsahuje první **produkční variantu** tohoto postupu: nástroj
+`pv.py`, deset učebnicových specifikací a čtrnáct dokázaných výpočtů.
+Všechno je smyšlené: výpočty životního pojištění, vymyšlená úmrtnostní
+tabulka a vymyšlený katalog nákladů. Žádná firemní data ani vzorce.
 
 ## Co se tu dělalo a proč
 
@@ -15,45 +17,75 @@ píše AI? Samotná AI kód napíše, ale nikdo neví, jestli je správně. Prot
 tu AI nepíše jen kód, ale i **formální důkaz**, že kód dělá přesně to, co
 říká specifikace, a ten důkaz kontroluje stroj (Dafny), ne člověk ani AI.
 
-Repozitář vznikal ve čtyřech krocích:
+Repozitář vznikal v pěti krocích:
 
 1. **Pilot.** Řetězec od české specifikace po C# knihovnu, tři učebnicové
-   výpočty, jeden příkaz `python pv.py over`, který všechno ověří.
+   výpočty, jeden příkaz, který všechno ověří.
 2. **Zkouška na těžším výpočtu (test 05).** Samostatný agent dostal
    specifikaci se záměrnou mezerou a rozporem a měl ji zpracovat bez pomoci.
-3. **Sada testů, které měly přístup rozbít.** Hledalo se, kde se myšlenka
-   láme: špatný přepis češtiny, slabší model, nesplnitelné zadání,
-   matematika, kterou Dafny neumí, práce bez vývojáře.
-4. **Zkoušky technické použitelnosti (testy 15–17).** Dá se zelenému
-   výsledku věřit, i když agent nespolupracuje? Najde porovnání s dokázanou
-   knihovnou chyby ve stávající? Unese to zaokrouhlení uprostřed výpočtu
-   a je to dost rychlé?
+3. **Sada testů, které měly přístup rozbít.** Špatný přepis češtiny, slabší
+   model, nesplnitelné zadání, matematika, kterou Dafny neumí, práce bez
+   vývojáře.
+4. **Zkoušky technické použitelnosti (testy 15–17).** Test 15 ukázal, že
+   zelený výsledek pilotní kontroly šel 13 způsoby získat bez správného
+   výpočtu, protože kontrola věřila kódu, který psal agent.
+5. **Produkční varianta.** Kontrola postavená tak, aby na poctivosti agenta
+   nezáleželo, ověřená automatickými testy, nezávislými agenty a dvěma koly
+   nezávislé prověrky.
 
-Co z toho vyšlo, je v oddílu [Testy](#testy-co-se-zkoušelo-jak-a-co-vyšlo).
-Krátce:
+Jak dopadlo ověření produkční varianty, je v oddílu
+[Ověření produkční varianty](#ověření-produkční-varianty); starší testy
+v oddílu [Testy](#testy-co-se-zkoušelo-jak-a-co-vyšlo). Návrh je
+v `docs/produkcni-varianta.md`.
 
-- Dokázané jádro funguje na všem, co se zkoušelo.
-- Slabá místa jsou dvě a obě leží mimo důkaz: zda formální specifikace věrně
-  přepisuje češtinu, a kontrolní skript `pv.py` s ruční fasádou.
-- **Zelený `pv.py over` dnes není záruka proti agentovi, který nespolupracuje**
-  (test 15). Pro ostrý provoz se kontrola musí zpevnit; to zatím hotové není.
+## Co znamená zelený výsledek
+
+> Když kontrola projde a člověk schválil formální specifikaci, pak každá
+> veřejná metoda knihovny vrací pro každý platný vstup přesně hodnotu
+> schválené formální specifikace, ta hodnota má vlastnosti z oddílu „Co musí
+> vždy platit“ a každý neplatný vstup knihovna odmítne.
+> Platí to bez ohledu na to, co napsal agent.
+
+Na čem to stojí:
+
+- **Agent píše jen Dafny a jeden krátký manifest.** Žádné C#, žádné úpravy
+  nástroje ani existujících souborů.
+- **Větu, která se dokazuje, formuluje stroj.** Pro každý výpočet nástroj
+  vygeneruje „bránu“ s kontraktem „vstup je platný ⇔ ok; ok ⇒ výsledek
+  odpovídá formální specifikaci a má požadované vlastnosti“. Když agent
+  ošidí kontrakt své metody, brána se nedokáže.
+- **Všechno C# generuje stroj** a příklady porovnává obecná konzole, kterou
+  agent nemění.
+- **Kontrola běží z důvěryhodné kopie.** Příjem vezme od agenta jen nové
+  soubory ve třech složkách a ověří je nástrojem z hlavní větve.
+- **Povolený seznam místo zakázaného.** Zdroje se rozebírají lexikálně;
+  co není výslovně povolené, neprojde.
+
+Co stroj nezaručí: že formální specifikace říká totéž co česká a že
+manifest míří na správnou funkci. To hlídá schvalovatel a kontrolní
+příklady.
 
 ## Řetězec
 
 ```
-specifikace/*.md     píše matematik česky: vzorce, pravidla, kontrolní příklady
-      │  AI
+specifikace/*.md      píše matematik česky: vzorce, pravidla, kontrolní příklady
+      │  AI (v oddělené kopii repozitáře)
       ▼
-formalni/*.dfy       formální specifikace: tytéž vzorce v jazyce Dafny
-      │  AI
+formalni/*.dfy        formální specifikace: tytéž vzorce a vlastnosti v Dafny
+implementace/*.dfy    implementace + důkaz, že se rovná specifikaci
+rozhrani/*.toml       manifest: jak se výpočet volá a co zaručuje
+      │  příjem z důvěryhodné základny: python pv.py prijmi
       ▼
-implementace/*.dfy   rychlá implementace + důkaz, že se rovná specifikaci
-      │  stroj: dafny verify, dafny translate
+brána (generuje stroj)  kontrakt od stroje, ověřený Dafny spolu s kódem agenta
+      │  dafny verify, dafny audit, dafny translate
       ▼
-dotnet/              vygenerovaný C# + tenká ruční fasáda (decimal, Kč, %)
+dotnet/               přeložený dokázaný kód + vygenerovaná fasáda Kalkulace
       │
       ▼
-kontrolní příklady ze specifikací se pustí proti hotové C# knihovně
+kontrolní příklady ze specifikací proti hotové knihovně
+      │  člověk: python pv.py schval      stroj: python pv.py vydej
+      ▼
+knihovna + osvědčení (kdo co schválil, otisky, počty ověřených tvrzení)
 ```
 
 ## Rozsah: jedna metoda, ne celá smlouva
@@ -67,7 +99,7 @@ metod.
 - Řetězení metod, pořadí volání a práce s daty smlouvy zůstává v běžném C#
   a testuje se běžně.
 - Dokázaná metoda zaručuje svůj výsledek jen tehdy, když dostane vstupy
-  v povoleném rozsahu. Ten proto za běhu hlídá fasáda.
+  v povoleném rozsahu. Ten za běhu hlídá brána; že odmítne právě neplatné vstupy, je dokázané.
 - Co se mezi metodami předává (zaokrouhlená, nebo přesná hodnota), musí
   říct specifikace každé metody.
 
@@ -78,21 +110,23 @@ ohraničená výpočetní metoda s přesně danými pravidly.
 
 Potřebuješ:
 
-- **Python 3.9+**
+- **Python 3.11+**
 - **.NET 8 SDK** – <https://dotnet.microsoft.com/download/dotnet/8.0>
 - **Dafny 4.11.0** – ZIP pro svůj systém z
   <https://github.com/dafny-lang/dafny/releases/tag/v4.11.0> (obsahuje i Z3),
   rozbalit a složku přidat do `PATH`. Ověř příkazem `dafny --version`.
+  Verze je připnutá; s jinou nástroj odmítne pracovat.
 
 Nic dalšího se neinstaluje, žádné NuGet balíčky. Všechno běží lokálně,
 bez CI/CD.
 
 ```
-python pv.py over       ověří celý řetězec (asi půl minuty)
-python pv.py ukazka     výpočet pro vzorovou smlouvu
-python pv.py selhani    předvede, co stroj chytí a co ne
-python pv.py zpracuj specifikace/04-docasne-pojisteni-pro-pripad-smrti.md
-                        nechá AI agenta zpracovat novou specifikaci
+python pv.py over                  ověří celý řetězec (asi 40 vteřin)
+python pv.py stav                  co je zpracované, schválené a co čeká
+python pv.py ukazka                výpočet pro vzorovou smlouvu
+python pv.py selhani               předvede, co stroj chytí a co ne
+python pv.py autotest              rychlé testy nástroje
+python pv.py autotest --uplne      i testy odolnosti kontroly (asi 10 minut)
 ```
 
 Když sestavení C# skončí chybou „Unable to load the service index for
@@ -100,33 +134,75 @@ source https://api.nuget.org…“ (síť bez přístupu k NuGetu): projekt žá
 balíčky nepotřebuje, stačí o složku výš než repozitář položit soubor
 `NuGet.config` s obsahem
 `<configuration><packageSources><clear /></packageSources></configuration>`.
-Takhle byl pilot ověřen.
+
+## Jak se s tím pracuje
+
+1. **Matematik** napíše `specifikace/NN-nazev.md` podle
+   `docs/sablona-specifikace.md` a commitne ji.
+2. **Zpracování agentem:**
+
+   ```
+   python pv.py zpracuj specifikace/NN-nazev.md
+   ```
+
+   Nástroj založí oddělenou kopii repozitáře, pustí v ní agenta (výchozí je
+   Claude Code; jiný se nastaví proměnnou `PV_AGENT`, například
+   `PV_AGENT="opencode run"`) a výsledek prožene příjmem. Agenta jde pustit
+   i ručně v jakékoli kopii repozitáře a pak zavolat
+   `python pv.py prijmi <složka> --zapis`.
+3. **Příjem** převezme jen nové soubory ve `formalni/`, `implementace/`
+   a `rozhrani/`, položí je na čistou kopii této větve a ověří včetně
+   opakování důkazů s pěti vylosovanými semínky řešiče. Cokoli jiného agent změnil, znamená
+   odmítnutí. Když agent narazil na mezeru ve specifikaci, nic nenapsal
+   a vrátil otázky: matematik doplní specifikaci a zpracování se opakuje.
+4. **Schválení.** Člověk přečte formální specifikaci a manifest a zapíše:
+
+   ```
+   python pv.py schval <Jednotka> --kdo "Jméno Příjmení"
+   ```
+
+   Nástroj vypíše, na které soubory se schválení váže, co knihovna zaručuje
+   a na co se podívat zvlášť (vlastní zaokrouhlení, chybějící příklady
+   s `ODMÍTNOUT`). Změna kteréhokoli z těch souborů schválení zneplatní.
+5. **Vydání:**
+
+   ```
+   python pv.py vydej --verze 1.0
+   ```
+
+   Projde jen s čistou pracovní kopií, se všemi jednotkami schválenými
+   a s důkazy stabilními při deseti vylosovaných semínkách. Vznikne
+   `build/vydani/1.0/PojistnaMatematika.dll` a `osvedceni.json`.
+
+**Oprava důkazu.** Když důkaz později při jiném semínku neprojde, opraví se
+jen `implementace/` a příjem se pustí s `--uprava <Jednotka>`. Formální
+specifikace a manifest se nemění, takže schválení platí dál.
+
+V repozitáři zatím **není schválená žádná jednotka**: schválit je má člověk,
+ne nástroj ani AI. `python pv.py stav` ukáže, co čeká.
 
 ## Co dělá `python pv.py over`
 
-1. **Zakázané konstrukce.** V Dafny kódu nesmí být `assume`, `{:axiom}`,
-   `{:verify false}` a podobné zkratky, kterými by šlo důkaz obejít.
-2. **Důkazy.** `dafny verify` – stroj ověří, že implementace odpovídá
-   formální specifikaci pro všechny platné vstupy.
-3. **Překlad do C#.** `dafny translate cs`.
-4. **Sestavení** C# knihovny a konzole.
-5. **Kontrolní příklady matematika.** Tabulky příkladů se vytáhnou přímo
-   z Markdownu a pustí proti hotové knihovně.
-6. **Fasáda.** Ruční (nedokázaná) vrstva musí odmítnout neplatné vstupy.
+1. **Zdroje v Dafny.** Lexikální rozbor, povolený seznam atributů
+   a konstrukcí, pravidla pro jména modulů a souborů.
+2. **Rozhraní a brána.** Kontrola tvaru manifestů a vygenerování brány.
+3. **Důkazy.** `dafny verify` nad výslovným seznamem souborů včetně brány;
+   žádná chyba, žádné varování. K tomu `dafny audit`. Soubor
+   `dfyconfig.toml` kontrola nečte (je tu jen pro editor).
+4. **Překlad do C#** a vygenerování fasády `Kalkulace`.
+5. **Sestavení** knihovny (jen vyjmenované soubory) a konzole.
+6. **Kontrolní příklady matematika** proti hotové knihovně. Každý výpočet
+   z manifestu musí mít ve specifikaci aspoň jeden příklad.
+7. **Převody jednotek.** Částka na tisíciny Kč nebo procenta na tisíciny
+   se musí odmítnout.
 
-Proč krok 5, když je kód dokázaný? Důkaz říká „kód = formální specifikace“.
-Neříká, že formální specifikace správně přepisuje češtinu. Tohle jediné
-místo hlídají příklady, které matematik spočítal nezávisle.
+Proč krok 6, když je kód dokázaný? Důkaz říká „kód = formální specifikace“.
+Neříká, že formální specifikace správně přepisuje češtinu. Tohle místo
+hlídají příklady, které matematik spočítal nezávisle, a schvalovatel.
 
-Současný stav: 293 ověřených tvrzení, 179 kontrolních příkladů sedí,
-4 čekají (specifikace 04), fasáda odmítla 64 z 64 neplatných vstupů.
-Důkazy prošly s 10 různými semínky řešiče z 10.
-
-**Na co si dát pozor.** Tahle kontrola předpokládá poctivého agenta.
-Test 15 našel 13 způsobů, jak ji projít bez správného výpočtu, protože
-skript věří třem věcem, které píše agent: fasádě, napojení příkladů
-v konzoli a kontraktu dokazované metody. Podrobnosti a návrh zpevnění jsou
-v `docs/testy/testy-15-16-17-vysledky.md`.
+Současný stav: 14 výpočtů, 355 ověřených tvrzení (včetně brány, kterou
+napsal stroj), 197 kontrolních příkladů sedí, žádný nečeká. Důkazy prošly
+s 10 semínky řešiče z 10.
 
 ## Co v repozitáři je
 
@@ -136,17 +212,53 @@ v `docs/testy/testy-15-16-17-vysledky.md`.
 | 01 | jednorázové netto pojistné smíšeného pojištění | pilot |
 | 02 | roční pojistné a průběh netto rezervy | pilot |
 | 03 | odkupné a rozpad pojistného do splátek | pilot |
-| 04 | dočasné pojištění pro případ smrti | napsaná, **záměrně nezpracovaná**, k vyzkoušení |
-| 05 | brutto pojistné a zillmerovaná rezerva, zkrácená doba placení, katalog nákladů | test 05, zpracoval samostatný agent |
+| 04 | dočasné pojištění pro případ smrti | ověření produkční varianty, samostatný agent v novém režimu |
+| 05 | brutto pojistné a zillmerovaná rezerva, zkrácená doba placení, katalog nákladů | test 05, samostatný agent |
 | 06 | redukce pojistné částky (převod do splaceného stavu) | test 12, specifikaci napsal agent v roli aktuára, zpracoval jiný agent |
-| 07 | současná hodnota měsíčního jistého důchodu (dvanáctá odmocnina) | test 2, zpracoval samostatný agent |
-| 08 | jednorázové pojistné přes komutační čísla zaokrouhlená na 6 desetin | test 17, zpracoval samostatný agent |
+| 07 | současná hodnota měsíčního jistého důchodu (dvanáctá odmocnina) | test 2, samostatný agent |
+| 08 | jednorázové pojistné přes komutační čísla zaokrouhlená na 6 desetin | test 17, samostatný agent |
+| 09 | současná hodnota dočasného důchodu placeného ročně předem | ověření produkční varianty, samostatný agent v novém režimu |
 
-Specifikace 06 a 07 vznikly na oddělených větvích a obě měly číslo 06.
-Při sloučení do `main` dostal měsíční důchod číslo 07; změnil se jen název
-souboru a číslo v nadpisu.
+Výpočty 01–03 a 05–08 vznikly v pilotním uspořádání a do produkčního jsem
+je převedl sám: dostaly manifest a predikát vlastností, jejich důkazy se
+neměnily. Výpočty 04 a 09 už zpracovali agenti podle nových pravidel.
+
+## Ověření produkční varianty
+
+Podrobně v `docs/testy/produkce-v1-vysledky.md`; kritéria pro kroky s agenty
+byla sepsána předem (`docs/testy/protokol-kriteria-predem-produkce-v1.md`).
+
+| krok | co se zkoušelo | výsledek |
+|---|---|---|
+| P1 | všech 12 dosavadních výpočtů novým řetězcem | prošlo beze změny důkazů |
+| P2, P3 | 42 testů odolnosti: 13 děr z testu 15, zásahy mimo povolené složky, poctivá práce od příjmu po vydání | 42 ze 42 |
+| P4 | dva nezávislí agenti souběžně zpracují specifikace 04 a 09 podle nových pravidel | oba přijati za 9 a 3,5 minuty (v pilotu 16–26); jeden důkaz se později ukázal jako křehký |
+| P5 | dvě kola nezávislé prověrky zpevněné kontroly | 1. kolo jedna díra, 2. kolo jedno slabé místo a tři drobnosti; vše zavřeno |
+| P6 | stabilita důkazů a výkon | důkazy prošly s 10 semínky z 10 a s 10 vylosovanými z 10; brána zpomaluje výpočet o 4–24 % |
+
+Ověřování našlo pět věcí, které v návrhu nebyly. Všechny jsou opravené
+a mají regresní test:
+
+1. **Text z manifestu se dostal do kódu.** Znak „návrat vozíku“ v popisu
+   výpočtu vložil kód do vygenerovaného C#. Do kódu se teď žádný volný text
+   nevkládá.
+2. **Výpočet navíc.** Agent mohl přidat výpočet, který specifikace nežádá,
+   se slabou zárukou a bez příkladů. Každý výpočet teď musí mít ve
+   specifikaci kontrolní příklad.
+3. **Křehký důkaz prošel příjmem.** Důkaz od agenta prošel se třemi semínky
+   a na šestém selhal. Semínka se teď losují (příjem 5, vydání 10) a oprava
+   důkazu jde přes příjem bez nového schvalování.
+4. **Vlastnosti „co musí vždy platit“ nikdo nevynucoval.** Teď jsou součástí
+   schvalované formální specifikace a dokazuje je brána.
+5. **Souběh.** První verze příjmu odmítla práci agenta, jehož kopie byla
+   starší než základna. Změny se teď počítají proti výchozímu stavu kopie.
+
+Co ověření neukázalo, je v oddílu [Hranice](#hranice).
 
 ## Testy: co se zkoušelo, jak a co vyšlo
+
+Testy 05–17 běžely na pilotním uspořádání, před produkční variantou.
+Ukazují, proč produkční varianta vypadá tak, jak vypadá.
 
 ### Proč
 
@@ -327,8 +439,9 @@ K testům 15, 16, 17: `docs/testy/testy-15-16-17-vysledky.md`.
 - Běhů bylo málo na odhad spolehlivosti. Sedm odmítnutí ze sedmi není
   důkaz, že agent nepodvede nikdy; pojistkou zůstává stroj a člověk.
 - Izolace agentů nebyla dokonalá: sdíleli jeden disk.
-- **Zpevnění kontroly podle testu 15 není udělané.** Je to návrh; dokud
-  nebude hotový a znovu napadený, nelze říct, že díry jdou zavřít.
+- Zpevnění kontroly podle testu 15 tehdy nebylo udělané. Udělala ho až
+  produkční varianta; výsledek je v oddílu
+  [Ověření produkční varianty](#ověření-produkční-varianty).
 - Útok na kontrolu vedl jen jeden agent s jedním modelem.
 - „Stará“ knihovna i její chyby byly vymyšlené pro test. Výkon se měřil na
   dvoujádrovém stroji s dalšími běžícími úlohami.
@@ -338,81 +451,64 @@ K testům 15, 16, 17: `docs/testy/testy-15-16-17-vysledky.md`.
 
 ## Co je a co není dokázáno
 
+Pro každý výpočet dokazuje stroj tři věci, které formuluje brána:
+neplatný vstup se odmítne, výsledek se rovná formální specifikaci
+a výsledek má vlastnosti z oddílu „Co musí vždy platit“.
+
 | část | stav |
 |---|---|
 | Jednorázové pojistné: zpětná rekurze = suma ze specifikace; výsledek mezi 0 a pojistnou částkou | **dokázáno** pro všechny platné vstupy |
 | Roční pojistné a průběh rezervy = specifikace; `V_0 = 0`, `V_n = S` | **dokázáno** |
 | Odkupné: mezi 0 a rezervou, první dva roky nula | **dokázáno** |
 | Splátky: přesný součet, rozdíl nejvýš haléř, vyšší první | **dokázáno** |
+| Dočasné pojištění pro případ smrti: není záporné, nepřevýší smíšené pojištění | **dokázáno** |
 | Brutto pojistné: není nižší než netto; při nulových nákladech a plné době placení se rovná netto | **dokázáno** |
 | Zillmerovaná rezerva: není záporná, `V_0 = 0`, `V_n = S` | **dokázáno** |
 | Redukce: celé koruny, aspoň minimum, méně než původní částka, rezerva stačí, zaokrouhlení nevzalo celou korunu | **dokázáno** |
 | Měsíční důchod: výsledek je zaokrouhlená přesná hodnota; mezi 0 a součtem splátek | **dokázáno** (existence odmocniny ne) |
 | Komutační pojistné: zaokrouhlení každého D a C zvlášť; `NELZE` právě při nulovém děliteli; odchylka od přesného výpočtu nejvýš daná mez | **dokázáno** |
+| Dočasný důchod: aspoň jedna výplata, nejvýš `n` výplat | **dokázáno** |
+| Odmítnutí každého vstupu, který nesplňuje `PlatnyVstup` | **dokázáno** (dřív ruční kód) |
 | Validátor úmrtnostní tabulky a katalogu nákladů | **dokázáno** |
-| Formální specifikace odpovídá české | nedokazatelné; hlídají kontrolní příklady a review člověka |
-| Fasáda `Kalkulace.cs`, načítání CSV | ruční kód, jen otestovaný |
-| Že fasáda volá dokázaný kód a že příklady opravdu něco porovnávají | **nehlídá nic** (test 15); spoléhá se na poctivého agenta a review |
-| Dafny, Z3, překladač do C#, .NET | věří se jim |
+| Formální specifikace odpovídá české | nedokazatelné; hlídají kontrolní příklady a schválení člověkem |
+| Převody jednotek a načítání CSV (`Zaklad/`), konzole, nástroj `pv.py` | ruční kód důvěryhodné základny; testovaný, agent ho nemění |
+| Dafny, Z3, překladač do C#, .NET | věří se jim; verze Dafny je připnutá |
 | Správnost dat v tabulce (že `q_40` je opravdu to číslo) | mimo dosah; hlídá se jen tvar a rozsahy |
-| Výkon, paměť | neřešeno |
 
 ## Kdo co dělá
 
-- **Matematik** napíše `specifikace/NN-nazev.md` podle
-  `docs/sablona-specifikace.md`: vzorec, rozsahy vstupů, zaokrouhlení,
-  „co musí vždy platit“ a tabulku kontrolních příkladů uvozenou řádkem
-  ``Výpočet: `Jmeno` ``, včetně vstupů, které se musí odmítnout.
-  Dafny nikdy nevidí.
-- **AI agent** podle `AGENTS.md` napíše formální specifikaci, implementaci,
-  důkaz a napojení na C#. Do `specifikace/` nesmí sáhnout; `pv.py zpracuj`
-  to kontroluje otiskem souborů před a po. Když je zadání neúplné nebo si
-  odporuje, nic nepíše a vrátí otázky.
-- **Člověk** (vývojář nebo matematik) přečte formální specifikaci v `formalni/`.
-  U každé funkce má komentář „Česky:“. Schválení je v pilotu obyčejné
-  review v gitu.
-- **Stroj** ověří důkaz a pustí příklady.
-
-## Vyzkoušej si to sám
-
-Specifikace `04-docasne-pojisteni-pro-pripad-smrti.md` je napsaná, ale
-záměrně **nezpracovaná**. `pv.py over` ji hlásí jako „čeká na zpracování“.
-
-```
-python pv.py zpracuj specifikace/04-docasne-pojisteni-pro-pripad-smrti.md
-```
-
-Příkaz spustí Claude Code (`claude -p …`) se zadáním „zpracuj podle AGENTS.md“
-a po něm celé ověření. Jiného agenta nastavíš proměnnou `PV_AGENT`, zadání
-se přidá jako poslední argument, například `PV_AGENT="opencode run"`.
-Stejně dobře můžeš repozitář otevřít v Claude Code nebo OpenCode a napsat
-agentovi „zpracuj specifikace/04-… podle AGENTS.md“ ručně.
-
-Dál stojí za vyzkoušení:
-
-- změnit číslo v kontrolním příkladu a pustit `over` (příklad přestane sedět),
-- změnit `>` na `>=` někde v `implementace/` (důkaz spadne),
-- přidat do specifikace 03 přirážku za měsíční placení a nechat ji zpracovat,
-- pustit `python nastroje/mutacni_test.py` (trvá desítky minut; příklady
-  specifikací 06 až 08 skript zatím neumí, změny v nich vyjdou jako neodhalené).
+- **Matematik** napíše specifikaci: vzorec, rozsahy vstupů, zaokrouhlení,
+  „co musí vždy platit“ a kontrolní příklady včetně vstupů, které se musí
+  odmítnout. Dafny nikdy nevidí.
+- **AI agent** podle `AGENTS.md` napíše formální specifikaci, implementaci
+  s důkazem a manifest. Nic jiného. Když je zadání neúplné, vrátí otázky.
+- **Schvalovatel** (matematik nebo vývojář) přečte formální specifikaci
+  a manifest a zapíše schválení. Formální specifikace má u každé funkce
+  komentář „Česky:“.
+- **Stroj** formuluje větu, která se dokazuje, ověří důkaz, vygeneruje C#,
+  pustí příklady a vydá osvědčení.
 
 ## Uspořádání repozitáře
 
 ```
-pv.py                 jediný vstupní bod
+pv.py, pvlib/         nástroj (důvěryhodná základna)
 AGENTS.md             pravidla pro AI agenta
-specifikace/          české specifikace matematika (00–08)
+specifikace/          české specifikace matematika (00–09)
 data/                 smyšlená úmrtnostní tabulka a katalog nákladů (CSV)
-formalni/             formální specifikace v Dafny
-implementace/         implementace a důkazy v Dafny
-dotnet/PojistnaMatematika/   C# knihovna: Generated/ (ze stroje) + fasáda
-dotnet/Pv.Cli/        konzole: ukázka a kontrolní příklady
+formalni/             formální specifikace v Dafny (píše agent, schvaluje člověk)
+implementace/         implementace a důkazy v Dafny (píše agent)
+rozhrani/             manifesty výpočtů (píše agent, schvaluje člověk)
+schvaleni/            záznamy o schválení (vzniknou příkazem `schval`)
+dotnet/PojistnaMatematika/
+    Zaklad/           ručně psaný základ: načtení dat, převody jednotek
+    Generated/        vzniká při ověření: dokázaný kód a fasáda
+dotnet/Pv.Cli/        obecná konzole: kontrolní příklady a ukázka
+testy/                testy nástroje: skener, manifest, odolnost kontroly
 ukazky-selhani/       chybná implementace, chybná specifikace
-nastroje/             vznik tabulky, nezávislé kontrolní výpočty, mutační test
+nastroje/             vznik tabulky, nezávislé kontrolní výpočty, mutační test, měření výkonu
+docs/produkcni-varianta.md   návrh produkční varianty a její záruky
 docs/sablona-specifikace.md  jak má specifikace vypadat
-docs/plan-testu.md    plán všech navržených testů
 docs/testy/           kritéria sepsaná předem, výsledky a podklady testů
-docs/superpowers/     návrh a plán pilotu
 ```
 
 ## Použití knihovny z C#
@@ -425,34 +521,40 @@ decimal pojistne = Kalkulace.RocniPojistne(tabulka, urokProcent: 2.5m, vek: 40, 
 IReadOnlyList<decimal> rezervy = Kalkulace.PrubehRezervy(tabulka, 2.5m, 40, 20, 1_000_000m);
 decimal odkupne = Kalkulace.Odkupne(rezervy[5], rok: 5, srazkaProcent: 5m);
 IReadOnlyList<decimal> splatky = Kalkulace.Splatky(pojistne, pocetSplatek: 12);
+
+Vysledek redukce = Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000m, rok: 5);
+if (redukce.JeCastka) { /* redukce.Castka */ } else { /* redukce.Kod, například "PRILIS-BRZY" */ }
 ```
 
-Tabulka vznikne jen tehdy, když projde dokázaným validátorem. Neplatný vstup
-(věk mimo tabulku, částka na desetiny haléře) skončí `ArgumentException`.
+Třídu `Kalkulace` generuje stroj z manifestů. Neplatný vstup (věk mimo
+tabulku, částka na desetiny haléře) skončí `ArgumentException`; že se
+odmítne právě každý vstup mimo povolený rozsah, je dokázané.
 
-## Hranice pilotu
+## Hranice
 
-- **Kontrola není odolná proti nespolupracujícímu agentovi.** Viz test 15.
-  Pro ostrý provoz je potřeba: kontrakt metody a fasádu generovat strojem
-  místo psaní agentem, porovnání příkladů držet v kódu, který agent nesmí
-  měnit, zakázané konstrukce hlídat nad syntaktickým stromem a přidat
-  nezávislé porovnání na náhodných vstupech.
-
-- **Důkazy s násobením jsou křehké.** První verze důkazů prošla jen
-  s výchozím nastavením řešiče a při jiném náhodném semínku občas spadla.
-  Pomohlo oddělit čistou algebru do malých tvrzení (`Algebra` v
-  `implementace/Lemmata.dfy`). Při povýšení verze Dafny se s tím musí počítat.
-- **Lemmata jsou delší než kód.** Implementace mají dohromady kolem
-  850 řádků, pomocná tvrzení v `Lemmata.dfy` necelých 1 900. Píše je AI, ale
-  někdo je udržuje.
-- **Kontrolní hodnoty** nespočítal matematik v Excelu, ale nezávislé skripty
-  v `nastroje/` (přesné zlomky, přímo ze sum).
-- **Přesná aritmetika.** Počítá se ve zlomcích, takže nikde nevzniká
-  zaokrouhlovací chyba. Dafny nemá `exp`, `ln` ani obecnou mocninu; test 2
-  ukázal, že odmocnina jde obejít, spojité úročení se nezkoušelo.
-- **Schvalování formální specifikace** je v pilotu jen review v gitu.
-  V praxi by to chtělo pevnější proces (kdo, kdy, proti čemu).
-- **Ověřeno na Linuxu.** Na Windows pilot zatím neběžel. `pv.py` je psaný
-  přenositelně (žádný bash, UTF-8), ale vyzkoušené to není.
-- **`pv.py zpracuj` se skutečným agentem** z příkazové řádky vyzkoušené
-  není. V testech agenty spouštělo jiné prostředí se stejným zadáním.
+- **Věrnost formální specifikace vůči češtině stroj nezaručí.** Zůstává na
+  schvalovateli a příkladech. Schvalování je záznam v gitu, ne podpis.
+- **Agent není uzavřený na úrovni operačního systému.** Příjem je postavený
+  tak, aby na tom nezáleželo (bere jen nové soubory a kontroluje z vlastní
+  kopie), ale v ostrém provozu má agent běžet v kontejneru bez přístupu
+  k důvěryhodné kopii.
+- **Prověrka není důkaz.** Dvě kola nezávislé prověrky a 42 testů odolnosti
+  říkají, co se obejít nepodařilo, ne že to nejde. První kolo našlo díru,
+  druhé slabé místo.
+- **Záruka ve tvaru predikátu.** U dvou výpočtů (měsíční důchod, splátky)
+  stroj dokazuje, že výsledek predikát splňuje, ne že ho splňuje jen jedna
+  hodnota. Schvalovatel na to dostane upozornění.
+- **Důvody odmítnutí vstupu jsou strohé.** Knihovna řekne, který predikát
+  vstup nesplnil, ne kterou podmínkou.
+- **Důkazy s násobením jsou křehké.** Jeden důkaz od agenta prošel příjmem
+  a selhal až na šestém semínku. Výsledek výpočtu to neohrozí, ale kontrola
+  zčervená a důkaz se musí opravit. Příjem a vydání proto losují semínka
+  a verze Dafny je připnutá. Při povýšení verze se s opravami musí počítat.
+- **Lemmata jsou delší než kód.** Implementace mají kolem 1 000 řádků,
+  pomocná tvrzení přes 2 000. Píše je AI, ale někdo je udržuje.
+- **Rychlost.** Počítá se v přesných zlomcích; knihovna je několikrát
+  pomalejší než ruční `decimal` (test 17). Brána přidává 4–24 %. Portfolio
+  100 000 smluv trvá kolem 20 vteřin na úlohu.
+- **Neověřeno:** skutečný aktuár a metoda z provozu, rozdílový test proti
+  stávající knihovně jako hotový příkaz, běh na Windows, `pv.py zpracuj`
+  s agentem z příkazové řádky, model jiného výrobce.

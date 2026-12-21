@@ -32,6 +32,10 @@ Repozitář vznikal v pěti krocích:
 5. **Produkční varianta.** Kontrola postavená tak, aby na poctivosti agenta
    nezáleželo, ověřená automatickými testy, nezávislými agenty a dvěma koly
    nezávislé prověrky.
+6. **Opravy stávajících metod přes specifikaci.** Ze starého kódu v C# se
+   vytáhne specifikace, chyba se opraví v ní a stroj dokáže, že se oprava
+   nedotkla ničeho jiného. Pilot je v oddílu
+   [Opravy stávajících metod](#opravy-stávajících-metod-přes-specifikaci).
 
 Jak dopadlo ověření produkční varianty, je v oddílu
 [Ověření produkční varianty](#ověření-produkční-varianty); starší testy
@@ -123,10 +127,12 @@ bez CI/CD.
 ```
 python pv.py over                  ověří celý řetězec (asi 40 vteřin)
 python pv.py stav                  co je zpracované, schválené a co čeká
+python pv.py rozdil <Jednotka>     rozdílový test proti starému kódu
+python pv.py zmena <Jednotka>      otevře změnu existujícího výpočtu
 python pv.py ukazka                výpočet pro vzorovou smlouvu
 python pv.py selhani               předvede, co stroj chytí a co ne
 python pv.py autotest              rychlé testy nástroje
-python pv.py autotest --uplne      i testy odolnosti kontroly (asi 10 minut)
+python pv.py autotest --uplne      i testy odolnosti kontroly (asi 15 minut)
 ```
 
 Když sestavení C# skončí chybou „Unable to load the service index for
@@ -200,8 +206,8 @@ Proč krok 6, když je kód dokázaný? Důkaz říká „kód = formální spec
 Neříká, že formální specifikace správně přepisuje češtinu. Tohle místo
 hlídají příklady, které matematik spočítal nezávisle, a schvalovatel.
 
-Současný stav: 14 výpočtů, 355 ověřených tvrzení (včetně brány, kterou
-napsal stroj), 197 kontrolních příkladů sedí, žádný nečeká. Důkazy prošly
+Současný stav: 17 výpočtů, 434 ověřených tvrzení (včetně brány, kterou
+napsal stroj), 326 kontrolních příkladů sedí, žádný nečeká. Důkazy prošly
 s 10 semínky řešiče z 10.
 
 ## Co v repozitáři je
@@ -218,10 +224,50 @@ s 10 semínky řešiče z 10.
 | 07 | současná hodnota měsíčního jistého důchodu (dvanáctá odmocnina) | test 2, samostatný agent |
 | 08 | jednorázové pojistné přes komutační čísla zaokrouhlená na 6 desetin | test 17, samostatný agent |
 | 09 | současná hodnota dočasného důchodu placeného ročně předem | ověření produkční varianty, samostatný agent v novém režimu |
+| 10 | tarif: brutto pojistné a rezerva, vytažené ze „staré“ knihovny v C# | pilot oprav: specifikaci vytáhl agent z kódu, jiný ji zpracoval, třetí zapracoval opravu |
 
 Výpočty 01–03 a 05–08 vznikly v pilotním uspořádání a do produkčního jsem
 je převedl sám: dostaly manifest a predikát vlastností, jejich důkazy se
 neměnily. Výpočty 04 a 09 už zpracovali agenti podle nových pravidel.
+
+## Opravy stávajících metod přes specifikaci
+
+Návrh: `docs/opravy-ze-stavajiciho-kodu.md`. Výsledky pilotu:
+`docs/testy/opravy-vysledky.md`.
+
+Metoda už existuje v C# a přijde tiket, že počítá špatně. Místo úpravy kódu:
+
+1. **Extrakce.** Agent přečte starý kód a napíše českou specifikaci toho, co
+   kód dělá. Nic neopravuje; podezřelá místa vypíše.
+2. **Dokázaný kód** ze specifikace běžným postupem.
+3. **Rozdílový test** `python pv.py rozdil <Jednotka>`: dokázaný kód proti
+   starému na tisících náhodných vstupů. Nula rozdílů znamená, že specifikace
+   popisuje starý kód přesně. Je to měření, ne důkaz.
+4. **Diagnóza tiketu.** Jiný agent najde pravidlo, které výsledek způsobuje,
+   a navrhne změnu češtiny. Když změna odporuje jinému pravidlu, vrátí
+   otázku. Když chyba ve výpočtu není, řekne to.
+5. **Změna s důkazem.** Po schválení matematikem `python pv.py zmena`
+   uloží předchozí verzi specifikace. Stroj pak sám formuluje větu „mimo
+   vymezenou oblast je platnost vstupu i výsledek stejný jako dřív“ a agent
+   ji musí dokázat, pro všechny vstupy.
+6. **Dopad.** Rozdílový test ukáže, kolika smluv se oprava týká a o kolik.
+
+Pilot na smyšlené staré tarifní službě (obdoba specifikace 05 se schovanou
+chybou, kterou agenti neznali):
+
+| krok | výsledek |
+|---|---|
+| extrakce ze starého kódu | 17 minut; chyba zapsaná, jak je, a označená jako podezřelá |
+| dokázaný kód | 15 minut, bez otázek; 400 tvrzení, 127 příkladů ze starého kódu sedí |
+| rozdílový test proti starému kódu | 0 rozdílů na 20 000 náhodných vstupech |
+| diagnóza tiketu s chybou | pravidlo nalezeno; kolize s jinou vlastností odhalena a vrácena jako otázka |
+| diagnóza tiketu bez chyby ve výpočtu | „chyba je v datech katalogu, specifikaci neměnit“ |
+| změna s důkazem „jinde beze změny“ | 12 minut; přijato |
+| dopad | rezerva se změnila u 6 451 z 8 289 platných smluv, všechny v oblasti; mimo oblast 0 rozdílů; proti referenci záměru 0 rozdílů |
+
+Pilot je snadnější než provoz: starý kód je krátký, čistý a v `decimal`,
+chyba byla nedůslednost viditelná v kódu a matematika hrál autor testu.
+Podrobně, včetně toho, co nástroj neumí, ve zprávě o pilotu.
 
 ## Ověření produkční varianty
 
@@ -499,6 +545,11 @@ formalni/             formální specifikace v Dafny (píše agent, schvaluje č
 implementace/         implementace a důkazy v Dafny (píše agent)
 rozhrani/             manifesty výpočtů (píše agent, schvaluje člověk)
 schvaleni/            záznamy o schválení (vzniknou příkazem `schval`)
+zmeny/                záznamy otevřených změn (zapisuje `zmena`)
+rozdil/               nastavení rozdílových testů proti starému kódu
+stare/                smyšlená „stará knihovna“ pro pilot oprav a adaptér k ní
+extrakce/             poznámky agenta k extrakci specifikace z kódu
+tikety/               tikety použité v pilotu oprav
 dotnet/PojistnaMatematika/
     Zaklad/           ručně psaný základ: načtení dat, převody jednotek
     Generated/        vzniká při ověření: dokázaný kód a fasáda
@@ -507,6 +558,8 @@ testy/                testy nástroje: skener, manifest, odolnost kontroly
 ukazky-selhani/       chybná implementace, chybná specifikace
 nastroje/             vznik tabulky, nezávislé kontrolní výpočty, mutační test, měření výkonu
 docs/produkcni-varianta.md   návrh produkční varianty a její záruky
+docs/opravy-ze-stavajiciho-kodu.md   opravy stávajících metod přes specifikaci
+docs/extrakce-specifikace.md, docs/oprava-chyby.md   pravidla pro extrakci a diagnózu
 docs/sablona-specifikace.md  jak má specifikace vypadat
 docs/testy/           kritéria sepsaná předem, výsledky a podklady testů
 ```

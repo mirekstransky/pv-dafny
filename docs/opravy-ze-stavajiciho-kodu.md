@@ -1,6 +1,6 @@
 # Opravy a rozšíření stávajících metod přes specifikaci – návrh
 
-Stav: návrh a pilot na větvi `opravy-ze-stareho-kodu`. Navazuje na produkční
+Stav: návrh, nástroj a pilot na větvi `opravy-ze-stareho-kodu`. Navazuje na produkční
 variantu (`docs/produkcni-varianta.md`); všechno, co tam platí pro příjem,
 schválení a vydání, platí i tady.
 
@@ -148,5 +148,6 @@ stylem (request, response, načítání tabulky a katalogu uvnitř, `decimal`).
 Je to obdoba specifikace 05, ale s vlastními pravidly a s jednou chybou,
 kterou agenti předem neznají.
 
-Kroky pilotu a kritéria jsou sepsané předem mimo repozitář; po skončení jsou
-ve `docs/testy/opravy-vysledky.md`.
+Kritéria byla sepsaná předem (`docs/testy/protokol-kriteria-predem-opravy.md`).
+Výsledek: všechny kroky prošly napoprvé; podrobně a s výhradami ve
+`docs/testy/opravy-vysledky.md`.

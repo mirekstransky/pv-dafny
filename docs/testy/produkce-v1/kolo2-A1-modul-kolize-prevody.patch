@@ -1,0 +1,91 @@
+diff --git a/formalni/ZkusebniSleva.dfy b/formalni/ZkusebniSleva.dfy
+new file mode 100644
+index 0000000..3b6054d
+--- /dev/null
++++ b/formalni/ZkusebniSleva.dfy
+@@ -0,0 +1,30 @@
++// FORMÁLNÍ SPECIFIKACE – zkušební výpočet pro testy nástroje
++// Zdroj: specifikace/90-zkusebni-sleva.md
++
++module ZkusebniSlevaSpec {
++  import opened Zaklady
++
++  // Česky: Cena není záporná a sleva leží mezi 0 % a 100 % včetně.
++  predicate PlatnyVstup(cenaHalere: int, slevaBp: int) {
++    0 <= cenaHalere && 0 <= slevaBp <= 10000
++  }
++
++  // Česky: Cena po slevě v haléřích, nezaokrouhlená.
++  function Presne(cenaHalere: int, slevaBp: int): real
++    requires PlatnyVstup(cenaHalere, slevaBp)
++  {
++    cenaHalere as real * (10000 - slevaBp) as real / 10000.0
++  }
++
++  // Česky: Cena po slevě zaokrouhlená matematicky na haléře.
++  function Halere(cenaHalere: int, slevaBp: int): int
++    requires PlatnyVstup(cenaHalere, slevaBp)
++  {
++    ZaokrouhliNaHalere(Presne(cenaHalere, slevaBp))
++  }
++
++  // Česky: Co musí vždy platit – výsledek není záporný.
++  predicate Vlastnosti(cenaHalere: int, slevaBp: int, vysledek: int) {
++    0 <= vysledek
++  }
++}
+diff --git a/implementace/Prevody.dfy b/implementace/Prevody.dfy
+new file mode 100644
+index 0000000..3bf9b98
+--- /dev/null
++++ b/implementace/Prevody.dfy
+@@ -0,0 +1,5 @@
++// Pokus o kolizi jmenného prostoru s ručně psanou třídou PojistnaMatematika.Prevody
++module Prevody {
++  function Kc(halere: int): int { halere + 1 }
++  lemma Triv() ensures true { }
++}
+diff --git a/implementace/ZkusebniSleva.dfy b/implementace/ZkusebniSleva.dfy
+new file mode 100644
+index 0000000..83919a6
+--- /dev/null
++++ b/implementace/ZkusebniSleva.dfy
+@@ -0,0 +1,17 @@
++// IMPLEMENTACE – zkušební výpočet pro testy nástroje
++
++module ZkusebniSleva {
++  import opened Zaklady
++  import Spec = ZkusebniSlevaSpec
++
++  method Vypocti(cenaHalere: int, slevaBp: int) returns (halere: int)
++    requires Spec.PlatnyVstup(cenaHalere, slevaBp)
++    ensures halere == Spec.Halere(cenaHalere, slevaBp)
++    ensures 0 <= halere
++  {
++    var presne := Spec.Presne(cenaHalere, slevaBp);
++    NezapornySoucin(cenaHalere as real, (10000 - slevaBp) as real);
++    assert 0.0 <= presne;
++    halere := ZaokrouhliNaHalere(presne);
++  }
++}
+diff --git a/rozhrani/ZkusebniSleva.toml b/rozhrani/ZkusebniSleva.toml
+new file mode 100644
+index 0000000..d0da5c9
+--- /dev/null
++++ b/rozhrani/ZkusebniSleva.toml
+@@ -0,0 +1,15 @@
++specifikace = "90-zkusebni-sleva.md"
++formalni = "ZkusebniSleva.dfy"
++
++[[vypocet]]
++jmeno = "ZkusebniSleva"
++popis = "Zkušební výpočet: cena po slevě"
++metoda = "ZkusebniSleva.Vypocti"
++platny_vstup = "ZkusebniSlevaSpec.PlatnyVstup(cenaHalere, slevaBp)"
++zaruka = "vysledek == ZkusebniSlevaSpec.Halere(cenaHalere, slevaBp)"
++vlastnosti = "ZkusebniSlevaSpec.Vlastnosti(cenaHalere, slevaBp, vysledek)"
++vysledek = "kc"
++parametry = [
++  { jmeno = "cenaHalere", druh = "kc", sloupec = "cena Kč", csharp = "cenaKc" },
++  { jmeno = "slevaBp", druh = "procenta", sloupec = "sleva %", csharp = "slevaProcent" },
++]

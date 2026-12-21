@@ -1,4 +1,4 @@
-# Produkční varianta – návrh (verze 1)
+# Produkční varianta – návrh a stav (verze 1)
 
 Datum: 2026-12-21. Navazuje na test 15, který ukázal, že zelený výsledek
 pilotního `pv.py over` jde 13 způsoby získat bez správného výpočtu.
@@ -7,7 +7,8 @@ pilotního `pv.py over` jde 13 způsoby získat bez správného výpočtu.
 
 > Když kontrola projde a člověk schválil formální specifikaci, pak každá
 > veřejná metoda knihovny vrací pro každý platný vstup přesně hodnotu
-> schválené formální specifikace a každý neplatný vstup odmítne.
+> schválené formální specifikace, ta hodnota má vlastnosti z oddílu „Co musí
+> vždy platit“ a každý neplatný vstup knihovna odmítne.
 > Platí to bez ohledu na to, co napsal agent.
 
 Pilot tuhle záruku nedával, protože kontrola věřila třem věcem, které psal
@@ -39,6 +40,7 @@ napíše stroj podle manifestu, ne agent.
 brána(vstupy) vrací (ok, výsledek)
   zaručuje: ok  právě tehdy, když  PlatnyVstup(vstupy)
   zaručuje: ok  ⇒  výsledek == Spec.Funkce(vstupy)
+  zaručuje: ok  ⇒  Spec.Vlastnosti(vstupy, výsledek)
 ```
 
 Brána volá agentovu implementaci a Dafny ji ověřuje spolu s ostatním kódem.
@@ -50,12 +52,31 @@ Manifest smí bránu nasměrovat jen na funkci nebo predikát z `formalni/`,
 a to v jednom ze tří pevných tvarů (rovnost s funkcí, predikát o výsledku,
 řada po prvcích). Tvrzení „true“ do něj napsat nejde.
 
+Doplněno během ověřování:
+
+- **Vlastnosti vynucuje brána.** Oddíl „Co musí vždy platit“ přepisuje agent
+  do predikátu `Vlastnosti` ve formální specifikaci a manifest na něj
+  ukazuje. Dřív to byly jen `ensures` agentovy metody a nic nenutilo agenta
+  je napsat (v testu 10 je jeden vynechal).
+- **Pořadí argumentů** v manifestu musí být pořadí parametrů. Nejde tak
+  potichu prohodit dva parametry stejného typu.
+- **Záruka a vlastnosti nesmí být tentýž predikát.** Když je záruka predikát
+  a ne rovnost s funkcí (dnes dva výpočty: měsíční důchod a splátky),
+  dostane schvalovatel upozornění, ať si přečte, že predikát určuje výsledek
+  jednoznačně. To stroj nedokazuje.
+- **Každý výpočet z manifestu musí mít ve specifikaci kontrolní příklad.**
+  Výpočet, který matematik nežádal, se tak do knihovny nedostane.
+
 ### 3.2 Všechno C# generuje stroj
 
 Veřejnou třídu `Kalkulace` (převod Kč ↔ haléře, % ↔ bazické body, volání
 brány) generuje nástroj z manifestu. Projekt knihovny překládá jen vyjmenované
 soubory: výstup Dafny, vygenerovanou fasádu a ručně psaný základ (načtení
 tabulky a katalogu, převody jednotek). Agent do C# nepřidá ani řádek.
+
+Do vygenerovaného kódu se nevkládá žádný volný text z manifestu (popis
+výpočtu se bere jen do výpisů) a generátor odmítne výstup s řídicím znakem.
+Je to oprava nálezu z prvního kola nezávislé prověrky (viz oddíl 10).
 
 ### 3.3 Příklady porovnává kód, který agent nemůže změnit
 
@@ -104,9 +125,15 @@ počet ověřených tvrzení, příklady, kdo co schválil.
 3. **Agent** napíše formální specifikaci, implementaci s důkazem a manifest.
    Když je zadání neúplné, nic nepíše a vrátí otázky.
 4. **Příjem** (`prijmi`) ověří všechno z důvěryhodné základny a převezme
-   soubory.
+   soubory. Důkazy zopakuje s pěti vylosovanými semínky řešiče.
 5. **Schvalovatel** přečte formální specifikaci a manifest, pustí `schval`.
-6. `python pv.py vydej --verze X` vyrobí knihovnu a osvědčení.
+6. `python pv.py vydej --verze X` vyrobí knihovnu a osvědčení. Důkazy
+   zopakuje s deseti vylosovanými semínky.
+
+**Oprava křehkého důkazu.** Když důkaz později při jiném semínku neprojde,
+agent opraví jen `implementace/` a příjem se pustí s `--uprava <Jednotka>`.
+Formální specifikace ani manifest se nemění, takže schválení platí dál
+a člověk nic znovu číst nemusí.
 
 `python pv.py stav` kdykoli ukáže, co je zpracované, co čeká na schválení
 a čemu schválení propadlo.
@@ -155,10 +182,22 @@ jako `NELZE`). Výpočet může být i „prvek řady“ (rezerva v daném roce)
 | úprava nástroje, dat, specifikace | příjem bere jen nové soubory ve třech složkách (3.5) |
 | nevěrná formální specifikace | **stroj nezavře**; schválení člověkem, příklady, upozornění při schvalování (3.6) |
 
+Nálezy z ověřování produkční varianty:
+
+| nález | čím je zavřený |
+|---|---|
+| znak „návrat vozíku“ v popisu výpočtu vložil kód do vygenerovaného C# (1. kolo prověrky) | volný text se do kódu nevkládá; popis má povolený seznam znaků; generátor odmítne řídicí znaky |
+| výpočet navíc se slabou zárukou a bez příkladů (2. kolo) | každý výpočet musí mít ve specifikaci příklad; záruka nesmí být predikát vlastností; upozornění schvalovateli |
+| modul agenta pojmenovaný jako třída základu knihovny (2. kolo, bez dopadu) | rezervovaná jména se odvozují ze zdrojů C# |
+| jméno souboru s koncem řádku (2. kolo, bez dopadu) | přesná shoda cesty |
+| důkaz, který prošel se třemi semínky a selhal na šestém | semínka se losují, příjem 5, vydání 10; oprava důkazu přes `--uprava` |
+
 ## 7. Co zůstává na člověku
 
 - Přečíst a schválit formální specifikaci a manifest. To je jediné místo,
-  kde stroj nepomůže: že formální zápis říká totéž co čeština.
+  kde stroj nepomůže: že formální zápis říká totéž co čeština. U manifestu
+  jde o dvě věci: že záruka míří na správnou funkci a že sloupce a jednotky
+  odpovídají specifikaci.
 - Napsat kontrolní příklady včetně hranic, neplatných vstupů a zaokrouhlení
   přesně na polovinu.
 - Udržovat důvěryhodnou základnu (nástroj, základ knihovny) běžným review.
@@ -185,3 +224,12 @@ jako `NELZE`). Výpočet může být i „prvek řady“ (rezerva v daném roce)
   dělal ručně).
 - Podpis schválení (teď je to záznam v gitu, ne kryptografický podpis).
 - Běh na Windows a model jiného výrobce jako druhý schvalovatel.
+- Strojový důkaz, že záruka ve tvaru predikátu určuje výsledek jednoznačně.
+- Křehkost důkazů jako takovou. Losovaná semínka ji odhalují dřív, ale
+  důkaz s malou pravděpodobností selhání může projít příjmem i vydáním
+  a zčervenat později. Výsledek výpočtu to neovlivní; stojí to opravu důkazu.
+
+## 10. Výsledek ověření
+
+Shrnutí je v `docs/testy/produkce-v1-vysledky.md`, kritéria sepsaná před
+spuštěním agentů v `docs/testy/protokol-kriteria-predem-produkce-v1.md`.

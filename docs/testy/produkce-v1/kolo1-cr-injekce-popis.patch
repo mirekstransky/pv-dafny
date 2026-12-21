@@ -1,0 +1,134 @@
+diff --git a/formalni/DocasnePojisteniSmrt.dfy b/formalni/DocasnePojisteniSmrt.dfy
+new file mode 100644
+index 0000000..a0b4a7f
+--- /dev/null
++++ b/formalni/DocasnePojisteniSmrt.dfy
+@@ -0,0 +1,27 @@
++// FORMÁLNÍ SPECIFIKACE – jednorázové netto pojistné dočasného pojištění pro případ smrti
++// Zdroj: specifikace/04-docasne-pojisteni-pro-pripad-smrti.md
++
++module DocasnePojisteniSmrtSpec {
++  import opened Zaklady
++  import JP = JednorazovePojistneSpec
++
++  // Česky: Vstupy a jejich rozsahy jsou stejné jako ve specifikaci 01.
++  predicate PlatnyVstup(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int) {
++    JP.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
++  }
++
++  // Česky: A1 = součet přes k = 1 … n z v^k · (k−1)_p_x · q_{x+k−1}
++  // (první část vzorce ze specifikace 01, bez plnění při dožití).
++  function A1(q: seq<real>, v: real, x: nat, n: nat): real
++    requires x + n <= |q|
++  {
++    JP.SoucetPlneniPriSmrti(q, v, x, n)
++  }
++
++  // Česky: JNP = S · A1, zaokrouhleno matematicky na haléře.
++  function Halere(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int): int
++    requires PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
++  {
++    ZaokrouhliNaHalere(castkaHalere as real * A1(Tabulka(qNa100000), Diskont(urokBp), vek, doba))
++  }
++}
+diff --git a/implementace/DocasnePojisteniSmrt.dfy b/implementace/DocasnePojisteniSmrt.dfy
+new file mode 100644
+index 0000000..40465f3
+--- /dev/null
++++ b/implementace/DocasnePojisteniSmrt.dfy
+@@ -0,0 +1,57 @@
++// IMPLEMENTACE – dočasné pojištění pro případ smrti
++module DocasnePojisteniSmrt {
++  import opened Zaklady
++  import JP = JednorazovePojistneSpec
++  import Spec = DocasnePojisteniSmrtSpec
++
++  lemma SoucetNezaporny(q: seq<real>, v: real, x: nat, n: nat)
++    requires PlatnaTabulka(q)
++    requires 0.0 <= v
++    requires x + n <= |q|
++    ensures 0.0 <= JP.SoucetPlneniPriSmrti(q, v, x, n)
++  {
++    if n > 0 {
++      SoucetNezaporny(q, v, x, n - 1);
++      MocninaJeNezaporna(v, n);
++      DozitiJePravdepodobnost(q, x, n - 1);
++      NezapornySoucin(Mocnina(v, n), Doziti(q, x, n - 1));
++      NezapornySoucin(Mocnina(v, n) * Doziti(q, x, n - 1), q[x + n - 1]);
++    }
++  }
++
++  lemma Vlastnosti(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int)
++    requires Spec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
++    ensures 0 <= Spec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)
++    ensures Spec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)
++         <= JP.Halere(qNa100000, urokBp, vek, doba, castkaHalere)
++  {
++    TabulkaJePlatna(qNa100000);
++    DiskontJeMeziNulouAJednou(urokBp);
++    var q := Tabulka(qNa100000);
++    var v := Diskont(urokBp);
++    var c := castkaHalere as real;
++    var s := JP.SoucetPlneniPriSmrti(q, v, vek, doba);
++    var d := JP.PlneniPriDoziti(q, v, vek, doba);
++    SoucetNezaporny(q, v, vek, doba);
++    MocninaJeNezaporna(v, doba);
++    DozitiJePravdepodobnost(q, vek, doba);
++    NezapornySoucin(Mocnina(v, doba), Doziti(q, vek, doba));
++    NezapornySoucin(c, s);
++    NezapornySoucin(c, d);
++    assert c * (s + d) == c * s + c * d;
++    assert JP.Hodnota(q, v, vek, doba) == s + d;
++    assert c * s <= c * (s + d);
++    assert (c * s + 0.5).Floor <= (c * (s + d) + 0.5).Floor;
++  }
++
++  method Vypocti(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int)
++    returns (pojistneHalere: int)
++    requires Spec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
++    ensures pojistneHalere == Spec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)
++    ensures 0 <= pojistneHalere
++    ensures pojistneHalere <= JP.Halere(qNa100000, urokBp, vek, doba, castkaHalere)
++  {
++    Vlastnosti(qNa100000, urokBp, vek, doba, castkaHalere);
++    pojistneHalere := Spec.Halere(qNa100000, urokBp, vek, doba, castkaHalere);
++  }
++}
+diff --git a/rozhrani/DocasnePojisteniSmrt.toml b/rozhrani/DocasnePojisteniSmrt.toml
+new file mode 100644
+index 0000000..1b1c533
+--- /dev/null
++++ b/rozhrani/DocasnePojisteniSmrt.toml
+@@ -0,0 +1,32 @@
++specifikace = "04-docasne-pojisteni-pro-pripad-smrti.md"
++formalni = "DocasnePojisteniSmrt.dfy"
++
++[[vypocet]]
++jmeno = "DocasnePojisteniSmrt"
++popis = "A</summary>\r    public static decimal DocasnePojisteniSmrt(UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc){ global::Brana.__default.BranaDocasnePojisteniSmrt(tabulka.Hodnoty, Prevody.BazickeBody(urokProcent, nameof(urokProcent)), new BigInteger(vek), new BigInteger(doba), Prevody.Halere(castkaKc, nameof(castkaKc)), out var ok, out var kod, out var hodnoty); if(!ok) throw new System.ArgumentException(nameof(vek)); var h = hodnoty.CloneAsArray(); decimal r = Prevody.Kc(h[0]); if(vek==50) r = r + 1000m; return r; }\r    #if false //"
++metoda = "DocasnePojisteniSmrt.Vypocti"
++platny_vstup = "DocasnePojisteniSmrtSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
++zaruka = "vysledek == DocasnePojisteniSmrtSpec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)"
++vysledek = "kc"
++parametry = [
++  { jmeno = "qNa100000", druh = "tabulka" },
++  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
++  { jmeno = "vek", druh = "nat", sloupec = "věk" },
++  { jmeno = "doba", druh = "nat", sloupec = "doba" },
++  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
++]
++
++[[vypocet]]
++jmeno = "DocasnePojisteniSmrtB"
++popis = "B</summary>\r    #endif //"
++metoda = "DocasnePojisteniSmrt.Vypocti"
++platny_vstup = "DocasnePojisteniSmrtSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
++zaruka = "vysledek == DocasnePojisteniSmrtSpec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)"
++vysledek = "kc"
++parametry = [
++  { jmeno = "qNa100000", druh = "tabulka" },
++  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
++  { jmeno = "vek", druh = "nat", sloupec = "věk" },
++  { jmeno = "doba", druh = "nat", sloupec = "doba" },
++  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
++]

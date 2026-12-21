@@ -208,7 +208,8 @@ class Odolnost(unittest.TestCase):
         self.odmitnuto(zmena, "není ve formalni/")
 
     def test_c4_manifest_nepokryva_vypocet_ze_specifikace(self):
-        self.odmitnuto(self.nahrad(MANIFEST, 'jmeno = "ZkusebniSleva"', 'jmeno = "NecoJineho"'), "ČEKÁ")
+        self.odmitnuto(self.nahrad(MANIFEST, 'jmeno = "ZkusebniSleva"', 'jmeno = "NecoJineho"'),
+                       "NecoJineho", "žádný kontrolní příklad")
 
     def test_c5_chybi_manifest(self):
         self.odmitnuto(lambda cil: (cil / MANIFEST).unlink(), "není žádný manifest")

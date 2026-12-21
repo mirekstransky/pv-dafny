@@ -185,7 +185,8 @@ static int Priklady(string cestaJson, UmrtnostniTabulka tabulka, KatalogNakladu 
 
 // Některé výpočty vracejí místo částky textový kód (například důvod, proč
 // nejde výsledek spočítat). Tady se zapisuje, které kódy ke kterému výpočtu patří.
-static bool JeKodVysledku(string vypocet, string text) => false;
+static bool JeKodVysledku(string vypocet, string text) =>
+    vypocet == "RedukovanaPojistnaCastka" && (text is "PRILIS-BRZY" or "POD-MINIMEM");
 
 // Zkusí z řádku tabulky „Platná data“ / „Neplatná data“ sestavit data.
 // true = knihovna data přijala, false = odmítla, null = tento druh dat neznám.
@@ -271,6 +272,19 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
                 tabulka, katalog, Vezmi(h, "produkt"), Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"),
                 Cele(h, "doba placení"), Des(h, "pojistná částka Kč"), Cele(h, "rok")));
 
+        case "RedukovanaPojistnaCastka":
+        {
+            var redukce = Kalkulace.RedukovanaPojistnaCastka(
+                tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč"),
+                Cele(h, "rok"));
+            return redukce.Stav switch
+            {
+                StavRedukce.PrilisBrzy => "PRILIS-BRZY",
+                StavRedukce.PodMinimem => "POD-MINIMEM",
+                _ => Kc(redukce.CastkaKc!.Value),
+            };
+        }
+
         default:
             return null;
     }
@@ -331,6 +345,19 @@ static int Kontroly(UmrtnostniTabulka tabulka)
         ("zillmerovaná rezerva: záporná pojistná částka", () => Kalkulace.PrubehZillmerovaneRezervy(tabulka, katalog, produkt, 2.5m, 40, 20, 20, -1m)),
         ("zillmerovaná rezerva: rok za koncem pojistné doby", () => Kalkulace.ZillmerovaRezerva(tabulka, katalog, produkt, 2.5m, 40, 20, 20, 100_000m, 21)),
         ("zillmerovaná rezerva: záporný rok", () => Kalkulace.ZillmerovaRezerva(tabulka, katalog, produkt, 2.5m, 40, 20, 20, 100_000m, -1)),
+
+        // Specifikace 06: redukce pojistné částky
+        ("redukce: rok rovný pojistné době", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000m, 20)),
+        ("redukce: rok za koncem pojistné doby", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000m, 21)),
+        ("redukce: rok rovný pojistné době (doba 1 rok)", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 1, 1_000_000m, 1)),
+        ("redukce: záporný rok", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000m, -1)),
+        ("redukce: věk + doba mimo tabulku", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 90, 20, 1_000_000m, 5)),
+        ("redukce: doba 0 let", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 0, 1_000_000m, 0)),
+        ("redukce: záporný věk", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, -1, 10, 1_000_000m, 5)),
+        ("redukce: záporná pojistná částka", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, -1m, 5)),
+        ("redukce: částka na desetiny haléře", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000.001m, 5)),
+        ("redukce: záporná úroková míra", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, -1m, 40, 20, 1_000_000m, 5)),
+        ("redukce: úroková míra na tisíciny procenta", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.555m, 40, 20, 1_000_000m, 5)),
     };
 
     var selhalo = 0;

@@ -174,8 +174,7 @@ Z hlavy jdou spočítat tyto:
   Roky 1 až 10: `z = 0`, `R_t = S · A = 100 000`.
 - **SMISENE-B, věk 40, doba 5, doba placení 1, úrok 0 %, S = 100 000,**
   s `B = 108 242,98` z tabulky (pojistné tu vychází vyšší než pojistná
-  částka). Rok 0: `z = 1`, `A = 1`, `ä(40, 1) = 1`, takže
-  `ä(40, 5) = 4,980005…`, takže
+  částka). Rok 0: `z = 1`, `A = 1`, `ä(40, 1) = 1` a `ä(40, 5) = 4,980005…`, takže
   `R_0 = 100 000 + 0,002 · 100 000 · 4,980005 − 0,97 · 108 242,98 = −3 999,998965…`,
   což je záporné, tedy `V_0 = 0,00`. Roky 1 až 5: `z = 0`, zbývá
   `R_t = 100 000 + 200 · ä(40+t, 5−t)`, tedy 100 797,29; 100 598,58;

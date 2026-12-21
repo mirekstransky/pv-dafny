@@ -104,6 +104,7 @@ neschvaluje vlastní práci.
 
 | část | co dělá |
 |---|---|
+| `python pv.py extrahuj`, `diagnostikuj`, `zapracuj` | pustí agenta pro daný krok v oddělené kopii a převezmou jen to, co ke kroku patří |
 | `python pv.py rozdil <Jednotka>` | rozdílový test dokázané knihovny proti starému kódu podle `rozdil/<Jednotka>.toml`; hlásí rozdíly v hodnotách a v odmítání, u otevřené změny je dělí na „uvnitř oblasti“ a „mimo oblast“ |
 | `python pv.py zmena <Jednotka>` | otevře změnu: uloží předchozí formální specifikaci jako modul `<Nazev>PredSpec` |
 | oddíl `[vypocet.zmena]` v manifestu | `proti` (funkce z předchozí specifikace), `oblast` (predikát z nové), `dukaz` (tvrzení v `implementace/`) |

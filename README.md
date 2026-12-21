@@ -140,8 +140,11 @@ bez CI/CD.
 ```
 python pv.py over                  ověří celý řetězec (asi 40 vteřin)
 python pv.py stav                  co je zpracované, schválené a co čeká
-python pv.py rozdil <Jednotka>     rozdílový test proti starému kódu
-python pv.py zmena <Jednotka>      otevře změnu existujícího výpočtu
+python pv.py zpracuj …             cesta A: AI udělá ze specifikace dokázaný kód
+python pv.py extrahuj …            cesta B: AI napíše specifikaci ze starého kódu
+python pv.py diagnostikuj …        cesta B: AI najde příčinu tiketu
+python pv.py zapracuj …            cesta B: AI zapracuje schválenou změnu
+python pv.py rozdil <Jednotka>     cesta B: rozdílový test proti starému kódu
 python pv.py ukazka                výpočet pro vzorovou smlouvu
 python pv.py selhani               předvede, co stroj chytí a co ne
 python pv.py autotest              rychlé testy nástroje
@@ -209,18 +212,26 @@ Návrh a záruky: `docs/opravy-ze-stavajiciho-kodu.md`. Hotový příklad je
 v repozitáři: stará služba `stare/StaraKnihovna`, specifikace 10 a tikety
 `tikety/`.
 
-Kroky 1, 2 a 5 dělá AI agent, ale vlastní příkaz v `pv.py` zatím nemají:
-agent se pustí ručně s uvedeným zadáním. Žádný z agentů neschvaluje vlastní
-práci, proto má být každý krok samostatný běh.
+Kroky s AI mají vlastní příkazy. Každý pustí nového agenta v oddělené kopii
+repozitáře (výchozí Claude Code, jiný přes `PV_AGENT` jako v cestě A) a vezme
+si z ní jen to, co ke kroku patří. Žádný agent neschvaluje vlastní práci.
 
 ### Převzetí metody (jednou)
 
 1. **Extrakce.** Agent přečte starý kód a napíše českou specifikaci toho, co
-   kód dělá, včetně chyb. Nic neopravuje; podezřelá místa vypíše. Zadání:
+   kód dělá, včetně chyb. Nic neopravuje; podezřelá místa vypíše. Starý kód
+   musí být v repozitáři a musí jít spustit z příkazové řádky (vzor
+   `stare/Spust`).
 
-   > Podle `docs/extrakce-specifikace.md` napiš specifikaci metody
-   > `<Třída.Metoda>` ze souboru `<cesta>` do `specifikace/NN-nazev.md`
-   > a poznámky do `extrakce/NN-nazev-poznamky.md`. Výpočty pojmenuj `<Jmeno>`.
+   ```
+   python pv.py extrahuj stare/StaraKnihovna/TarifniSluzba.cs \
+       --metoda TarifniSluzba.Vypocti --jako 11-nazev --vypocet JmenoVypoctu
+   ```
+
+   `--vypocet` jde uvést víckrát, `--spusteni "…"` agentovi řekne, jak starý
+   kód spustit. Převezme se jen `specifikace/11-nazev.md`
+   a `extrakce/11-nazev-poznamky.md`; když agent změní cokoli jiného nebo
+   některému výpočtu chybí příklady, nepřevezme se nic.
 
 2. **Dokázaný kód** stejně jako v cestě A:
 
@@ -242,35 +253,31 @@ práci, proto má být každý krok samostatný běh.
 
 ### Oprava nebo rozšíření (každý tiket)
 
-5. **Diagnóza.** Zadání pro agenta:
+5. **Diagnóza.**
 
-   > Podle `docs/oprava-chyby.md` diagnostikuj tiket `tikety/<tiket>.md`.
-   > Specifikace metody je `specifikace/NN-nazev.md`. Nic neměň, vrať zprávu.
+   ```
+   python pv.py diagnostikuj tikety/<tiket>.md --specifikace specifikace/NN-nazev.md
+   ```
 
-   Výsledek je návrh změny specifikace, otázka (když by změna odporovala
-   jinému pravidlu), nebo závěr „chyba není ve výpočtu“.
-6. **Rozhodnutí matematika.** Schválí návrh a změna se zapíše do české
+   Zpráva se uloží do `diagnozy/<tiket>.md`: návrh změny specifikace, otázka
+   (když by změna odporovala jinému pravidlu), nebo závěr „chyba není ve
+   výpočtu“. Specifikace se tím nemění.
+6. **Rozhodnutí matematika.** Schválí návrh a změna se ručně zapíše do české
    specifikace i s novými kontrolními příklady. Dělej to na větvi: než změnu
    někdo zapracuje, příklady nesedí a kontrola je červená.
-7. **Otevření změny.** Uloží dosavadní formální specifikaci jako předchozí
-   verzi:
+7. **Zapracování.**
 
    ```
-   python pv.py zmena <Jednotka>
+   python pv.py zapracuj specifikace/NN-nazev.md
    ```
 
-8. **Zapracování.** Agent v kopii repozitáře dostane zadání „zapracuj změnu
-   specifikace `specifikace/NN-nazev.md` podle `AGENTS.md`“. Příjem:
-
-   ```
-   python pv.py prijmi <složka> --uprava <Jednotka> --zapis
-   ```
-
-   Stroj sám formuluje větu „mimo vymezenou oblast je platnost vstupu
-   i výsledek stejný jako dřív“ a bez jejího důkazu změnu nepřijme.
-9. **Dopad.** `python pv.py rozdil <Jednotka>` ukáže, jaké části náhodných
+   Uloží dosavadní formální specifikaci jako předchozí verzi, pustí agenta
+   a výsledek prožene příjmem. Stroj sám formuluje větu „mimo vymezenou oblast
+   je platnost vstupu i výsledek stejný jako dřív“ a bez jejího důkazu změnu
+   nepřijme. Ručně jde totéž udělat příkazy `zmena` a `prijmi … --uprava`.
+8. **Dopad.** `python pv.py rozdil <Jednotka>` ukáže, jaké části náhodných
    smluv se oprava týká a o kolik; mimo oblast musí být nula rozdílů.
-10. **Schválení a vydání** příkazy `schval` a `vydej` jako v cestě A.
+9. **Schválení a vydání** příkazy `schval` a `vydej` jako v cestě A.
 
 ## Co dělá `python pv.py over`
 
@@ -622,6 +629,7 @@ rozdil/               nastavení rozdílových testů proti starému kódu
 stare/                smyšlená „stará knihovna“ pro pilot oprav a adaptér k ní
 extrakce/             poznámky agenta k extrakci specifikace z kódu
 tikety/               tikety použité v pilotu oprav
+diagnozy/             zprávy agenta k tiketům (zapisuje `diagnostikuj`)
 dotnet/PojistnaMatematika/
     Zaklad/           ručně psaný základ: načtení dat, převody jednotek
     Generated/        vzniká při ověření: dokázaný kód a fasáda
@@ -685,6 +693,9 @@ odmítne právě každý vstup mimo povolený rozsah, je dokázané.
   v `double` nemusí vyjít nula.
 - **Cesta B: co nástroj neumí.** Změnu výpočtu s kódy ve výsledku nebo se
   zárukou ve tvaru predikátu, oblast změny podle roku řady a uzavření změny
-  po vydání.
-- **Neověřeno:** skutečný aktuár, metoda a tiket z provozu, běh na Windows, `pv.py zpracuj`
-  s agentem z příkazové řádky, model jiného výrobce.
+  po vydání. U druhé opravy téže metody hlásí `rozdil` jako nečekané i rozdíly
+  z první opravy, protože porovnává vždy s původním kódem. Důkaz „jinde beze
+  změny“ tím dotčený není, ten porovnává s poslední přijatou verzí.
+- **Neověřeno:** skutečný aktuár, metoda a tiket z provozu, běh na Windows, příkazy
+  `zpracuj`, `extrahuj`, `diagnostikuj` a `zapracuj` se skutečným agentem
+  (testy je zkouší s falešným), model jiného výrobce.

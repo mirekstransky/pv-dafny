@@ -7,9 +7,12 @@ s `python pv.py autotest --uplne`.
 """
 from __future__ import annotations
 
+import os
 import shutil
+import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from testy.test_odolnost import KOREN, PRACOVISTE, UPLNE, VZOR, pv, zkopiruj_strom, zkopiruj_zaklad
 
@@ -142,3 +145,24 @@ class Zmena(unittest.TestCase):
         navrat, vystup = pv(self.zaklad, "prijmi", str(cil), "--seminka", "0")
         self.assertNotEqual(navrat, 0)
         self.assertIn("předchozí verzi specifikace smí zapsat jen nástroj", vystup)
+
+    def test_z7_prikaz_zapracuj_otevre_zmenu_a_prijme_ji(self):
+        # Agent je falešný: položí do své kopie hotovou verzi po změně.
+        zaklad = PRACOVISTE / "zmena-zapracuj"
+        zkopiruj_strom(self.zaklad, zaklad)
+        nahrad(zaklad / SPEC, "| 100,00 | 100 | 0,00 |", "| 100,00 | 100 | 50,00 |")
+        agent = f'"{sys.executable}" "{KOREN / "testy" / "falesny_agent.py"}" '
+        for rezim, projde in (("nic", False), (f'zmena "{ZMENA}"', True)):
+            with mock.patch.dict(os.environ, {"PV_AGENT": agent + rezim}):
+                navrat, vystup = pv(zaklad, "zapracuj", SPEC, "--seminka", "1")
+            self.assertEqual(navrat == 0, projde, vystup[-3000:])
+            self.assertEqual("OblastZmeny" in (zaklad / FORM).read_text(encoding="utf-8"), projde)
+
+    def test_z8_prikaz_zpracuj_prijme_novy_vypocet(self):
+        zaklad = PRACOVISTE / "zmena-zpracuj"
+        zkopiruj_zaklad(zaklad)
+        agent = f'"{sys.executable}" "{KOREN / "testy" / "falesny_agent.py"}" zpracovani "{VZOR}"'
+        with mock.patch.dict(os.environ, {"PV_AGENT": agent}):
+            navrat, vystup = pv(zaklad, "zpracuj", SPEC, "--seminka", "0")
+        self.assertEqual(navrat, 0, vystup[-3000:])
+        self.assertTrue((zaklad / FORM).is_file())

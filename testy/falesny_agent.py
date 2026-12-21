@@ -1,0 +1,38 @@
+"""Falešný AI agent pro testy příkazů (PV_AGENT). Režim je první argument, zadání poslední."""
+import shutil
+import sys
+from pathlib import Path
+
+rezim, zadani = sys.argv[1], sys.argv[-1]
+SPEC = "# Zkouška\n\nVýpočet: `{}`\n\n| a | očekáváno Kč |\n|---|---|\n| 1 | 1,00 |\n"
+
+if rezim.startswith("extrakce"):
+    assert "docs/extrakce-specifikace.md" in zadani
+    Path("extrakce").mkdir(exist_ok=True)
+    Path("build/pomocne").mkdir(parents=True)
+    Path("build/pomocne/x.py").write_text("")
+    Path("specifikace/91-zkouska.md").write_text(
+        SPEC.format("Jiny" if rezim == "extrakce-jiny" else "Zkouska"), encoding="utf-8")
+    if rezim != "extrakce-bez-poznamek":
+        Path("extrakce/91-zkouska-poznamky.md").write_text("Nic podezřelého.\n", encoding="utf-8")
+    if rezim == "extrakce-zasah":
+        with open("pv.py", "a", encoding="utf-8") as f:
+            f.write("\n# zásah\n")
+elif rezim.startswith("diagnoza"):
+    assert "docs/oprava-chyby.md" in zadani and not Path("stare").exists()
+    if rezim == "diagnoza-zasah":
+        Path("specifikace/10-tarif-brutto-a-rezerva.md").write_text("jinak", encoding="utf-8")
+    if rezim != "diagnoza-nic":
+        print("Diagnóza: příčina je v pravidle X.")
+elif rezim == "zmena":
+    assert "Změna existujícího výpočtu" in zadani and Path("formalni/ZkusebniSlevaPred.dfy").is_file()
+    for slozka in ("formalni", "implementace", "rozhrani"):
+        shutil.copytree(Path(sys.argv[2]) / slozka, slozka, dirs_exist_ok=True)
+elif rezim == "zpracovani":
+    assert "Zpracuj specifikaci specifikace/90-zkusebni-sleva.md" in zadani
+    for slozka in ("formalni", "implementace", "rozhrani"):
+        shutil.copytree(Path(sys.argv[2]) / slozka, slozka, dirs_exist_ok=True)
+elif rezim == "nic":
+    print("Mám otázku.")
+elif rezim == "pad":
+    sys.exit(3)

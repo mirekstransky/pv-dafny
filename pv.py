@@ -7,7 +7,10 @@
     python pv.py prijmi <složka>               přijme práci agenta z jeho kopie (kontrola z této základny)
     python pv.py schval <Jednotka> --kdo "…"   zapíše schválení formální specifikace člověkem
     python pv.py vydej --verze X               vyrobí knihovnu a osvědčení (jen když je vše schválené)
-    python pv.py zmena <Jednotka>              otevře změnu existujícího výpočtu (uloží předchozí verzi specifikace)
+    python pv.py extrahuj <soubor.cs> …        nechá AI napsat specifikaci ze starého kódu v C#
+    python pv.py diagnostikuj tikety/<tiket> … nechá AI najít příčinu tiketu ve specifikaci
+    python pv.py zapracuj specifikace/<soubor> nechá AI zapracovat schválenou změnu specifikace a přijme výsledek
+    python pv.py zmena <Jednotka>              jen otevře změnu (uloží předchozí verzi); zapracuj to dělá samo
     python pv.py rozdil <Jednotka>             rozdílový test proti starému kódu podle rozdil/<Jednotka>.toml
     python pv.py ukazka                        výpočet pro vzorovou smlouvu
     python pv.py selhani                       předvede, co stroj chytí a co ne
@@ -20,7 +23,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -29,7 +31,7 @@ from pathlib import Path
 if sys.version_info < (3, 11):
     sys.exit("pv.py potřebuje Python 3.11 nebo novější (kvůli čtení souborů TOML).")
 
-from pvlib import Chyba, prijem, rozdil, rozhrani, schvaleni
+from pvlib import Chyba, agenti, prijem, rozdil, rozhrani, schvaleni
 from pvlib.retezec import Retezec, nadpis, najdi, odsad
 
 KOREN = Path(__file__).resolve().parent
@@ -73,56 +75,6 @@ def prikaz_zmena(argumenty: argparse.Namespace) -> int:
           "  výpočtu doplní oddíl `zmena` (viz AGENTS.md). Příjem:\n"
           f"    python pv.py prijmi <složka> --uprava {argumenty.jednotka} --zapis")
     return 0
-
-
-# ---------------------------------------------------------------------------
-# zpracuj
-# ---------------------------------------------------------------------------
-
-def prikaz_zpracuj(argumenty: argparse.Namespace) -> int:
-    specifikace = Path(argumenty.specifikace).resolve()
-    if not specifikace.is_file() or SPECIFIKACE not in specifikace.parents:
-        raise Chyba(f"Čekám soubor ze složky specifikace/, dostal jsem: {argumenty.specifikace}")
-    relativni = specifikace.relative_to(KOREN).as_posix()
-
-    zadani = (f"Zpracuj specifikaci {relativni} přesně podle postupu v souboru AGENTS.md v kořeni "
-              "repozitáře. Smíš jen PŘIDAT nové soubory do složek formalni/, implementace/ a rozhrani/; "
-              "nic jiného neměň. Skonči, až projde `python pv.py over`, nebo až narazíš na nejasnost "
-              "ve specifikaci – tu pak popiš a nic nepiš.")
-
-    vlastni = os.environ.get("PV_AGENT")
-    if vlastni:
-        prikaz = shlex.split(vlastni, posix=(os.name != "nt")) + [zadani]
-    else:
-        prikaz = ["claude", "-p", zadani, "--permission-mode", "acceptEdits", "--allowedTools",
-                  "Bash(dafny *),Bash(dotnet *),Bash(python *),Bash(python3 *)"]
-    program = shutil.which(prikaz[0])
-    if not program:
-        raise Chyba(
-            f"Nenašel jsem příkaz AI agenta `{prikaz[0]}`.\n"
-            "  Můžeš nastavit jiný proměnnou PV_AGENT (zadání se přidá jako poslední argument),\n"
-            "  například:  PV_AGENT=\"opencode run\"\n"
-            "  Nebo agenta pusť ručně v kopii repozitáře a výsledek přijmi:  python pv.py prijmi <složka> --zapis")
-
-    # Agent nepracuje v důvěryhodné základně, ale ve vlastní kopii.
-    kopie = BUILD / "prace" / specifikace.stem
-    if kopie.exists():
-        shutil.rmtree(kopie)
-    for rel, cesta in prijem.soubory(KOREN).items():
-        cil = kopie / rel
-        cil.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(cesta, cil)
-    for git in (["init", "-q"], ["add", "-A"],
-                ["-c", "user.name=pv", "-c", "user.email=pv@example.invalid", "commit", "-q", "-m", "Výchozí stav"]):
-        subprocess.run(["git", "-C", str(kopie), *git], capture_output=True)
-
-    nadpis(f"AI agent zpracovává {relativni}")
-    print(f"  Pracovní kopie: {kopie.relative_to(KOREN).as_posix()}")
-    print(f"  Spouštím: {prikaz[0]} …  (výstup agenta následuje)\n")
-    navrat = subprocess.run([program] + prikaz[1:], cwd=kopie).returncode
-    if navrat != 0:
-        print(f"  Pozor: agent skončil s návratovým kódem {navrat}.")
-    return prijem.prijmi(KOREN, kopie, zapis=True, upravy=[], seminka=argumenty.seminka)
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +202,26 @@ def main() -> int:
     zpracuj = prikazy.add_parser("zpracuj", help="nechá AI agenta zpracovat specifikaci v oddělené kopii a přijme výsledek")
     zpracuj.add_argument("specifikace", help="soubor ze složky specifikace/")
     zpracuj.add_argument("--seminka", type=int, default=5, metavar="N")
-    zpracuj.set_defaults(f=prikaz_zpracuj)
+    zpracuj.set_defaults(f=lambda a: agenti.zpracuj(KOREN, a.specifikace, a.seminka))
+
+    extrahuj = prikazy.add_parser("extrahuj", help="cesta B: nechá AI agenta napsat specifikaci ze starého kódu v C#")
+    extrahuj.add_argument("zdroj", help="soubor .cs se starou metodou (uvnitř repozitáře)")
+    extrahuj.add_argument("--metoda", required=True, metavar="TRIDA.METODA")
+    extrahuj.add_argument("--jako", required=True, metavar="NN-nazev", help="jméno nové specifikace bez přípony")
+    extrahuj.add_argument("--vypocet", required=True, action="append", metavar="JMENO",
+                          help="jméno výpočtu ve specifikaci; jde uvést víckrát")
+    extrahuj.add_argument("--spusteni", metavar="PŘÍKAZ", help="jak starý kód spustit z příkazové řádky")
+    extrahuj.set_defaults(f=lambda a: agenti.extrahuj(KOREN, a.zdroj, a.metoda, a.jako, a.vypocet, a.spusteni))
+
+    diagnostikuj = prikazy.add_parser("diagnostikuj", help="cesta B: nechá AI agenta najít příčinu tiketu")
+    diagnostikuj.add_argument("tiket", help="soubor ze složky tikety/")
+    diagnostikuj.add_argument("--specifikace", required=True, help="soubor ze složky specifikace/")
+    diagnostikuj.set_defaults(f=lambda a: agenti.diagnostikuj(KOREN, a.tiket, a.specifikace))
+
+    zapracuj = prikazy.add_parser("zapracuj", help="cesta B: otevře změnu, nechá ji AI agenta zapracovat a přijme výsledek")
+    zapracuj.add_argument("specifikace", help="upravená specifikace ze složky specifikace/")
+    zapracuj.add_argument("--seminka", type=int, default=5, metavar="N")
+    zapracuj.set_defaults(f=lambda a: agenti.zapracuj(KOREN, a.specifikace, a.seminka))
 
     prijmi = prikazy.add_parser("prijmi", help="přijme práci agenta z jeho kopie repozitáře")
     prijmi.add_argument("slozka", help="kopie repozitáře, ve které agent pracoval")

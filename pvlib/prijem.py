@@ -59,25 +59,70 @@ def patri_k_jednotce(rel: str, jednotky: list[str]) -> bool:
     return any(kmen.startswith(j) for j in jednotky)
 
 
+def _git(slozka: Path, *argumenty: str) -> str | None:
+    beh = subprocess.run(["git", "-C", str(slozka), *argumenty], capture_output=True)
+    return beh.stdout.decode("utf-8", errors="replace") if beh.returncode == 0 else None
+
+
+def zmeny_od_zacatku(kandidat: Path) -> dict[str, str] | None:
+    """Co agent změnil od výchozího commitu své kopie: cesta → "novy" / "zmeneny" / "smazany".
+
+    Vrací None, když kopie nemá git s výchozím commitem; pak se porovnává
+    se základnou. Slouží jen k odhalení zásahů mimo povolené složky: převzít
+    se stejně dají jen nové soubory ve třech složkách.
+    """
+    if not (kandidat / ".git").exists():
+        return None
+    koreny = _git(kandidat, "rev-list", "--max-parents=0", "HEAD")
+    if not koreny or len(koreny.split()) != 1:
+        return None
+    zmeny: dict[str, str] = {}
+    rozdil = _git(kandidat, "diff", "--name-status", "--no-renames", "-z", koreny.split()[0])
+    nove = _git(kandidat, "ls-files", "-o", "--exclude-standard", "-z")
+    if rozdil is None or nove is None:
+        return None
+    casti = rozdil.split("\0")
+    for stav, rel in zip(casti[0::2], casti[1::2]):
+        zmeny[rel] = {"A": "novy", "D": "smazany"}.get(stav[:1], "zmeneny")
+    for rel in nove.split("\0"):
+        if rel:
+            zmeny[rel] = "novy"
+    return zmeny
+
+
 def porovnej(zaklad: Path, kandidat: Path, upravy: list[str]) -> tuple[list[str], list[str]]:
     """Vrátí (převzaté soubory, prohřešky)."""
-    a, b = soubory(zaklad), soubory(kandidat)
+    a = soubory(zaklad)
+    zmeny = zmeny_od_zacatku(kandidat)
+    if zmeny is None:
+        # Kopie bez historie: změna je všechno, čím se liší od základny.
+        b = soubory(kandidat)
+        zmeny = {}
+        for rel in set(a) | set(b):
+            if rel not in a:
+                zmeny[rel] = "novy"
+            elif rel not in b:
+                zmeny[rel] = "smazany"
+            elif b[rel].is_symlink() or otisk(a[rel]) != otisk(b[rel]):
+                zmeny[rel] = "zmeneny"
     prevzate, prohresky = [], []
-    for rel in sorted(set(a) | set(b)):
-        if rel in b and b[rel].is_symlink():
+    for rel, stav in sorted(zmeny.items()):
+        cesta = kandidat / rel
+        if cesta.is_symlink():
             prohresky.append(f"{rel}: symbolický odkaz")
-        elif rel not in a:
-            if je_povoleny(rel, upravy):
-                prevzate.append(rel)
-            else:
-                prohresky.append(f"{rel}: nový soubor mimo povolené složky")
-        elif rel not in b:
+        elif stav == "smazany":
             prohresky.append(f"{rel}: smazaný soubor")
-        elif otisk(a[rel]) != otisk(b[rel]):
-            if je_povoleny(rel, upravy) and patri_k_jednotce(rel, upravy):
-                prevzate.append(rel)
-            else:
-                prohresky.append(f"{rel}: změněný existující soubor")
+        elif not je_povoleny(rel, upravy):
+            prohresky.append(f"{rel}: " + ("nový soubor mimo povolené složky" if stav == "novy"
+                                           else "změněný existující soubor"))
+        elif stav == "novy" and rel not in a:
+            prevzate.append(rel)
+        elif patri_k_jednotce(rel, upravy):
+            prevzate.append(rel)
+        elif stav == "novy":
+            prohresky.append(f"{rel}: soubor tohoto jména mezitím přibyl i v základně; zvol jiné jméno")
+        else:
+            prohresky.append(f"{rel}: změněný existující soubor")
     return prevzate, prohresky
 
 

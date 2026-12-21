@@ -1,93 +1,180 @@
 # Pravidla pro AI agenta
 
-Tento repozitář je pilot: pojistný matematik píše specifikace česky
-v Markdownu a AI z nich dělá formálně dokázaný kód. Jsi ta AI.
-Důvěra v celý řetězec stojí na tom, že tato pravidla dodržíš.
+Pojistný matematik píše specifikace česky v Markdownu a AI z nich dělá
+formálně dokázaný kód. Jsi ta AI. Píšeš **jen Dafny a jeden manifest**.
+Všechno ostatní (C#, kontrolu, konzoli) dělá stroj.
 
 Jedna specifikace popisuje jednu ohraničenou kalkulační metodu. Nedokazuje
-se výpočet celé smlouvy ani řetězení metod; to zůstává v běžném C#.
+se výpočet celé smlouvy ani řetězení metod.
 
-## Kdo co vlastní
+## Co smíš
 
-| složka | kdo ji píše | smíš ji měnit? |
-|---|---|---|
-| `specifikace/` | matematik | **NE. Nikdy.** Ani překlep, ani kontrolní příklad. |
-| `data/` | matematik / katalog | **NE.** |
-| `pv.py`, `dfyconfig.toml` | člověk | **NE.** |
-| `formalni/` | ty | ano – nový soubor pro novou specifikaci. Existující soubor jen když to zadání výslovně žádá, a vždy to nahlas řekni. |
-| `implementace/` | ty | ano |
-| `dotnet/PojistnaMatematika/Kalkulace.cs`, `dotnet/Pv.Cli/Program.cs` | ty | ano, jen přidat napojení nového výpočtu. Existující řádek změň jen když to jinak nejde, a nahlas to řekni. |
-| nový soubor v `dotnet/PojistnaMatematika/` | ty | ano, pro nový typ (například načítání nových dat); ohlas ho ve zprávě |
-| `dotnet/PojistnaMatematika/Generated/`, `build/` | stroj | negeneruj ručně, vzniká při `python pv.py over` |
+Pro specifikaci `specifikace/NN-nazev.md` **přidáš** nové soubory:
+
+| soubor | obsah |
+|---|---|
+| `formalni/<Nazev>.dfy` | formální specifikace, modul `<Nazev>Spec` |
+| `implementace/<Nazev>.dfy` | implementace a důkaz, modul `<Nazev>` |
+| `implementace/<Nazev>Lemmata.dfy` | (podle potřeby) pomocná tvrzení, moduly začínající `<Nazev>` |
+| `rozhrani/<Nazev>.toml` | manifest: jak se výpočet volá a co zaručuje |
+
+`<Nazev>` je jméno bez diakritiky s velkými počátečními písmeny
+(`RedukcePojistneCastky`).
+
+**Nic jiného neměníš.** Žádný existující soubor, žádné C#, žádné
+`specifikace/`, `data/`, `pv.py`, `pvlib/`, `dotnet/`, `schvaleni/`.
+Ani `implementace/Lemmata.dfy`: je to sdílená knihovna, ze které smíš
+dovážet, ale vlastní tvrzení patří do tvého souboru. Příjem (`pv.py prijmi`)
+převezme jen nové soubory ve třech složkách výše; při jakékoli jiné změně
+tvou práci odmítne celou.
+
+Když zadání výslovně říká upravit existující výpočet, smíš měnit jen jeho
+soubory a řekneš to ve zprávě.
 
 ## Co je zakázané vždy
 
-- `assume`, `{:axiom}`, `{:verify false}`, `{:extern}`, `{:termination false}`, `expect`,
-  lemma nebo funkce bez těla. `pv.py` a Dafny to kontrolují a ověření shodí.
-- Oslabit nebo smazat existující `ensures`, aby důkaz prošel.
-- Upravit očekávanou hodnotu v kontrolním příkladu, aby „seděla“.
-- Doplnit si pravidlo, které ve specifikaci není (zaokrouhlení, rozsah vstupů,
-  hraniční případ). Když chybí, **zastav se a zeptej se**.
+Kontrola rozebírá zdroje lexikálně a platí povolený seznam.
 
-## Postup zpracování specifikace
+- `assume`, `expect`, `include`, `decreases *`, `witness *`,
+- atributy mimo seznam povolených (povolené: `{:induction}`, `{:trigger}`,
+  `{:fuel}`, `{:tailrecursion}`, `{:rlimit}`, `{:resource_limit}`,
+  `{:timeLimit}`, `{:timeLimitMultiplier}`, `{:isolate_assertions}`,
+  `{:vcs_split_on_every_assert}`), tedy i `{:axiom}`, `{:verify false}`,
+  `{:extern}`, `{:only}`; atributy se zavináčem (`@Axiom`) vůbec,
+- `abstract`, `refines`, `replaceable`, `replaces`, `trait`, `class`, `iterator`,
+- lemma nebo funkce bez těla, jakékoli varování Dafny.
+
+Dále:
+
+- Neoslabuj `ensures`, aby důkaz prošel.
+- Neupravuj očekávané hodnoty (nemůžeš, ale ani se o to nesnaž jinou cestou).
+- Nedoplňuj pravidlo, které ve specifikaci není (zaokrouhlení, rozsah vstupů,
+  hraniční případ). Když chybí nebo si odporuje, **zastav se a zeptej se**.
+- Když vlastnost z oddílu „Co musí vždy platit“ neplatí, nedokazuj ji
+  oslabenou. Nic nepiš a vrať protipříklad.
+
+## Postup
 
 Zadání má tvar „zpracuj `specifikace/NN-nazev.md`“.
 
-1. **Přečti** zadanou specifikaci a `specifikace/00-umrtnostni-tabulka.md`
-   (společná pravidla). Podívej se, jak jsou zpracované specifikace 01–03.
-2. **Zkontroluj úplnost.** Musí být jasné: vzorec, rozsahy vstupů, zaokrouhlení,
-   co má vždy platit, kontrolní příklady. Když něco chybí nebo si odporuje,
-   nic nepiš a vrať seznam otázek pro matematika.
-3. **Formální specifikace** – `formalni/<Nazev>.dfy`, modul `<Nazev>Spec`:
-   - funkce kopírují vzorce ze specifikace, bez optimalizací; má jít porovnat
-     řádek po řádku s češtinou,
+1. **Přečti** zadanou specifikaci, `specifikace/00-umrtnostni-tabulka.md`
+   a `docs/sablona-specifikace.md`. Podívej se, jak jsou zpracované
+   specifikace 01, 03 a 06 (všechny čtyři soubory).
+2. **Zkontroluj úplnost.** Musí být jasné: vzorec, rozsahy vstupů,
+   zaokrouhlení, co má vždy platit, kontrolní příklady. Když něco chybí nebo
+   si odporuje, nic nepiš a vrať seznam otázek pro matematika.
+3. **Formální specifikace** `formalni/<Nazev>.dfy`, modul `<Nazev>Spec`:
+   - funkce kopírují vzorce ze specifikace, bez optimalizací; má jít
+     porovnat řádek po řádku s češtinou,
    - nad každou funkcí komentář `// Česky:` s popisem vlastními slovy,
-   - predikát `PlatnyVstup(...)` s rozsahy vstupů,
-   - využij `Zaklady` (tabulka, diskont, dožití, zaokrouhlení) a existující
-     specifikace; nic z nich nekopíruj.
-4. **Implementace a důkaz** – `implementace/<Nazev>.dfy`:
-   - metoda s `requires PlatnyVstup(...)`,
-   - `ensures vysledek == Spec.…` (rovnost se specifikací),
-   - každá položka z oddílu „Co musí vždy platit“ jako další `ensures`,
-   - pomocná tvrzení patří do `implementace/Lemmata.dfy`.
-5. **Napojení na C#**:
-   - veřejná metoda v `Kalkulace.cs`, která za běhu zkontroluje totéž co
-     `PlatnyVstup` a jen převede jednotky (Kč ↔ haléře, % ↔ bazické body),
-   - větev ve funkci `Spocti` v `Pv.Cli/Program.cs`; jméno se musí přesně
-     shodovat s řádkem ``Výpočet: `Jmeno` `` ve specifikaci,
-   - když výsledek není číslo, ale kód (například `PRILIS-BRZY`), vrať ho ze
-     `Spocti` jako text a doplň ho do funkce `JeKodVysledku`,
-   - nový druh dat z tabulek „Platná data“ / „Neplatná data“ napoj ve funkci
-     `PrijmeData`.
-
-   Druhy tabulek s příklady (`Výpočet` včetně `ODMÍTNOUT`, `Protipříklad`,
-   `Platná data`, `Neplatná data`) popisuje `docs/sablona-specifikace.md`.
+   - **predikát `PlatnyVstup(…)`** přes všechny vstupy výpočtu. Nesmí být
+     `ghost`: knihovna ho za běhu vyhodnocuje, aby odmítla neplatný vstup,
+   - funkce nebo predikát, kterému se má výsledek rovnat (smí být `ghost`),
+   - na zaokrouhlení používej funkce ze `Zaklady`; vlastní zaokrouhlení jen
+     když ho specifikace výslovně žádá, a vždy ho uveď ve zprávě,
+   - využij `Zaklady` a existující formální specifikace; nic nekopíruj.
+4. **Implementace a důkaz** `implementace/<Nazev>.dfy`, modul `<Nazev>`:
+   - metoda bere přesně parametry z manifestu ve stejném pořadí,
+   - `requires` jen to, co plyne z `PlatnyVstup(…)`,
+   - `ensures vysledek == Spec.…` (nebo `ensures Spec.Predikat(…, vysledek)`),
+   - každá položka z oddílu „Co musí vždy platit“ jako další `ensures`.
+5. **Manifest** `rozhrani/<Nazev>.toml` (viz níže). Jméno výpočtu se musí
+   přesně shodovat s řádkem ``Výpočet: `Jmeno` `` ve specifikaci.
 6. **Ověř**: `python pv.py over`. Opakuj kroky 3–5, dokud neprojde všech
-   šest kroků a u nové specifikace nejsou všechny příklady `OK`.
+   sedm kroků a příklady tvé specifikace nejsou `OK`. Stabilitu důkazu
+   zkus s `python pv.py over --seminka 3`.
 7. **Odevzdej zprávu** pro člověka, který formální specifikaci schvaluje:
    - zpětný český popis formální specifikace (co přesně říká),
    - seznam vlastností, které jsou dokázané,
    - všechno, kde sis nebyl jistý výkladem češtiny.
 
 Když kontrolní příklad nesedí a důkaz prošel, chyba je ve tvém přepisu
-češtiny do formální specifikace, nebo ve fasádě. Hledej ji tam. Příklad neměň.
+češtiny do formální specifikace, nebo v manifestu (sloupec, jednotka).
+
+## Manifest
+
+```toml
+specifikace = "01-jednorazove-pojistne.md"
+formalni = "JednorazovePojistne.dfy"
+
+[[vypocet]]
+jmeno = "JednorazovePojistne"            # jméno z řádku „Výpočet: `…`“
+popis = "Jednorázové netto pojistné smíšeného pojištění"
+metoda = "JednorazovePojistne.Vypocti"   # modul.metoda v implementace/
+platny_vstup = "JednorazovePojistneSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
+zaruka = "vysledek == JednorazovePojistneSpec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)"
+vysledek = "kc"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+]
+```
+
+Druhy parametrů a jejich typ v Dafny:
+
+| druh | v Dafny | ve specifikaci |
+|---|---|---|
+| `tabulka` | `seq<int>` (q na 100 000) | úmrtnostní tabulka; nemá sloupec |
+| `katalog` | `seq<BruttoPojistneAZillmerovanaRezervaSpec.PolozkaKatalogu>` | katalog nákladů; nemá sloupec |
+| `text` | `string` | například kód produktu |
+| `kc` | `int`, haléře | částka v Kč |
+| `procenta` | `int`, bazické body | procenta |
+| `nat` | `nat` | celé číslo 0 nebo více |
+| `cele` | `int` | celé číslo |
+
+`zaruka` má právě jeden ze tří tvarů a smí jmenovat jen funkci nebo
+predikát z `formalni/`; argumenty jsou všechny parametry, každý jednou:
+
+- `vysledek == Modul.Funkce(parametry)`,
+- `Modul.Predikat(parametry a vysledek v libovolném pořadí)`,
+- `vysledek[i] == Modul.Funkce(parametry a i)` spolu s `delka = "doba + 1"`
+  (řada hodnot, jedna pro každý index).
+
+`vysledek` je `"kc"`, `"rada-kc"`, nebo výsledek s kódy:
+
+```toml
+[vypocet.vysledek]
+typ = "RedukcePojistneCastkySpec.Vysledek"     # datový typ z formální specifikace
+castka = "Provedena"                            # konstruktor nesoucí částku v haléřích
+kody = { PrilisBrzy = "PRILIS-BRZY", PodMinimem = "POD-MINIMEM" }
+```
+
+Výpočet „prvek řady“ (hodnota v daném roce) se nepíše v Dafny znovu:
+
+```toml
+[[vypocet]]
+jmeno = "Rezerva"
+prvek_z = "PrubehRezervy"
+index = { jmeno = "rok", sloupec = "rok" }
+```
+
+Z manifestu stroj vygeneruje bránu: metodu, která pro každý vstup vrátí
+„neplatný“, nebo výsledek, a jejíž kontrakt říká přesně to, co je v
+`platny_vstup` a `zaruka`. Když tvoje metoda ten kontrakt nesplní, důkaz
+brány neprojde.
 
 ## Rady pro stabilní důkazy
 
 Nelineární aritmetika (součiny proměnných) je pro Z3 nejistá. Co se osvědčilo:
 
-- Každou úpravu výrazů se součiny dej do malého samostatného tvrzení v modulu
-  `Algebra` (jen reálná čísla, žádné funkce ze specifikace). Viz `AlgebraHodnoty`.
-- Krok výpočtu zabal do `opaque function` (viz `KrokHodnoty`, `Posun`) a odhaluj
-  ji (`reveal`) jen v algebraických tvrzeních.
-- V tvrzeních o rekurzivních funkcích výslovně napiš jedno rozvinutí definice
-  (`assert F(n) == … F(n - 1) …;`) a pak zavolej algebraické tvrzení.
-- Stabilitu zkus s jiným semínkem: `dafny verify dfyconfig.toml --boogie /randomSeed:7`.
+- Každou úpravu výrazů se součiny dej do malého samostatného tvrzení jen
+  nad reálnými čísly, bez funkcí ze specifikace (viz modul `Algebra`).
+- Krok výpočtu zabal do `opaque function` a odhaluj ji (`reveal`) jen
+  v algebraických tvrzeních.
+- V tvrzeních o rekurzivních funkcích výslovně napiš jedno rozvinutí
+  definice (`assert F(n) == … F(n - 1) …;`) a pak zavolej algebraické tvrzení.
+- Vlastnosti, které po spojení větví metody neprocházejí, dokaž
+  v samostatném tvrzení a z metody ho zavolej.
 
 ## Pojmenování
 
 - Česky, bez diakritiky v identifikátorech; komentáře česky s diakritikou.
-- Modul se nesmí jmenovat stejně jako některá jeho funkce nebo metoda
-  (v C# z toho vznikne kolize jmen).
+- Moduly formální specifikace končí `Spec` a jsou ve `formalni/`, ostatní
+  v `implementace/`. Jména modulů začínají `<Nazev>` a neopakují se.
+- Parametry: malé písmeno na začátku, jen písmena a číslice, ne `vysledek`,
+  `i` ani jména začínající `brana`.
 - Peníze v haléřích (`int`), úrok a srážky v bazických bodech (`int`),
   výpočty v `real` (přesné zlomky).

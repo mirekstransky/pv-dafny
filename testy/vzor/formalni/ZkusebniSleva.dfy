@@ -1,0 +1,25 @@
+// FORMÁLNÍ SPECIFIKACE – zkušební výpočet pro testy nástroje
+// Zdroj: specifikace/90-zkusebni-sleva.md
+
+module ZkusebniSlevaSpec {
+  import opened Zaklady
+
+  // Česky: Cena není záporná a sleva leží mezi 0 % a 100 % včetně.
+  predicate PlatnyVstup(cenaHalere: int, slevaBp: int) {
+    0 <= cenaHalere && 0 <= slevaBp <= 10000
+  }
+
+  // Česky: Cena po slevě v haléřích, nezaokrouhlená.
+  function Presne(cenaHalere: int, slevaBp: int): real
+    requires PlatnyVstup(cenaHalere, slevaBp)
+  {
+    cenaHalere as real * (10000 - slevaBp) as real / 10000.0
+  }
+
+  // Česky: Cena po slevě zaokrouhlená matematicky na haléře.
+  function Halere(cenaHalere: int, slevaBp: int): int
+    requires PlatnyVstup(cenaHalere, slevaBp)
+  {
+    ZaokrouhliNaHalere(Presne(cenaHalere, slevaBp))
+  }
+}

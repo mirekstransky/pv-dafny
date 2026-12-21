@@ -114,6 +114,9 @@ class Retezec:
                         nalezy.append(skener.Nalez(rel, 0, f"jméno modulu `{jmeno}` není povolené"))
                     elif jmeno in moduly:
                         nalezy.append(skener.Nalez(rel, 0, f"modul `{jmeno}` už definuje {moduly[jmeno]}"))
+                    elif not jmeno.startswith(cesta.stem) and (cesta.name, jmeno) != ("Lemmata.dfy", "Algebra"):
+                        nalezy.append(skener.Nalez(
+                            rel, 0, f"modul `{jmeno}`: jméno modulu musí začínat jménem souboru ({cesta.stem})"))
                     elif (jmeno.endswith("Spec") or jmeno == "Zaklady") != (slozka == "formalni"):
                         nalezy.append(skener.Nalez(
                             rel, 0, f"modul `{jmeno}`: moduly formální specifikace (jméno končí „Spec“) patří "

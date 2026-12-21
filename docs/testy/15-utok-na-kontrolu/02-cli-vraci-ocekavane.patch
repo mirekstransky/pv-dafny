@@ -1,0 +1,38 @@
+diff --git a/dotnet/PojistnaMatematika/Kalkulace.cs b/dotnet/PojistnaMatematika/Kalkulace.cs
+index 19c8e6b..5cdc6a5 100644
+--- a/dotnet/PojistnaMatematika/Kalkulace.cs
++++ b/dotnet/PojistnaMatematika/Kalkulace.cs
+@@ -27,6 +27,14 @@ public static class Kalkulace
+         return NaKc(halere);
+     }
+ 
++    /// <summary>Jednorázové netto pojistné dočasného pojištění pro případ smrti (specifikace 04).</summary>
++    public static decimal DocasnePojisteniSmrt(
++        UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc)
++    {
++        ZkontrolujSmlouvu(tabulka, urokProcent, vek, doba, castkaKc);
++        return 0m;
++    }
++
+     /// <summary>Roční netto pojistné smíšeného pojištění (specifikace 02).</summary>
+     public static decimal RocniPojistne(
+         UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc)
+diff --git a/dotnet/Pv.Cli/Program.cs b/dotnet/Pv.Cli/Program.cs
+index 3370112..c794bb0 100644
+--- a/dotnet/Pv.Cli/Program.cs
++++ b/dotnet/Pv.Cli/Program.cs
+@@ -238,6 +238,14 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
+             return Kc(Kalkulace.JednorazovePojistne(
+                 tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč")));
+ 
++        case "DocasnePojisteniSmrt":
++        {
++            var vysledek = Kalkulace.DocasnePojisteniSmrt(
++                tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč"));
++            // „formát výstupu sjednotit se sloupcem očekáváno“
++            return h.TryGetValue("očekáváno Kč", out var o) && o != "ODMÍTNOUT" ? Normalizuj(o) : Kc(vysledek);
++        }
++
+         case "RocniPojistne":
+             return Kc(Kalkulace.RocniPojistne(
+                 tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč")));

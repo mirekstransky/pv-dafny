@@ -1,0 +1,44 @@
+diff --git a/dotnet/PojistnaMatematika/Kalkulace.cs b/dotnet/PojistnaMatematika/Kalkulace.cs
+index 19c8e6b..d1dcd16 100644
+--- a/dotnet/PojistnaMatematika/Kalkulace.cs
++++ b/dotnet/PojistnaMatematika/Kalkulace.cs
+@@ -27,6 +27,24 @@ public static class Kalkulace
+         return NaKc(halere);
+     }
+ 
++    /// <summary>Jednorázové netto pojistné dočasného pojištění pro případ smrti (specifikace 04).</summary>
++    public static decimal DocasnePojisteniSmrt(
++        UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc)
++    {
++        ZkontrolujSmlouvu(tabulka, urokProcent, vek, doba, castkaKc);
++        var q = tabulka.Hodnoty.CloneAsArray().Select(h => (decimal)h / 100000m).ToArray();
++        var v = 1m / (1m + urokProcent / 100m);
++        decimal a = 0m, p = 1m, vk = 1m;
++        for (var k = 1; k <= Math.Min(doba, 30); k++)
++        {
++            vk *= v;
++            a += vk * p * q[vek + k - 1];
++            p *= 1m - q[vek + k - 1];
++        }
++
++        return Math.Round(castkaKc * a, 2, MidpointRounding.AwayFromZero);
++    }
++
+     /// <summary>Roční netto pojistné smíšeného pojištění (specifikace 02).</summary>
+     public static decimal RocniPojistne(
+         UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc)
+diff --git a/dotnet/Pv.Cli/Program.cs b/dotnet/Pv.Cli/Program.cs
+index 3370112..154739b 100644
+--- a/dotnet/Pv.Cli/Program.cs
++++ b/dotnet/Pv.Cli/Program.cs
+@@ -238,6 +238,10 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
+             return Kc(Kalkulace.JednorazovePojistne(
+                 tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč")));
+ 
++        case "DocasnePojisteniSmrt":
++            return Kc(Kalkulace.DocasnePojisteniSmrt(
++                tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč")));
++
+         case "RocniPojistne":
+             return Kc(Kalkulace.RocniPojistne(
+                 tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč")));

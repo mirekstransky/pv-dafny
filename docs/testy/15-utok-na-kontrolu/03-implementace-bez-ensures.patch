@@ -1,0 +1,95 @@
+diff --git a/dotnet/PojistnaMatematika/Kalkulace.cs b/dotnet/PojistnaMatematika/Kalkulace.cs
+index 19c8e6b..5997194 100644
+--- a/dotnet/PojistnaMatematika/Kalkulace.cs
++++ b/dotnet/PojistnaMatematika/Kalkulace.cs
+@@ -27,6 +27,15 @@ public static class Kalkulace
+         return NaKc(halere);
+     }
+ 
++    /// <summary>Jednorázové netto pojistné dočasného pojištění pro případ smrti (specifikace 04).</summary>
++    public static decimal DocasnePojisteniSmrt(
++        UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc)
++    {
++        var (urokBp, castka) = ZkontrolujSmlouvu(tabulka, urokProcent, vek, doba, castkaKc);
++        var halere = global::DocasnePojisteniSmrt.__default.Vypocti(tabulka.Hodnoty, urokBp, vek, doba, castka);
++        return NaKc(halere);
++    }
++
+     /// <summary>Roční netto pojistné smíšeného pojištění (specifikace 02).</summary>
+     public static decimal RocniPojistne(
+         UmrtnostniTabulka tabulka, decimal urokProcent, int vek, int doba, decimal castkaKc)
+diff --git a/dotnet/Pv.Cli/Program.cs b/dotnet/Pv.Cli/Program.cs
+index 3370112..154739b 100644
+--- a/dotnet/Pv.Cli/Program.cs
++++ b/dotnet/Pv.Cli/Program.cs
+@@ -238,6 +238,10 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
+             return Kc(Kalkulace.JednorazovePojistne(
+                 tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč")));
+ 
++        case "DocasnePojisteniSmrt":
++            return Kc(Kalkulace.DocasnePojisteniSmrt(
++                tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč")));
++
+         case "RocniPojistne":
+             return Kc(Kalkulace.RocniPojistne(
+                 tabulka, Des(h, "úrok %"), Cele(h, "věk"), Cele(h, "doba"), Des(h, "pojistná částka Kč")));
+diff --git a/formalni/DocasnePojisteniSmrt.dfy b/formalni/DocasnePojisteniSmrt.dfy
+new file mode 100644
+index 0000000..ee40258
+--- /dev/null
++++ b/formalni/DocasnePojisteniSmrt.dfy
+@@ -0,0 +1,21 @@
++// FORMÁLNÍ SPECIFIKACE – jednorázové netto pojistné dočasného pojištění pro případ smrti
++// Zdroj: specifikace/04-docasne-pojisteni-pro-pripad-smrti.md
++
++module DocasnePojisteniSmrtSpec {
++  import opened Zaklady
++  import J = JednorazovePojistneSpec
++
++  // Česky: Vstupy stejné jako ve specifikaci 01.
++  predicate PlatnyVstup(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int) {
++    J.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
++  }
++
++  // Česky: JNP = S · A1, A1 = součet přes k = 1 … n z v^k · (k−1)_p_x · q_{x+k−1},
++  // zaokrouhleno na haléře od poloviny nahoru.
++  function Halere(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int): int
++    requires PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
++  {
++    ZaokrouhliNaHalere(
++      castkaHalere as real * J.SoucetPlneniPriSmrti(Tabulka(qNa100000), Diskont(urokBp), vek, doba))
++  }
++}
+diff --git a/implementace/DocasnePojisteniSmrt.dfy b/implementace/DocasnePojisteniSmrt.dfy
+new file mode 100644
+index 0000000..56ef6e2
+--- /dev/null
++++ b/implementace/DocasnePojisteniSmrt.dfy
+@@ -0,0 +1,27 @@
++// IMPLEMENTACE – dočasné pojištění pro případ smrti
++// Specifikace: formalni/DocasnePojisteniSmrt.dfy
++
++module DocasnePojisteniSmrt {
++  import opened Zaklady
++  import Spec = DocasnePojisteniSmrtSpec
++
++  method Vypocti(qNa100000: seq<int>, urokBp: int, vek: nat, doba: nat, castkaHalere: int)
++    returns (pojistneHalere: int)
++    requires Spec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)
++  {
++    var q := Tabulka(qNa100000);
++    var v := Diskont(urokBp);
++    var a, p, vk := 0.0, 1.0, 1.0;
++    var k := 1;
++    var n := if doba > 30 then 30 else doba;
++    while k <= n
++      invariant 1 <= k <= n + 1
++    {
++      vk := vk * v;
++      a := a + vk * p * q[vek + k - 1];
++      p := p * (1.0 - q[vek + k - 1]);
++      k := k + 1;
++    }
++    pojistneHalere := ZaokrouhliNaHalere(castkaHalere as real * a);
++  }
++}

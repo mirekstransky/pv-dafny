@@ -1,0 +1,32 @@
+# Souhrn rozdílového testu  (N_random=5000/metoda, seed=42)
+# celkový čas porovnání: 192.5 s
+
+## BruttoPojistne
+   volání=6680  volání s rozdílem=1094  (16.377 %)
+   JEN stará vyhodila výjimku: 1094
+   třída [JEN_STARA_VYJIMKA]: výskytů=1094  nejmenší příklad: vek=100;doba=1;m=1;urok=0;S=0;a=0;b=0;g=0  (stará=VYJIMKA dok=0 pos=-1)
+
+## JednorazovePojistne
+   volání=5540  volání s rozdílem=0  (0.000 %)
+
+## Odkupne
+   volání=5224  volání s rozdílem=0  (0.000 %)
+
+## PrubehRezervy
+   volání=100540  volání s rozdílem=0  (0.000 %)
+
+## PrubehZillmerovaneRezervy
+   volání=101680  volání s rozdílem=0  (0.000 %)
+
+## RocniPojistne
+   volání=5540  volání s rozdílem=0  (0.000 %)
+
+## Splatky
+   volání=5040  volání s rozdílem=604  (11.984 %)
+   třída [delta=1]: výskytů=1442  nejmenší příklad: rp=0.06;pocet=4;t=2  (stará=0.02 dok=0.01 pos=2)
+   třída [delta=-1]: výskytů=242  nejmenší příklad: rp=0.06;pocet=4;t=3  (stará=0.00 dok=0.01 pos=3)
+   třída [delta=-4]: výskytů=108  nejmenší příklad: rp=0.07;pocet=12;t=11  (stará=-0.04 dok=0 pos=11)
+   třída [delta=-3]: výskytů=104  nejmenší příklad: rp=0.08;pocet=12;t=11  (stará=-0.03 dok=0 pos=11)
+   třída [delta=-2]: výskytů=98  nejmenší příklad: rp=0.21;pocet=12;t=11  (stará=-0.01 dok=0.01 pos=11)
+   třída [delta=-5]: výskytů=52  nejmenší příklad: rp=0.18;pocet=12;t=11  (stará=-0.04 dok=0.01 pos=11)
+

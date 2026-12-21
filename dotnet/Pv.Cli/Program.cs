@@ -165,10 +165,13 @@ static int Priklady(string cestaJson, UmrtnostniTabulka tabulka, KatalogNakladu 
                 continue;
             }
 
-            var ocekavano = JeKodVysledku(vypocet, ocekavanoText) ? ocekavanoText : Normalizuj(ocekavanoText);
+            // Nejdřív zjisti, jestli je výpočet vůbec zpracovaný. Dokud není,
+            // řádek čeká a očekávaná hodnota se nečte (mohl by to být i kód
+            // jako NELZE, který by jako číslo spadl).
             var spocteno = Spocti(vypocet, h, tabulka, katalog);
-            if (spocteno is null) Ceka();
-            else if (spocteno == ocekavano) Sedi(spocteno);
+            if (spocteno is null) { Ceka(); continue; }
+            var ocekavano = JeKodVysledku(vypocet, ocekavanoText) ? ocekavanoText : Normalizuj(ocekavanoText);
+            if (spocteno == ocekavano) Sedi(spocteno);
             else Nesedi($"očekáváno {ocekavano}, spočteno {spocteno}");
         }
         catch (Exception chyba) when (chyba is ArgumentException or FormatException or KeyNotFoundException)

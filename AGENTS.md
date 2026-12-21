@@ -206,7 +206,8 @@ formální specifikaci jako **předchozí verzi**: `formalni/<Nazev>Pred.dfy`,
 modul `<Nazev>PredSpec`. Tu neměníš (příjem by tvou práci odmítl).
 
 Smíš měnit jen soubory této jednotky: `formalni/<Nazev>.dfy`,
-`implementace/<Nazev>*.dfy`, `rozhrani/<Nazev>.toml`. Řekni to ve zprávě.
+`implementace/<Nazev>*.dfy`, `rozhrani/<Nazev>.toml`. Smíš přidat i nový soubor
+`implementace/<Nazev>Zmena.dfy` s důkazem změny. Řekni to ve zprávě.
 
 Navíc proti běžnému postupu:
 
@@ -218,6 +219,10 @@ Navíc proti běžnému postupu:
    s komentářem `// Česky:`. Říká, pro které vstupy se výsledek smí lišit od
    předchozí verze. Má být co nejužší a čitelný: schvalovatel ho čte a
    nástroj měří, kolika smluv se týká. Oblast „všechno“ je k ničemu.
+   Oblast je jen nad vstupy výpočtu: podmínku na index řady (rok) v ní
+   vyjádřit nejde. Protože nemá `requires`, musí si sama zajistit
+   předpoklady funkcí, které volá (například začít platností vstupu;
+   neplatný vstup odmítnou obě verze stejně).
 3. V `implementace/` dokaž pro každý výpočet jednotky tvrzení, že mimo
    oblast je všechno jako dřív. Parametry jsou parametry výpočtu ve stejném
    pořadí a typech jako u metody:
@@ -233,7 +238,12 @@ Navíc proti běžnému postupu:
 
    U řady po prvcích je druhý řádek
    `ensures Spec.PlatnyVstup(…) ==> forall i :: 0 <= i < delka ==> Spec.Funkce(…, i) == Pred.Funkce(…, i)`.
-   Parametry druhu `nat` piš jako `nat`.
+   Parametry druhu `nat` piš jako `nat`. Víceřádkové `ensures … ==> …` dej do
+   závorek, jinak Dafny hlásí varování o odsazení. I funkce, které se
+   nezměnily (například rekurzivní hledání v katalogu), se musí s předchozí
+   verzí ztotožnit malým tvrzením.
+   Vlastnost, kterou čeština zrušila, odstraň z predikátu `Vlastnosti`
+   i s pomocnými tvrzeními, která už nic nepoužívá.
 4. Do manifestu doplň ke **každému** výpočtu jednotky (kromě „prvku řady“)
    oddíl `zmena`. Výpočet, který se nemění vůbec, má oddíl bez `oblast`
    a tvrzení bez prvního `requires`:

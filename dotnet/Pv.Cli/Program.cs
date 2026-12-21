@@ -285,6 +285,9 @@ static string? Spocti(string vypocet, Dictionary<string, string> h, UmrtnostniTa
             };
         }
 
+        case "MesicniDuchod":
+            return Kc(Kalkulace.MesicniDuchod(Des(h, "měsíční splátka Kč"), Cele(h, "doba"), Des(h, "úrok %")));
+
         default:
             return null;
     }
@@ -358,6 +361,14 @@ static int Kontroly(UmrtnostniTabulka tabulka)
         ("redukce: částka na desetiny haléře", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.5m, 40, 20, 1_000_000.001m, 5)),
         ("redukce: záporná úroková míra", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, -1m, 40, 20, 1_000_000m, 5)),
         ("redukce: úroková míra na tisíciny procenta", () => Kalkulace.RedukovanaPojistnaCastka(tabulka, 2.555m, 40, 20, 1_000_000m, 5)),
+
+        // Specifikace 07: měsíční jistý důchod
+        ("měsíční důchod: záporná splátka", () => Kalkulace.MesicniDuchod(-0.01m, 10, 2.5m)),
+        ("měsíční důchod: splátka na desetiny haléře", () => Kalkulace.MesicniDuchod(1_000.001m, 10, 2.5m)),
+        ("měsíční důchod: doba 0 let", () => Kalkulace.MesicniDuchod(1_000m, 0, 2.5m)),
+        ("měsíční důchod: doba 51 let", () => Kalkulace.MesicniDuchod(1_000m, 51, 2.5m)),
+        ("měsíční důchod: záporná úroková míra", () => Kalkulace.MesicniDuchod(1_000m, 10, -0.01m)),
+        ("měsíční důchod: úroková míra na tisíciny procenta", () => Kalkulace.MesicniDuchod(1_000m, 10, 2.555m)),
     };
 
     var selhalo = 0;

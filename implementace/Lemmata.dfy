@@ -379,6 +379,159 @@ module Algebra {
     BS.KladnySoucin(c - r, a);
     assert (c - r) * a == c * a - r * a;
   }
+
+  // -------------------------------------------------------------------
+  // Měsíční jistý důchod (specifikace 07)
+  // -------------------------------------------------------------------
+
+  // Násobení kladným číslem zachovává pořadí, a to oběma směry.
+  lemma PoradiPoVynasobeni(a: real, b: real, k: real)
+    requires 0.0 < k
+    ensures a >= b <==> a * k >= b * k
+  {
+    if a >= b {
+      NezapornySoucin(a - b, k);
+      assert (a - b) * k == a * k - b * k;
+    } else {
+      BS.KladnySoucin(b - a, k);
+      assert (b - a) * k == b * k - a * k;
+    }
+  }
+
+  // Součin nezáporných čísel se nezmenší, když se nezmenší oba činitelé.
+  lemma SoucinRoste(a: real, b: real, c: real, d: real)
+    requires 0.0 <= a <= b
+    requires 0.0 <= c <= d
+    ensures a * c <= b * d
+  {
+    NezapornySoucin(a, d - c);
+    assert a * (d - c) == a * d - a * c;
+    assert a * c <= a * d;
+    NezapornySoucin(b - a, d);
+    assert (b - a) * d == b * d - a * d;
+    assert a * d <= b * d;
+  }
+
+  // Totéž ostře: první činitel se zvětší a druhý je na konci kladný.
+  lemma SoucinRosteOstre(a: real, b: real, c: real, d: real)
+    requires 0.0 <= a < b
+    requires 0.0 <= c <= d
+    requires 0.0 < d
+    ensures a * c < b * d
+  {
+    NezapornySoucin(a, d - c);
+    assert a * (d - c) == a * d - a * c;
+    assert a * c <= a * d;
+    BS.KladnySoucin(b - a, d);
+    assert (b - a) * d == b * d - a * d;
+    assert a * d < b * d;
+  }
+
+  lemma AlgebraAsociativita(a: real, b: real, c: real)
+    ensures (a * b) * c == a * (b * c)
+  {
+  }
+
+  // Součet řady vynásobený (1 − w):   s · (1 − w)
+  // Zabalené do jedné funkce, aby stroj v tvrzeních o řadě neviděl součin.
+  opaque function SoucetKratDoplnek(s: real, w: real): real {
+    s * (1.0 - w)
+  }
+
+  // Prázdná řada: 0 · (1 − w) = 0
+  lemma AlgebraPrazdneRady(w: real)
+    ensures SoucetKratDoplnek(0.0, w) == 0.0
+  {
+    reveal SoucetKratDoplnek();
+  }
+
+  // Jeden člen geometrické řady navíc:
+  //   když  s · (1 − w) = 1 − m,  pak  (s + m) · (1 − w) = 1 − w · m
+  lemma AlgebraGeometrickeRady(w: real, s: real, m: real, sDalsi: real, mDalsi: real)
+    requires SoucetKratDoplnek(s, w) == 1.0 - m
+    requires sDalsi == s + m
+    requires mDalsi == w * m
+    ensures SoucetKratDoplnek(sDalsi, w) == 1.0 - mDalsi
+  {
+    reveal SoucetKratDoplnek();
+    assert sDalsi * (1.0 - w) == s * (1.0 - w) + m * (1.0 - w);
+    assert m * (1.0 - w) == m - w * m;
+  }
+
+  // Součet řady vynásobený splátkou:
+  //   když  s · (1 − w) = 1 − vn,  pak  (M · s) · (1 − w) = M · (1 − vn)
+  lemma AlgebraHodnotyDuchodu(m: real, s: real, w: real, vn: real, pv: real)
+    requires SoucetKratDoplnek(s, w) == 1.0 - vn
+    requires pv == m * s
+    ensures SoucetKratDoplnek(pv, w) == CitatelDuchodu(m, vn)
+  {
+    reveal SoucetKratDoplnek();
+    reveal CitatelDuchodu();
+    AlgebraAsociativita(m, s, 1.0 - w);
+  }
+
+  // Mocnina součtu exponentů, jeden krok:
+  //   když  pred = x · y,  pak  v · pred = (v · x) · y
+  lemma AlgebraMocninySouctu(v: real, x: real, y: real, pred: real, akt: real, cele: real)
+    requires pred == x * y
+    requires akt == v * x
+    requires cele == v * pred
+    ensures cele == akt * y
+  {
+    AlgebraAsociativita(v, x, y);
+  }
+
+  // Hranice, od které se zaokrouhluje na t haléřů:  t − 1/2.
+  // (Zaokrouhlená hodnota je aspoň t právě tehdy, když přesná hodnota
+  // je aspoň t − 1/2.)
+  function Hranice(t: int): real {
+    t as real - 0.5
+  }
+
+  // Kroky výpočtu měsíčního důchodu. Implementace volá přesně tyto funkce.
+
+  // Čitatel uzavřeného tvaru součtu řady:   d = M · (1 − v^n)
+  // (vn je v^n). Pro přesnou hodnotu důchodu platí PV · (1 − w) = d.
+  opaque function CitatelDuchodu(m: real, vn: real): real {
+    m * (1.0 - vn)
+  }
+
+  // Práh pro měsíční diskontní faktor:   (c − d) / c
+  // Přesná hodnota důchodu PV splňuje PV · (1 − w) = d, takže PV >= c
+  // právě tehdy, když w >= (c − d) / c  (tvrzení AlgebraPrahu).
+  opaque function Prah(c: real, d: real): real
+    requires 0.0 < c
+  {
+    (c - d) / c
+  }
+
+  // Rozhodnutí „je přesná hodnota důchodu aspoň c?“ bez odmocniny:
+  // w >= r platí právě tehdy, když r <= 0 nebo r^12 <= w^12 = v.
+  // Počítá se jen se zlomky (d, v, c jsou zlomky), nic se nezaokrouhluje.
+  predicate JeAspon(d: real, v: real, c: real)
+    requires 0.0 < c
+  {
+    var r := Prah(c, d);
+    r <= 0.0 || Mocnina(r, 12) <= v
+  }
+
+  lemma AlgebraPrahu(pv: real, w: real, c: real, d: real)
+    requires 0.0 < c
+    requires w < 1.0
+    requires SoucetKratDoplnek(pv, w) == d
+    ensures pv >= c <==> w >= Prah(c, d)
+  {
+    assert pv * (1.0 - w) == d by {
+      reveal SoucetKratDoplnek();
+    }
+    var r := Prah(c, d);
+    assert r * c == c - d by {
+      reveal Prah();
+    }
+    PoradiPoVynasobeni(pv, c, 1.0 - w);
+    assert c * (1.0 - w) == c - w * c;
+    PoradiPoVynasobeni(w, r, c);
+  }
 }
 
 // Tvrzení o funkcích ze specifikace. Úpravy součinů dodává výslovně
@@ -390,6 +543,7 @@ module Lemmata {
   import RS = RezervaSpec
   import BS = BruttoPojistneAZillmerovanaRezervaSpec
   import RC = RedukcePojistneCastkySpec
+  import MD = MesicniJistyDuchodSpec
 
   lemma MocninaJedna(v: real)
     ensures Mocnina(v, 1) == v
@@ -853,5 +1007,277 @@ module Lemmata {
     AlgebraRezervaNestaci((c + 100) as real, r, w, a);
     assert c as real * a <= w;
     assert w < (c + 100) as real * a;
+  }
+
+  // -------------------------------------------------------------------
+  // Měsíční jistý důchod (specifikace 07)
+  // -------------------------------------------------------------------
+
+  lemma {:induction false} MocninaJednicky(k: nat)
+    ensures Mocnina(1.0, k) == 1.0
+  {
+    if k > 0 {
+      MocninaJednicky(k - 1);
+    }
+  }
+
+  lemma {:induction false} MocninaKladnehoCisla(b: real, k: nat)
+    requires 0.0 < b
+    ensures 0.0 < Mocnina(b, k)
+  {
+    if k > 0 {
+      MocninaKladnehoCisla(b, k - 1);
+      BS.KladnySoucin(b, Mocnina(b, k - 1));
+    }
+  }
+
+  // Mocnina nezáporného čísla se nezmenší, když se nezmenší základ.
+  lemma {:induction false} MocninaRoste(a: real, b: real, k: nat)
+    requires 0.0 <= a <= b
+    ensures 0.0 <= Mocnina(a, k) <= Mocnina(b, k)
+  {
+    if k > 0 {
+      MocninaRoste(a, b, k - 1);
+      assert Mocnina(a, k) == a * Mocnina(a, k - 1);
+      assert Mocnina(b, k) == b * Mocnina(b, k - 1);
+      NezapornySoucin(a, Mocnina(a, k - 1));
+      SoucinRoste(a, b, Mocnina(a, k - 1), Mocnina(b, k - 1));
+    }
+  }
+
+  // Totéž ostře: větší základ dá větší mocninu (exponent aspoň 1).
+  lemma {:induction false} MocninaRosteOstre(a: real, b: real, k: nat)
+    requires 0.0 <= a < b
+    requires 1 <= k
+    ensures Mocnina(a, k) < Mocnina(b, k)
+  {
+    MocninaRoste(a, b, k - 1);
+    MocninaKladnehoCisla(b, k - 1);
+    assert Mocnina(a, k) == a * Mocnina(a, k - 1);
+    assert Mocnina(b, k) == b * Mocnina(b, k - 1);
+    SoucinRosteOstre(a, b, Mocnina(a, k - 1), Mocnina(b, k - 1));
+  }
+
+  // v^(a+b) = v^a · v^b
+  lemma {:induction false} MocninaSouctu(v: real, a: nat, b: nat)
+    ensures Mocnina(v, a + b) == Mocnina(v, a) * Mocnina(v, b)
+  {
+    if a == 0 {
+      assert Mocnina(v, 0) == 1.0;
+    } else {
+      MocninaSouctu(v, a - 1, b);
+      assert Mocnina(v, a + b) == v * Mocnina(v, a - 1 + b);
+      assert Mocnina(v, a) == v * Mocnina(v, a - 1);
+      AlgebraMocninySouctu(v, Mocnina(v, a - 1), Mocnina(v, b),
+                           Mocnina(v, a - 1 + b), Mocnina(v, a), Mocnina(v, a + b));
+    }
+  }
+
+  // w^(12·n) = (w^12)^n: dvanáct měsíčních kroků je jeden roční.
+  lemma {:induction false} MocninaDvanactinasobku(w: real, n: nat)
+    ensures Mocnina(w, 12 * n) == Mocnina(Mocnina(w, 12), n)
+  {
+    if n == 0 {
+      assert Mocnina(w, 0) == 1.0;
+      assert Mocnina(Mocnina(w, 12), 0) == 1.0;
+    } else {
+      MocninaDvanactinasobku(w, n - 1);
+      assert 12 * n == 12 + 12 * (n - 1);
+      MocninaSouctu(w, 12, 12 * (n - 1));
+      assert Mocnina(Mocnina(w, 12), n) == Mocnina(w, 12) * Mocnina(Mocnina(w, 12), n - 1);
+    }
+  }
+
+  // Porovnání s dvanáctou odmocninou bez jejího výpočtu:
+  //   w >= r  právě tehdy, když  r <= 0  nebo  r^12 <= v.
+  lemma PorovnaniSMesicnimDiskontem(w: real, v: real, r: real)
+    requires MD.JeMesicniDiskont(w, v)
+    ensures w >= r <==> (r <= 0.0 || Mocnina(r, 12) <= v)
+  {
+    if r > 0.0 {
+      if w >= r {
+        MocninaRoste(r, w, 12);
+      } else {
+        MocninaRosteOstre(w, r, 12);
+      }
+    }
+  }
+
+  // Dvanáctá odmocnina je nejvýš jedna: dvě čísla, která obě splňují
+  // definici měsíčního diskontního faktoru, jsou stejná.
+  lemma MesicniDiskontJeJediny(w1: real, w2: real, v: real)
+    requires MD.JeMesicniDiskont(w1, v)
+    requires MD.JeMesicniDiskont(w2, v)
+    ensures w1 == w2
+  {
+    if w1 < w2 {
+      MocninaRosteOstre(w1, w2, 12);
+    } else if w2 < w1 {
+      MocninaRosteOstre(w2, w1, 12);
+    }
+  }
+
+  // Při kladném úroku (v < 1) je i měsíční faktor menší než 1.
+  lemma MesicniDiskontJeMensiNezJedna(w: real, v: real)
+    requires MD.JeMesicniDiskont(w, v)
+    requires v < 1.0
+    ensures w < 1.0
+  {
+    if w >= 1.0 {
+      MocninaJednicky(12);
+      MocninaRoste(1.0, w, 12);
+    }
+  }
+
+  // Měsíční faktor není nikdy větší než 1 (v <= 1).
+  lemma MesicniDiskontJeNejvysJedna(w: real, v: real)
+    requires MD.JeMesicniDiskont(w, v)
+    requires v <= 1.0
+    ensures w <= 1.0
+  {
+    if w > 1.0 {
+      MocninaJednicky(12);
+      MocninaRosteOstre(1.0, w, 12);
+    }
+  }
+
+  // Při úroku 0 % (v = 1) je měsíční faktor přesně 1.
+  lemma MesicniDiskontBezUroku(w: real)
+    requires MD.JeMesicniDiskont(w, 1.0)
+    ensures w == 1.0
+  {
+    MocninaJednicky(12);
+    MesicniDiskontJeJediny(w, 1.0, 1.0);
+  }
+
+  // 1 + 1 + … + 1 (k členů) = k
+  lemma {:induction false} SoucetMocninJednicky(k: nat)
+    ensures MD.SoucetMocnin(1.0, k) == k as real
+  {
+    if k > 0 {
+      SoucetMocninJednicky(k - 1);
+      MocninaJednicky(k - 1);
+    }
+  }
+
+  // Pro w mezi 0 a 1 je součet k mocnin mezi 0 a k.
+  lemma {:induction false} SoucetMocninVMezich(w: real, k: nat)
+    requires 0.0 <= w <= 1.0
+    ensures 0.0 <= MD.SoucetMocnin(w, k) <= k as real
+  {
+    if k > 0 {
+      SoucetMocninVMezich(w, k - 1);
+      MocninaJednicky(k - 1);
+      MocninaRoste(w, 1.0, k - 1);
+    }
+  }
+
+  // Součet geometrické řady:  (1 + w + … + w^(k−1)) · (1 − w) = 1 − w^k
+  lemma {:induction false} GeometrickaRada(w: real, k: nat)
+    ensures SoucetKratDoplnek(MD.SoucetMocnin(w, k), w) == 1.0 - Mocnina(w, k)
+  {
+    if k == 0 {
+      AlgebraPrazdneRady(w);
+    } else {
+      GeometrickaRada(w, k - 1);
+      assert MD.SoucetMocnin(w, k) == MD.SoucetMocnin(w, k - 1) + Mocnina(w, k - 1);
+      assert Mocnina(w, k) == w * Mocnina(w, k - 1);
+      AlgebraGeometrickeRady(w, MD.SoucetMocnin(w, k - 1), Mocnina(w, k - 1),
+                             MD.SoucetMocnin(w, k), Mocnina(w, k));
+    }
+  }
+
+  lemma {:induction false} SoucinCelychCisel(a: nat, b: int)
+    ensures (a * b) as real == a as real * b as real
+  {
+    if a > 0 {
+      SoucinCelychCisel(a - 1, b);
+      assert a * b == (a - 1) * b + b;
+      assert a as real * b as real == (a - 1) as real * b as real + b as real;
+    }
+  }
+
+  // Přesná (nezaokrouhlená) současná hodnota není záporná a není vyšší
+  // než součet všech splátek 12 · n · M.
+  lemma HodnotaDuchoduVMezich(splatka: int, doba: nat, v: real, w: real)
+    requires 0 <= splatka
+    requires MD.JeMesicniDiskont(w, v)
+    requires v <= 1.0
+    ensures 0.0 <= MD.SoucasnaHodnota(splatka, doba, w) <= (12 * doba * splatka) as real
+  {
+    MesicniDiskontJeNejvysJedna(w, v);
+    SoucetMocninVMezich(w, 12 * doba);
+    var s := MD.SoucetMocnin(w, 12 * doba);
+    NezapornySoucin(splatka as real, s);
+    SoucinRoste(splatka as real, splatka as real, s, (12 * doba) as real);
+    SoucinCelychCisel(12 * doba, splatka);
+    assert (12 * doba) as real * splatka as real == splatka as real * (12 * doba) as real;
+  }
+
+  // Při úroku 0 % je zaokrouhlená současná hodnota přesně 12 · n · M.
+  lemma DuchodBezUroku(splatka: int, doba: nat, w: real)
+    requires MD.JeMesicniDiskont(w, 1.0)
+    ensures MD.SoucasnaHodnota(splatka, doba, w) == (12 * doba * splatka) as real
+    ensures MD.Halere(splatka, doba, w) == 12 * doba * splatka
+  {
+    MesicniDiskontBezUroku(w);
+    SoucetMocninJednicky(12 * doba);
+    SoucinCelychCisel(12 * doba, splatka);
+    assert (12 * doba) as real * splatka as real == splatka as real * (12 * doba) as real;
+    ZaokrouhleniCelehoCisla(12 * doba * splatka);
+  }
+
+  // Uzavřený tvar bez dělení:  PV · (1 − w) = M · (1 − v^n)
+  lemma HodnotaDuchoduKratJednaMinusW(splatka: int, doba: nat, v: real, w: real)
+    requires MD.JeMesicniDiskont(w, v)
+    ensures SoucetKratDoplnek(MD.SoucasnaHodnota(splatka, doba, w), w)
+         == CitatelDuchodu(splatka as real, Mocnina(v, doba))
+  {
+    var s := MD.SoucetMocnin(w, 12 * doba);
+    GeometrickaRada(w, 12 * doba);
+    MocninaDvanactinasobku(w, doba);
+    assert Mocnina(w, 12) == v;
+    assert Mocnina(w, 12 * doba) == Mocnina(v, doba);
+    assert SoucetKratDoplnek(s, w) == 1.0 - Mocnina(v, doba);
+    AlgebraHodnotyDuchodu(splatka as real, s, w, Mocnina(v, doba),
+                          MD.SoucasnaHodnota(splatka, doba, w));
+  }
+
+  // Rozhodnutí JeAspon (počítané jen ve zlomcích) říká přesně to, zda je
+  // přesná současná hodnota s měsíčním faktorem w aspoň c.
+  lemma RozhodnutiOHodnote(splatka: int, doba: nat, v: real, w: real, d: real, c: real)
+    requires MD.JeMesicniDiskont(w, v)
+    requires v < 1.0
+    requires d == CitatelDuchodu(splatka as real, Mocnina(v, doba))
+    requires 0.0 < c
+    ensures JeAspon(d, v, c) <==> MD.SoucasnaHodnota(splatka, doba, w) >= c
+  {
+    MesicniDiskontJeMensiNezJedna(w, v);
+    HodnotaDuchoduKratJednaMinusW(splatka, doba, v, w);
+    AlgebraPrahu(MD.SoucasnaHodnota(splatka, doba, w), w, c, d);
+    PorovnaniSMesicnimDiskontem(w, v, Prah(c, d));
+  }
+
+  // Výsledek hledání půlením: když přesná hodnota dosáhne hranice pro t
+  // haléřů a nedosáhne hranice pro t + 1 haléřů, zaokrouhlí se na t.
+  lemma VysledekPuleni(splatka: int, doba: nat, v: real, w: real, d: real, t: int)
+    requires 0 <= splatka
+    requires MD.JeMesicniDiskont(w, v)
+    requires v < 1.0
+    requires d == CitatelDuchodu(splatka as real, Mocnina(v, doba))
+    requires 0 <= t <= 12 * doba * splatka
+    requires t == 0 || JeAspon(d, v, Hranice(t))
+    requires t == 12 * doba * splatka || !JeAspon(d, v, Hranice(t + 1))
+    ensures MD.Halere(splatka, doba, w) == t
+  {
+    var pv := MD.SoucasnaHodnota(splatka, doba, w);
+    HodnotaDuchoduVMezich(splatka, doba, v, w);
+    if t > 0 {
+      RozhodnutiOHodnote(splatka, doba, v, w, d, Hranice(t));
+    }
+    if t < 12 * doba * splatka {
+      RozhodnutiOHodnote(splatka, doba, v, w, d, Hranice(t + 1));
+    }
+    assert t as real - 0.5 <= pv < t as real + 0.5;
   }
 }

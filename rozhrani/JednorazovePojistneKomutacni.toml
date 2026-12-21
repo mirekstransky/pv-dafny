@@ -1,0 +1,21 @@
+specifikace = "08-jednorazove-pojistne-komutacni.md"
+formalni = "JednorazovePojistneKomutacni.dfy"
+
+[[vypocet]]
+jmeno = "JednorazovePojistneKomutacni"
+popis = "Jednorázové pojistné přes komutační čísla zaokrouhlená na 6 desetinných míst"
+metoda = "JednorazovePojistneKomutacni.Vypocti"
+platny_vstup = "JednorazovePojistneKomutacniSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
+zaruka = "vysledek == JednorazovePojistneKomutacniSpec.KomutacniPojistne(qNa100000, urokBp, vek, doba, castkaHalere)"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+]
+
+[vypocet.vysledek]
+typ = "JednorazovePojistneKomutacniSpec.Vysledek"
+castka = "Pojistne"
+kody = { Nelze = "NELZE" }

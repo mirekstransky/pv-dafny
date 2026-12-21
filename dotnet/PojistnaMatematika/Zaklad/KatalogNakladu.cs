@@ -120,23 +120,7 @@ public sealed class KatalogNakladu
     /// Převod textu na řetězec Dafny (posloupnost znaků Unicode). Žádná úprava
     /// textu: nic se neořezává ani nepřevádí na jinou velikost písmen.
     /// </summary>
-    internal static Dafny.ISequence<Dafny.Rune> NaKod(string produkt)
-    {
-        ArgumentNullException.ThrowIfNull(produkt);
-        for (var i = 0; i < produkt.Length; i++)
-        {
-            if (char.IsHighSurrogate(produkt[i]) && i + 1 < produkt.Length && char.IsLowSurrogate(produkt[i + 1]))
-            {
-                i++;
-            }
-            else if (char.IsSurrogate(produkt[i]))
-            {
-                throw new ArgumentException("Kód produktu není platný text (poškozené kódování znaků).");
-            }
-        }
-
-        return Dafny.Sequence<Dafny.Rune>.UnicodeFromString(produkt);
-    }
+    internal static Dafny.ISequence<Dafny.Rune> NaKod(string produkt) => Prevody.Text(produkt, nameof(produkt));
 
     private static bool CeleCislo(string text, out BigInteger hodnota) =>
         BigInteger.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out hodnota);

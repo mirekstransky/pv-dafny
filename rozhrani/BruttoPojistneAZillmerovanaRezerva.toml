@@ -1,0 +1,45 @@
+specifikace = "05-brutto-pojistne-a-zillmerovana-rezerva.md"
+formalni = "BruttoPojistneAZillmerovanaRezerva.dfy"
+
+[[vypocet]]
+jmeno = "BruttoPojistne"
+popis = "Roční brutto pojistné placené prvních dobaPlaceni let"
+metoda = "BruttoPojistneAZillmerovanaRezerva.BruttoPojistne"
+platny_vstup = "BruttoPojistneAZillmerovanaRezervaSpec.PlatnyVstup(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)"
+zaruka = "vysledek == BruttoPojistneAZillmerovanaRezervaSpec.BruttoPojistneHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)"
+vysledek = "kc"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "katalog", druh = "katalog" },
+  { jmeno = "kod", druh = "text", sloupec = "produkt", csharp = "produkt" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "dobaPlaceni", druh = "nat", sloupec = "doba placení" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+]
+
+[[vypocet]]
+jmeno = "PrubehZillmerovaneRezervy"
+popis = "Zillmerovaná brutto rezerva na konci každého roku 0 až doba"
+metoda = "BruttoPojistneAZillmerovanaRezerva.PrubehRezervy"
+platny_vstup = "BruttoPojistneAZillmerovanaRezervaSpec.PlatnyVstup(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere)"
+zaruka = "vysledek[i] == BruttoPojistneAZillmerovanaRezervaSpec.ZillmerovaRezervaHalere(qNa100000, katalog, kod, urokBp, vek, doba, dobaPlaceni, castkaHalere, i)"
+delka = "doba + 1"
+vysledek = "rada-kc"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "katalog", druh = "katalog" },
+  { jmeno = "kod", druh = "text", sloupec = "produkt", csharp = "produkt" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "dobaPlaceni", druh = "nat", sloupec = "doba placení" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+]
+
+[[vypocet]]
+jmeno = "ZillmerovaRezerva"
+popis = "Zillmerovaná brutto rezerva na konci zadaného roku"
+prvek_z = "PrubehZillmerovaneRezervy"
+index = { jmeno = "rok", sloupec = "rok" }

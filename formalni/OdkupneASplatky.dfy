@@ -20,6 +20,18 @@ module OdkupneASplatkySpec {
     pocet == 1 || pocet == 2 || pocet == 4 || pocet == 12
   }
 
+  // Česky: Vstup odkupného je platný, když srážka leží mezi 0 % a 100 %
+  // včetně. Rezerva smí být libovolná, rok je 0 nebo více (zaručuje typ).
+  predicate PlatnyVstupOdkupneho(rezervaHalere: int, rok: nat, srazkaBp: int) {
+    0 <= srazkaBp <= 10000
+  }
+
+  // Česky: Vstup rozpadu do splátek je platný, když roční pojistné není
+  // záporné a počet splátek je 1, 2, 4 nebo 12.
+  predicate PlatnyVstupSplatek(rocniHalere: int, pocet: nat) {
+    0 <= rocniHalere && PlatnyPocetSplatek(pocet)
+  }
+
   // Česky: Součet všech splátek.
   function Soucet(s: seq<int>): int {
     if |s| == 0 then 0 else Soucet(s[..|s| - 1]) + s[|s| - 1]

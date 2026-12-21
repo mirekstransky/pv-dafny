@@ -1,0 +1,27 @@
+specifikace = "03-odkupne-a-splatky.md"
+formalni = "OdkupneASplatky.dfy"
+
+[[vypocet]]
+jmeno = "Odkupne"
+popis = "Odkupné"
+metoda = "OdkupneASplatky.Odkupne"
+platny_vstup = "OdkupneASplatkySpec.PlatnyVstupOdkupneho(rezervaHalere, rok, srazkaBp)"
+zaruka = "vysledek == OdkupneASplatkySpec.Odkupne(rezervaHalere, rok, srazkaBp)"
+vysledek = "kc"
+parametry = [
+  { jmeno = "rezervaHalere", druh = "kc", sloupec = "rezerva Kč", csharp = "rezervaKc" },
+  { jmeno = "rok", druh = "nat", sloupec = "rok" },
+  { jmeno = "srazkaBp", druh = "procenta", sloupec = "srážka %", csharp = "srazkaProcent" },
+]
+
+[[vypocet]]
+jmeno = "Splatky"
+popis = "Rozpad ročního pojistného do splátek"
+metoda = "OdkupneASplatky.Splatky"
+platny_vstup = "OdkupneASplatkySpec.PlatnyVstupSplatek(rocniHalere, pocet)"
+zaruka = "OdkupneASplatkySpec.PlatneSplatky(vysledek, rocniHalere, pocet)"
+vysledek = "rada-kc"
+parametry = [
+  { jmeno = "rocniHalere", druh = "kc", sloupec = "roční pojistné Kč", csharp = "rocniPojistneKc" },
+  { jmeno = "pocet", druh = "nat", sloupec = "počet splátek", csharp = "pocetSplatek" },
+]

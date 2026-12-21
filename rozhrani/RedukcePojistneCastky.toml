@@ -1,0 +1,22 @@
+specifikace = "06-redukce-pojistne-castky.md"
+formalni = "RedukcePojistneCastky.dfy"
+
+[[vypocet]]
+jmeno = "RedukovanaPojistnaCastka"
+popis = "Redukce pojistné částky (převod do splaceného stavu) ke konci roku"
+metoda = "RedukcePojistneCastky.Vypocti"
+platny_vstup = "RedukcePojistneCastkySpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere, rok)"
+zaruka = "vysledek == RedukcePojistneCastkySpec.Redukce(qNa100000, urokBp, vek, doba, castkaHalere, rok)"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+  { jmeno = "rok", druh = "nat", sloupec = "rok" },
+]
+
+[vypocet.vysledek]
+typ = "RedukcePojistneCastkySpec.Vysledek"
+castka = "Provedena"
+kody = { PrilisBrzy = "PRILIS-BRZY", PodMinimem = "POD-MINIMEM" }

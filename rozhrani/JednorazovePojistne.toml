@@ -1,0 +1,19 @@
+# Rozhraní výpočtů specifikace 01. Píše agent, schvaluje člověk spolu
+# s formální specifikací. Popis formátu: docs/produkcni-varianta.md.
+specifikace = "01-jednorazove-pojistne.md"
+formalni = "JednorazovePojistne.dfy"
+
+[[vypocet]]
+jmeno = "JednorazovePojistne"
+popis = "Jednorázové netto pojistné smíšeného pojištění"
+metoda = "JednorazovePojistne.Vypocti"
+platny_vstup = "JednorazovePojistneSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
+zaruka = "vysledek == JednorazovePojistneSpec.Halere(qNa100000, urokBp, vek, doba, castkaHalere)"
+vysledek = "kc"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+]

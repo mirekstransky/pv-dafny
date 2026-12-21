@@ -1,0 +1,15 @@
+specifikace = "07-mesicni-jisty-duchod.md"
+formalni = "MesicniJistyDuchod.dfy"
+
+[[vypocet]]
+jmeno = "MesicniDuchod"
+popis = "Současná hodnota jistého důchodu placeného měsíčně předem"
+metoda = "MesicniJistyDuchod.Vypocti"
+platny_vstup = "MesicniJistyDuchodSpec.PlatnyVstup(splatkaHalere, doba, urokBp)"
+zaruka = "MesicniJistyDuchodSpec.JeVysledek(splatkaHalere, doba, urokBp, vysledek)"
+vysledek = "kc"
+parametry = [
+  { jmeno = "splatkaHalere", druh = "kc", sloupec = "měsíční splátka Kč", csharp = "mesicniSplatkaKc" },
+  { jmeno = "doba", druh = "cele", sloupec = "doba" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+]

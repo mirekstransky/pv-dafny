@@ -1,0 +1,39 @@
+specifikace = "02-rezerva.md"
+formalni = "Rezerva.dfy"
+
+[[vypocet]]
+jmeno = "RocniPojistne"
+popis = "Roční netto pojistné smíšeného pojištění"
+metoda = "Rezerva.RocniPojistne"
+platny_vstup = "JednorazovePojistneSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
+zaruka = "vysledek == RezervaSpec.RocniPojistneHalere(qNa100000, urokBp, vek, doba, castkaHalere)"
+vysledek = "kc"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+]
+
+[[vypocet]]
+jmeno = "PrubehRezervy"
+popis = "Netto rezerva na konci každého roku 0 až doba"
+metoda = "Rezerva.Prubeh"
+platny_vstup = "JednorazovePojistneSpec.PlatnyVstup(qNa100000, urokBp, vek, doba, castkaHalere)"
+zaruka = "vysledek[i] == RezervaSpec.RezervaHalere(qNa100000, urokBp, vek, doba, castkaHalere, i)"
+delka = "doba + 1"
+vysledek = "rada-kc"
+parametry = [
+  { jmeno = "qNa100000", druh = "tabulka" },
+  { jmeno = "urokBp", druh = "procenta", sloupec = "úrok %", csharp = "urokProcent" },
+  { jmeno = "vek", druh = "nat", sloupec = "věk" },
+  { jmeno = "doba", druh = "nat", sloupec = "doba" },
+  { jmeno = "castkaHalere", druh = "kc", sloupec = "pojistná částka Kč", csharp = "castkaKc" },
+]
+
+[[vypocet]]
+jmeno = "Rezerva"
+popis = "Netto rezerva na konci zadaného roku"
+prvek_z = "PrubehRezervy"
+index = { jmeno = "rok", sloupec = "rok" }

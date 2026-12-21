@@ -1,17 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Knihovna = vygenerovaný C# z Dafny (Generated/, vzniká při `python pv.py over`)
-             + ručně psaná tenká fasáda (Kalkulace.cs, UmrtnostniTabulka.cs).
-    Žádné NuGet balíčky: runtime Dafny je přibalený ve vygenerovaném souboru.
+    Knihovna se překládá JEN z vyjmenovaných souborů:
+      Generated/PojistnaMatematika.cs  dokázaný kód přeložený z Dafny (vzniká při `python pv.py over`)
+      Generated/Kalkulace.g.cs         veřejná fasáda vygenerovaná z manifestů rozhrani/*.toml
+      Zaklad/*.cs                      ručně psaný základ: načtení dat a převody jednotek
+    Jiný soubor v této složce se do knihovny nedostane. Žádné NuGet balíčky.
   -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <LangVersion>12</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <!-- Varování pocházejí z vygenerovaného kódu, ne z fasády. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Varování pocházejí z vygenerovaného kódu. -->
     <NoWarn>CS0162;CS0164;CS0168;CS0219;CS1717;CS3021;CS8981;CS0105;CS8632</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Generated/PojistnaMatematika.cs" />
+    <Compile Include="Generated/Kalkulace.g.cs" />
+    <Compile Include="Zaklad/UmrtnostniTabulka.cs" />
+    <Compile Include="Zaklad/KatalogNakladu.cs" />
+    <Compile Include="Zaklad/Prevody.cs" />
+    <Compile Include="Zaklad/Vysledek.cs" />
+  </ItemGroup>
 
 </Project>

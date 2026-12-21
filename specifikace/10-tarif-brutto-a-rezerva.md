@@ -1,11 +1,11 @@
 # 10 – Tarif kapitálového životního pojištění: roční brutto pojistné a rezerva
 
 Autor: extrakce z kódu stare/StaraKnihovna/TarifniSluzba.cs
-Stav: čeká na zpracování
+Stav: zpracováno; změna HD-4471
 
-Specifikace popisuje, co stávající kód dělá, ne co by dělat měl. Místa,
-která vypadají jako chyba nebo nedůslednost, jsou zapsaná tak, jak je kód
-počítá, a jsou vyjmenovaná v `extrakce/10-tarif-brutto-a-rezerva-poznamky.md`.
+Specifikace vznikla popisem toho, co původní kód dělal, a od té doby se mění
+už jen ona (oddíl „Změny“ na konci). Místa, která při extrakci vypadala jako
+chyba nebo nedůslednost, jsou v `extrakce/10-tarif-brutto-a-rezerva-poznamky.md`.
 
 ## Co se počítá
 
@@ -63,7 +63,7 @@ z = 0        pro t ≥ m
 Rezerva před oříznutím a zaokrouhlením:
 
 ```
-R_t = S · A(x+t, n−t)  +  γ · S · ä(x+t, z)  −  (1 − β) · B · ä(x+t, z)
+R_t = S · A(x+t, n−t)  +  γ · S · ä(x+t, n−t)  −  (1 − β) · B · ä(x+t, z)
 ```
 
 Výsledná rezerva:
@@ -77,11 +77,13 @@ Co je na kroku 2 potřeba číst pozorně:
 
 - `B` je tu roční brutto pojistné **už zaokrouhlené** na haléře z kroku 1,
   ne `B_přesné`.
-- Sazba `γ` se v rezervě násobí důchodem na zbývající dobu **placení** `z`,
-  kdežto v pojistném (krok 1) důchodem na celou **pojistnou** dobu `n`.
+- Sazba `γ` se v rezervě násobí důchodem na zbývající **pojistnou** dobu
+  `n − t`, stejně jako v pojistném (krok 1) důchodem na celou pojistnou dobu
+  `n`. Důchodem na zbývající dobu placení `z` se násobí jen člen s pojistným
+  `B`. (Změna HD-4471, viz oddíl „Změny“.)
 - Sazba `α` ve vzorci rezervy není.
-- Pro `t ≥ m` je `z = 0`, oba členy s důchodem jsou nulové a zbývá
-  `R_t = S · A(x+t, n−t)`.
+- Pro `t ≥ m` je `z = 0`, člen s pojistným je nulový a zbývá
+  `R_t = S · A(x+t, n−t) + γ · S · ä(x+t, n−t)`.
 - Záporná rezerva se nahradí nulou.
 
 ### Katalog nákladů
@@ -156,12 +158,12 @@ Vstup mimo rozsah výpočet odmítne celý: nevrátí pojistné ani žádnou rez
 
 - Rezerva není v žádném roce záporná.
 - `V_n = S` (ke konci pojistné doby je rezerva rovna pojistné částce).
-- Pro každý rok `t ≥ m` (po skončení placení) rezerva není vyšší než
-  pojistná částka.
 
 ## Kontrolní příklady
 
-Očekávané hodnoty v obou tabulkách jsou z běhu stávajícího kódu.
+Očekávané hodnoty jsou z běhu původního kódu. Řádky rezervy, kterých se týká
+změna HD-4471 (doba placení kratší než pojistná doba), přepočítal a potvrdil
+pojistný matematik.
 
 Z hlavy jdou spočítat tyto:
 
@@ -173,8 +175,11 @@ Z hlavy jdou spočítat tyto:
 - **SMISENE-B, věk 40, doba 5, doba placení 1, úrok 0 %, S = 100 000,**
   s `B = 108 242,98` z tabulky (pojistné tu vychází vyšší než pojistná
   částka). Rok 0: `z = 1`, `A = 1`, `ä(40, 1) = 1`, takže
-  `R_0 = 100 000 + 0,002 · 100 000 − 0,97 · 108 242,98 = 100 200 − 104 995,6906 = −4 795,6906`,
-  což je záporné, tedy `V_0 = 0,00`. Roky 1 až 5: `R_t = S · A = 100 000`.
+  `ä(40, 5) = 4,980005…`, takže
+  `R_0 = 100 000 + 0,002 · 100 000 · 4,980005 − 0,97 · 108 242,98 = −3 999,998965…`,
+  což je záporné, tedy `V_0 = 0,00`. Roky 1 až 5: `z = 0`, zbývá
+  `R_t = 100 000 + 200 · ä(40+t, 5−t)`, tedy 100 797,29; 100 598,58;
+  100 399,50; 100 200,00 a 100 000,00.
 - **SMISENE-A, věk 40, doba 20, doba placení 20, úrok 0 %, S = 500 000,
   rok 19,** s `B = 28 900,90` z tabulky. Zbývá jeden rok a jedna platba:
   `A(59, 1) = 1`, `z = 1`, `ä(59, 1) = 1`, takže
@@ -293,16 +298,18 @@ Výpočet: `TarifRezerva`
 | SMISENE-A | 40 | 20 | 20 | 2,5 | 1 000 000,00 | 19 | 933 372,82 |
 | SMISENE-A | 40 | 20 | 20 | 2,5 | 1 000 000,00 | 20 | 1 000 000,00 |
 | SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 0 | 0,00 |
-| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 1 | 28 850,20 |
-| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 8 | 601 896,05 |
-| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 9 | 692 743,81 |
-| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 10 | 786 138,83 |
-| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 11 | 804 965,35 |
-| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 19 | 975 609,76 |
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 1 | 39 106,22 |
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 8 | 614 320,67 |
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 9 | 705 525,31 |
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 10 | 799 291,29 |
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 11 | 816 959,98 |
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 19 | 977 109,76 |
 | SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 20 | 1 000 000,00 |
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 12 | 835 089,54 |
+| SMISENE-A | 40 | 20 | 10 | 2,5 | 1 000 000,00 | 5 | 354 969,10 |
 | SMISENE-A | 40 | 20 | 1 | 2,5 | 1 000 000,00 | 0 | 0,00 |
-| SMISENE-A | 40 | 20 | 1 | 2,5 | 1 000 000,00 | 1 | 635 913,14 |
-| SMISENE-A | 40 | 20 | 1 | 2,5 | 1 000 000,00 | 2 | 651 060,75 |
+| SMISENE-A | 40 | 20 | 1 | 2,5 | 1 000 000,00 | 1 | 658 304,48 |
+| SMISENE-A | 40 | 20 | 1 | 2,5 | 1 000 000,00 | 2 | 672 520,52 |
 | SMISENE-A | 40 | 20 | 1 | 2,5 | 1 000 000,00 | 20 | 1 000 000,00 |
 | SMISENE-A | 40 | 20 | 20 | 0 | 500 000,00 | 0 | 0,00 |
 | SMISENE-A | 40 | 20 | 20 | 0 | 500 000,00 | 1 | 8 217,46 |
@@ -310,14 +317,14 @@ Výpočet: `TarifRezerva`
 | SMISENE-A | 40 | 20 | 20 | 0 | 500 000,00 | 19 | 473 294,15 |
 | SMISENE-A | 40 | 20 | 20 | 0 | 500 000,00 | 20 | 500 000,00 |
 | SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 0 | 0,00 |
-| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 1 | 984,41 |
-| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 9 | 300 135,18 |
-| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 10 | 341 140,86 |
-| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 11 | 347 657,46 |
-| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 29 | 490 196,08 |
+| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 1 | 14 362,54 |
+| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 9 | 315 991,23 |
+| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 10 | 357 344,49 |
+| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 11 | 363 196,40 |
+| SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 29 | 491 196,08 |
 | SMISENE-B | 30 | 30 | 10 | 2 | 500 000,00 | 30 | 500 000,00 |
 | SMISENE-B | 40 | 5 | 1 | 0 | 100 000,00 | 0 | 0,00 |
-| SMISENE-B | 40 | 5 | 1 | 0 | 100 000,00 | 1 | 100 000,00 |
+| SMISENE-B | 40 | 5 | 1 | 0 | 100 000,00 | 1 | 100 797,29 |
 | SMISENE-B | 40 | 5 | 1 | 0 | 100 000,00 | 5 | 100 000,00 |
 | SMISENE-C | 50 | 15 | 15 | 3 | 250 000,00 | 0 | 0,00 |
 | SMISENE-C | 50 | 15 | 15 | 3 | 250 000,00 | 1 | 0,00 |
@@ -327,10 +334,10 @@ Výpočet: `TarifRezerva`
 | SMISENE-C | 30 | 30 | 30 | 2 | 500 000,00 | 3 | 0,00 |
 | SMISENE-C | 30 | 30 | 30 | 2 | 500 000,00 | 4 | 10 699,95 |
 | SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 0 | 0,00 |
-| SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 1 | 837,94 |
-| SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 11 | 89 373,20 |
-| SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 12 | 99 176,79 |
-| SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 13 | 100 836,60 |
+| SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 1 | 3 114,45 |
+| SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 11 | 92 139,46 |
+| SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 12 | 102 000,20 |
+| SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 13 | 103 467,01 |
 | SMISENE-B | 35 | 25 | 12 | 1,75 | 123 456,78 | 25 | 123 456,78 |
 | SMISENE-A | 50 | 30 | 30 | 3 | 500 000,00 | 14 | 175 344,87 |
 | SMISENE-B | 30 | 20 | 20 | 2 | 1 000 000,00 | 6 | 228 739,02 |
@@ -364,3 +371,14 @@ Výpočet: `TarifRezerva`
 
 Řádky s `ODMÍTNOUT` jsou tytéž neplatné vstupy jako u pojistného; kontroly
 vstupů jsou pro oba výpočty společné.
+
+## Změny
+
+- **HD-4471** (2026-12-21): správní náklady `γ` se v rezervě počítají
+  s důchodem na zbývající pojistnou dobu `n − t` místo na zbývající dobu
+  placení `z`. Výsledek se mění jen u rezervy, jen při době placení kratší
+  než pojistná doba (`m < n`), sazbě `γ` různé od nuly a v letech před
+  koncem pojištění (`t < n`). Roční brutto pojistné a rozsahy vstupů se
+  nemění. Vlastnost „pro `t ≥ m` rezerva není vyšší než pojistná částka“
+  byla důsledkem původního chování a ruší se (při úroku blízkém nule může
+  rezerva pojistnou částku převýšit o budoucí správní náklady).

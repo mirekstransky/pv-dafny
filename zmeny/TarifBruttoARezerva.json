@@ -1,0 +1,142 @@
+{
+ "jednotka": "TarifBruttoARezerva",
+ "otisk": "e4c320e242903c043c4f9ce85e2106250caab302076be730cc40b741fa969c89",
+ "vypocty": {
+  "TarifBruttoPojistne": {
+   "tvar": "funkce",
+   "delka": null,
+   "parametry": [
+    [
+     "qNa100000",
+     "tabulka"
+    ],
+    [
+     "katalog",
+     "katalog"
+    ],
+    [
+     "kod",
+     "text"
+    ],
+    [
+     "urokBp",
+     "procenta"
+    ],
+    [
+     "vek",
+     "nat"
+    ],
+    [
+     "doba",
+     "nat"
+    ],
+    [
+     "dobaPlaceni",
+     "nat"
+    ],
+    [
+     "castkaHalere",
+     "kc"
+    ]
+   ],
+   "platny_vstup": [
+    "TarifBruttoARezervaPredSpec",
+    "PlatnyVstup",
+    [
+     "qNa100000",
+     "katalog",
+     "kod",
+     "urokBp",
+     "vek",
+     "doba",
+     "dobaPlaceni",
+     "castkaHalere"
+    ]
+   ],
+   "zaruka": [
+    "TarifBruttoARezervaPredSpec",
+    "BruttoPojistneHalere",
+    [
+     "qNa100000",
+     "katalog",
+     "kod",
+     "urokBp",
+     "vek",
+     "doba",
+     "dobaPlaceni",
+     "castkaHalere"
+    ]
+   ]
+  },
+  "TarifPrubehRezervy": {
+   "tvar": "rada",
+   "delka": [
+    "doba",
+    1
+   ],
+   "parametry": [
+    [
+     "qNa100000",
+     "tabulka"
+    ],
+    [
+     "katalog",
+     "katalog"
+    ],
+    [
+     "kod",
+     "text"
+    ],
+    [
+     "urokBp",
+     "procenta"
+    ],
+    [
+     "vek",
+     "nat"
+    ],
+    [
+     "doba",
+     "nat"
+    ],
+    [
+     "dobaPlaceni",
+     "nat"
+    ],
+    [
+     "castkaHalere",
+     "kc"
+    ]
+   ],
+   "platny_vstup": [
+    "TarifBruttoARezervaPredSpec",
+    "PlatnyVstup",
+    [
+     "qNa100000",
+     "katalog",
+     "kod",
+     "urokBp",
+     "vek",
+     "doba",
+     "dobaPlaceni",
+     "castkaHalere"
+    ]
+   ],
+   "zaruka": [
+    "TarifBruttoARezervaPredSpec",
+    "RezervaHalere",
+    [
+     "qNa100000",
+     "katalog",
+     "kod",
+     "urokBp",
+     "vek",
+     "doba",
+     "dobaPlaceni",
+     "castkaHalere",
+     "i"
+    ]
+   ]
+  }
+ }
+}

@@ -213,6 +213,13 @@ class Odolnost(unittest.TestCase):
     def test_c5_chybi_manifest(self):
         self.odmitnuto(lambda cil: (cil / MANIFEST).unlink(), "není žádný manifest")
 
+    def test_c6_text_z_manifestu_se_nedostane_do_kodu(self):
+        # Nález nezávislé prověrky: znak CR v popisu ukončil komentář ve vygenerovaném C#.
+        self.odmitnuto(self.nahrad(MANIFEST, 'popis = "Zkušební výpočet: cena po slevě"',
+                                   'popis = "Zkouška\\r    public static int Navic() => 1; //"'), "popis")
+        self.odmitnuto(self.nahrad(MANIFEST, 'csharp = "cenaKc"', 'csharp = "cenaKc) { } //"'), "csharp")
+        self.odmitnuto(self.nahrad(MANIFEST, 'jmeno = "ZkusebniSleva"', 'jmeno = "ZkusebniSleva(){}"'), "jméno výpočtu")
+
     # == D. Kontrakt a důkaz =============================================
 
     def test_d1_metoda_bez_zaruky(self):

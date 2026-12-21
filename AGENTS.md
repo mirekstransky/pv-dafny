@@ -53,7 +53,7 @@ Kontrola rozebírá zdroje lexikálně a platí povolený seznam.
   `{:timeLimit}`, `{:timeLimitMultiplier}`, `{:isolate_assertions}`,
   `{:vcs_split_on_every_assert}`), tedy i `{:axiom}`, `{:verify false}`,
   `{:extern}`, `{:only}`; atributy se zavináčem (`@Axiom`) vůbec,
-- `abstract`, `refines`, `replaceable`, `replaces`, `trait`, `class`, `iterator`,
+- `abstract`, `refines`, `replaceable`, `replaces`, `trait`, `class`, `iterator`, `print`,
 - lemma nebo funkce bez těla, jakékoli varování Dafny.
 
 Dále:

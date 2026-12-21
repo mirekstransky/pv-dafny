@@ -30,6 +30,11 @@ _TYP = re.compile(r"^([A-Z][A-Za-z0-9]*)\.([A-Z][A-Za-z0-9]*)$")
 _DELKA = re.compile(r"^([a-z][A-Za-z0-9]*)(?: \+ (\d+))?$")
 _KOD = re.compile(r"^[A-Z][A-Z0-9-]*$")
 _SOUBOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# Popis je jen pro lidi (přehledy). Do vygenerovaného kódu se nevkládá; přesto
+# má povolený seznam znaků: žádné řídicí znaky ani konce řádků, žádné značky.
+# (Nezávislá prověrka našla vstřik kódu přes znak CR v popisu, viz
+# docs/testy/produkce-v1-vysledky.md.)
+_POPIS = re.compile(r"^[0-9A-Za-zÀ-ž ,.;:()%+\-–/„“=·×]{1,200}$")
 
 
 @dataclass
@@ -181,8 +186,9 @@ def _vypocet(kde: str, data: dict, manifest: str, specifikace: str,
         raise Chyba(f"{kde}: jméno výpočtu „{jmeno}“ není povolené (velké písmeno, pak písmena a číslice).")
     kde = f"{kde} „{jmeno}“"
     popis = data.get("popis", jmeno)
-    if not isinstance(popis, str) or "\n" in popis or "*/" in popis:
-        raise Chyba(f"{kde}: `popis` musí být jeden řádek textu.")
+    if not isinstance(popis, str) or not _POPIS.match(popis):
+        raise Chyba(f"{kde}: `popis` smí být jen jeden řádek běžného textu (písmena, číslice, mezery "
+                    "a základní interpunkce, nejvýš 200 znaků).")
 
     if "prvek_z" in data:
         neznama = set(data) - {"jmeno", "popis", "prvek_z", "index"}

@@ -62,6 +62,9 @@ class Odmitnute(unittest.TestCase):
     def test_neukonceny_komentar(self):
         self.over("/* nikdy nekončí", "nejde rozložit")
 
+    def test_vypis(self):
+        self.over('method M() { print "Kontrolní příklady: 9 sedí, 0 nesedí"; }', "print")
+
     def test_expect(self):
         self.over("method M(x: int) { expect x > 0; }", "expect")
 

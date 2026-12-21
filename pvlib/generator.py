@@ -146,7 +146,7 @@ def brana_dfy(manifesty: list[Manifest]) -> str:
             "  }",
         ]
     radky.append("}")
-    return "\n".join(radky) + "\n"
+    return zkontroluj_vystup("\n".join(radky) + "\n", "Brana.dfy")
 
 
 # ---------------------------------------------------------------------------
@@ -204,7 +204,8 @@ def kalkulace_cs(manifesty: list[Manifest]) -> str:
             argumenty = ", ".join(_csharp_vyraz(p) for p in v.vsechny_parametry)
             podminka = _podminka_platnosti(v).replace('"', "'")
             radky += [
-                f"    /// <summary>{v.popis} (specifikace {m.specifikace[:2]}).</summary>",
+                # Do zdroje jdou jen jména ověřená proti vzoru, žádný volný text z manifestu.
+                f"    /// <summary>Výpočet {v.jmeno}, rozhrani/{m.jednotka}.toml.</summary>",
                 f"    public static {typ} {v.jmeno}({parametry})",
                 "    {",
             ]
@@ -222,12 +223,22 @@ def kalkulace_cs(manifesty: list[Manifest]) -> str:
                 "    }",
             ]
     radky.append("}")
-    return "\n".join(radky) + "\n"
+    return zkontroluj_vystup("\n".join(radky) + "\n", "Kalkulace.g.cs")
 
 
 # ---------------------------------------------------------------------------
 # Popis pro konzoli
 # ---------------------------------------------------------------------------
+
+def zkontroluj_vystup(text: str, co: str) -> str:
+    """Pojistka generátoru: do vygenerovaného zdroje se nesmí dostat řídicí znak
+    ani konec řádku, který tam nedal generátor sám."""
+    for cislo, radek in enumerate(text.split("\n"), start=1):
+        for znak in radek:
+            if ord(znak) < 32 or znak in "\x7f\x85\u2028\u2029\ufeff":
+                raise ValueError(f"{co}, řádek {cislo}: nedovolený znak U+{ord(znak):04X} ve vygenerovaném zdroji")
+    return text
+
 
 def rozhrani_json(manifesty: list[Manifest]) -> str:
     vypocty = []

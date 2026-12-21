@@ -63,6 +63,11 @@ class Tvar(unittest.TestCase):
         self.odmitne("argumenty", vlastnosti="XSpec.Vlastnosti(a, b)")
         self.odmitne("vlastnosti", vlastnosti="true")
 
+    def test_popis_nesmi_nest_konec_radku_ani_znacky(self):
+        nacti(popis="Roční netto pojistné (specifikace 02), 5 % – zkouška")
+        for popis in ("a\rb", "a\nb", "a\u2028b", "a\u0085b", "</summary>", "a\tb", "x" * 201, "a\"b", "a\\b"):
+            self.odmitne("popis", popis=popis)
+
     def test_metoda_jen_z_implementace(self):
         self.odmitne("není v implementace/", metoda="XSpec.Vypocti")
 

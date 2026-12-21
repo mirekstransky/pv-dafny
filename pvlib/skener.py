@@ -32,6 +32,7 @@ ZAKAZANA_SLOVA = {
     "trait": "trait může obsahovat tvrzení bez těla",
     "class": "třídy výpočty nepotřebují",
     "iterator": "iterátory výpočty nepotřebují",
+    "print": "výpočet nemá nic vypisovat; výpis by se míchal do výstupu kontroly",
 }
 
 _ZNAK = re.compile(r"'(\\U\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4}|\\.|[^\\'\n])'")

@@ -41,7 +41,7 @@ SPOJKY = {"a", "nebo", "pak", "jinak", "pro", "z", "platí", "kde", "doplněná"
 FUNKCE = {("menší", "z"): "min", ("větší", "z"): "max", ("absolutní", "hodnota"): "abs", ("znaménko",): "sgn", ("exp",): "exp", ("ln",): "ln",
           ("odmocnina",): "sqrt", ("velkými", "písmeny"): "velka", ("malými", "písmeny"): "mala", ("bez", "krajních", "mezer"): "orez", ("délka",): "delka",
           ("část", "textu"): "vyrez", ("pořadové", "číslo", "dne"): "cisloDne", ("počet", "dní", "v", "měsíci"): "dniVMesici", ("rok", "dne"): "rokDne", ("měsíc", "dne"): "mesicDne", ("den", "dne"): "denDne", ("začíná", "na"): "zacina",
-          ("končí", "na"): "konci", ("obsahuje",): "obsahuje", ("celá", "část"): "cela", ("součet",): "soucet", ("největší", "hodnota"): "nejvetsi",
+          ("končí", "na"): "konci", ("obsahuje",): "obsahuje", ("samé", "číslice"): "jenCislice", ("celá", "část"): "cela", ("součet",): "soucet", ("největší", "hodnota"): "nejvetsi",
           ("nejmenší", "hodnota"): "nejmensi", ("číslo",): "naCislo"}
 SMERY = {"polovina k sudé číslici": decimal.ROUND_HALF_EVEN, "polovina směrem od nuly": decimal.ROUND_HALF_UP, "useknutím k nule": decimal.ROUND_DOWN,
          "dolů": decimal.ROUND_FLOOR, "nahoru": decimal.ROUND_CEILING}
@@ -134,6 +134,14 @@ class Veta:
             self.chci("je")
             return ("nastav", ven, i, self.vyraz())
         if self.ber("doplněná", "o"): return ("pripoj", ven, self.vyraz())
+        if self.ber("s", "náhradou"):
+            co = self.atom()
+            self.chci("za")
+            return ("fce", "nahrad", [ven, co, self.atom()])
+        if self.ber("doplněný", "zleva", "znakem"):
+            cim = self.atom()
+            self.chci("na", "délku")
+            return ("fce", "doplnZleva", [ven, self.atom(), cim])
         return ven
 
     def kroky(self):
@@ -185,7 +193,7 @@ class Veta:
         if a[0] == "minus" and self.dalsi()[1] in ("·", "/"): raise Neprectu(self.text)
         while self.dalsi()[1] in ("+", "−") and self.dalsi()[0] == "znak":
             self.i += 1
-            a = (self.tok[self.i - 1][1], a, self.soucin())
+            a = (self.tok[self.i - 1][1], a, self.opis() or self.soucin())
         return a
 
     def opis(self):
@@ -263,7 +271,7 @@ class Veta:
             polozky = [a]
             while self.ber(";"): polozky.append(self.vyraz())
             self.chci(")")
-            if not all(p[0] == "vztah" and p[1] == "=" and p[2][0] == "jmeno" for p in polozky): raise Neprectu(self.text)
+            if not all(p[0] == "vztah" and p[1] == "=" and p[2][0] == "jmeno" for p in polozky): return ("ntice", polozky)
             return ("zaznam", {p[2][1]: p[3] for p in polozky})
         if self.ber("["): return self.hranata()
         if self.ber("{"):
@@ -747,6 +755,7 @@ class Pocitac:
             except Odmitnout: return True
             return False
         if d == "rada": return [self.h(x, m) for x in e[1]]
+        if d == "ntice": return tuple(self.h(x, m) for x in e[1])
         if d == "zaznam": return {k: self.h(x, m) for k, x in e[1].items()}
         if d == "slovnik": return {self.h(k, m): self.h(x, m) for k, x in e[1]}
         if d == "rada_ze":
@@ -823,6 +832,9 @@ class Pocitac:
         if n == "velka": return x[0].upper()
         if n == "mala": return x[0].lower()
         if n == "orez": return x[0].strip()
+        if n == "nahrad": return x[0].replace(x[1], x[2])
+        if n == "doplnZleva": return x[0].rjust(x[1], x[2])
+        if n == "jenCislice": return x[0] != "" and all(z in "0123456789" for z in x[0])
         if n == "zacina": return x[0].startswith(x[1])
         if n == "konci": return x[0].endswith(x[1])
         if n == "obsahuje": return x[1] in x[0]

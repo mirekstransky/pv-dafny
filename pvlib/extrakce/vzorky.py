@@ -5,6 +5,8 @@ losuje se vlastním generátorem s pevným začátkem a pořadí je dané.
 """
 from __future__ import annotations
 
+import calendar
+import datetime
 import math
 import re
 from fractions import Fraction
@@ -217,8 +219,36 @@ def _slovo(znaky: list[str], nahoda: Nahoda) -> str:
 
 def _jen_vstup(e):
     """Text odvozený z jediného textového vstupu (velká písmena, oříznutí) → jméno vstupu."""
-    while e.op == "fce" and e.a[0] in ("velka", "mala", "orez") or e.op == "def": e = e.a[1] if e.op == "fce" else e.a[0].vyraz
+    while e.op == "fce" and e.a[0] in ("velka", "mala", "orez", "nahrad", "doplnZleva") or e.op == "def": e = e.a[1] if e.op == "fce" else e.a[0].vyraz
     return e.a[0] if e.op == "vstup" and e.t == "string" else None
+
+
+def _cislicove(vse, ven, most) -> dict:
+    """Textové vstupy, které musí být z číslic (PSČ, číslo produktu) → vyhovující hodnoty: správná délka, začátky z dat."""
+    def zaklad(e):
+        while e.op == "prvek" or e.op == "fce" and e.a[0] == "vyrez": e = e.a[0] if e.op == "prvek" else e.a[1]
+        return _jen_vstup(e.a[0] if e.op == "znaky" else e)
+    jmena = list(dict.fromkeys(n for x in vse if x.op == "fce" and x.a[0] == "jenCislice" and (n := zaklad(x.a[1]))))
+    hotove = {}
+    for n in jmena:
+        delky, zacatky, mezery = [], [""], False
+        for x in vse:
+            if x.op == "cmp":
+                for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1])):
+                    if p.op == "fce" and p.a[0] == "delkaTextu" and _jen_vstup(p.a[1]) == n and V.je_konst(q) and 0 < q.a[0] < 40 and q.a[0] not in delky: delky.append(int(q.a[0]))
+            if x.op == "fce" and x.a[0] == "zacina" and _jen_vstup(x.a[1]) == n:
+                h = [x.a[2].a[0]] if V.je_konst(x.a[2]) else [y["s"] for y in _udaje_pole(x.a[2], most) if isinstance(y, dict) and "s" in y] if x.a[2].op == "clen" else []
+                zacatky += [z for z in h if re.fullmatch(r"\d*", z) and z not in zacatky]
+            if x.op == "fce" and x.a[0] == "nahrad" and _jen_vstup(x.a[1]) == n and x.a[2].a[0] == " ": mezery = True
+        nah, hodnoty = Nahoda(13), []
+        for z in zacatky * 3 if len(zacatky) > 5 else zacatky * 8:
+            for d in delky or [6]:
+                if len(z) > d: continue
+                h = z + "".join(str(nah.cele(0, 9)) for _ in range(d - len(z)))
+                if mezery and nah.cele(0, 3) == 0: h = h[:3] + " " + h[3:]
+                if h not in hodnoty: hodnoty.append(h)
+        hotove[n] = hodnoty[:120]
+    return hotove
 
 
 def obory(model, most, slozka: Path) -> list[Obor]:
@@ -255,12 +285,17 @@ def obory(model, most, slozka: Path) -> list[Obor]:
         if x.op in ("slovnikPrvek", "slovnikMa") and x.a[0].op == "data" and len(x.a[0].a) == 1:
             try: h = most.data(x.a[0].a[0], ())
             except DataChyba: continue
-            klice = [k["s"] if isinstance(k, dict) else int(k) for k, _ in h.get("slovnik", [])] if isinstance(h, dict) else []
-            _pouzij_klice(x.a[1], klice, ven, meze)
+            klice = [k for k, _ in h.get("slovnik", [])] if isinstance(h, dict) else []
+            casti = [(x.a[1], klice)] if x.a[1].op != "ntice" else [(y, [list(k["zaznam"].values())[i] for k in klice]) for i, y in enumerate(x.a[1].a)]
+            for y, k in casti:
+                if k and isinstance(k[0], dict) and "d" in k[0]: _pouzij_dny(y, [int(z["d"]) for z in k], ven)
+                elif all(not isinstance(z, dict) or "s" in z for z in k): _pouzij_klice(y, list(dict.fromkeys(z["s"] if isinstance(z, dict) else int(z) for z in k)), ven, meze)
         # vstup se porovnává s údajem v načtených záznamech
         if x.op == "cmp":
             for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1])):
-                if q.op != "clen": continue
+                while q.op == "fce" and q.a[0] in ("velka", "mala", "orez"): q = q.a[1]
+                if q in model.data_dny and q.op == "clen": _pouzij_dny(p, [int(h["d"]) for h in _udaje_pole(q, most) if isinstance(h, dict) and "d" in h], ven)
+                if q.op != "clen" or q in model.data_dny: continue
                 n = _jen_vstup(p) or (p.a[0] if p.op == "vstup" and p.t in V.CISLA else None)
                 if n is None: continue
                 for h in _udaje_pole(q, most):
@@ -270,8 +305,12 @@ def obory(model, most, slozka: Path) -> list[Obor]:
                     elif isinstance(h, str) and o.t in V.CISLA and Fraction(h) not in o.konstanty and len(o.konstanty) < 60: o.konstanty.append(Fraction(h))
     znaky = sorted({q.a[0] for x in vse if x.op == "cmp" for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1]))
                     if p.op == "fce" and p.a[0] == "vyrez" and V.je_konst(q) and isinstance(q.a[0], str) and len(q.a[0]) == 1})
+    cislicove = _cislicove(vse, ven, most)
     for o in ven.values():
         if o.t == "bool": o.hodnoty = ["true", "false"]
+        elif cislicove.get(o.jmeno):
+            o.zname = cislicove[o.jmeno]
+            o.hodnoty = o.zname + [o.zname[0][:-1], o.zname[0] + "7", "A" + o.zname[0][1:], o.zname[0][:-1] + "x", ""]
         elif o.t == "string":
             zname = o.hodnoty or []
             o.zname = list(zname)
@@ -283,9 +322,24 @@ def obory(model, most, slozka: Path) -> list[Obor]:
     _sir_meze(ven, meze)
     for o in ven.values():
         if o.t in V.CISLA: _dopln_meze(o)
+    rozestupy = sorted({int(q.a[0]) for x in vse if x.op == "cmp" for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1]))
+                        if V.je_konst(q) and q.t in CELE and 1 < q.a[0] < 4000 and _pocita_dny(p)}) if model.datumy else []
+    for casti in model.datumy:
+        if not all(n in ven for n in casti): continue
+        for n, nejvic in ((casti[1], 12), (casti[2], 31)): ven[n].dole, ven[n].nahore = max(ven[n].dole, Fraction(1)), min(ven[n].nahore, Fraction(nejvic))
+        ven[casti[0]].datum, ven[casti[0]].rozestupy = casti, rozestupy
     seznam = list(ven.values())
     for o in seznam: o.podminky = meze
     return seznam
+
+
+def _pouzij_dny(e, dny: list[int], ven):
+    """Datum, které se hledá v načtených datech: u vstupů, ze kterých vzniká, se zapamatují zajímavé dny."""
+    if not dny or e.op != "fce" or e.a[0] != "cisloDne": return
+    for x in _uzly(e.a[1]):
+        if x.op == "vstup" and x.a[0].endswith("Rok"):
+            o = ven[x.a[0]]
+            o.dny = sorted({*getattr(o, "dny", ()), *dny})
 
 
 def _udaje_pole(q, most):
@@ -301,9 +355,11 @@ def _udaje_pole(q, most):
             z = fronta.pop(0)
             if isinstance(z, list): fronta += z[:2000]
             elif isinstance(z, dict) and "slovnik" in z: fronta += [v for _, v in z["slovnik"]]
-            elif isinstance(z, dict) and "zaznam" in z and q.a[1] in z["zaznam"]:
-                v = z["zaznam"][q.a[1]]
-                if v not in ven: ven.append(v)
+            elif isinstance(z, dict) and "zaznam" in z:
+                if q.a[1] in z["zaznam"]:
+                    v = z["zaznam"][q.a[1]]
+                    if v not in ven: ven.append(v)
+                fronta += [v for v in z["zaznam"].values() if isinstance(v, list) or isinstance(v, dict) and ("zaznam" in v or "slovnik" in v)]
     return ven[:60]
 
 
@@ -471,6 +527,7 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int, prahy=()) -> list[list[
                 if do < od: hruby, od, do = o.krok, math.ceil(dole / o.krok), max(math.ceil(dole / o.krok), math.floor(nahore / o.krok))
                 h = nahoda.cele(od, do) * hruby
             zvolene[o.jmeno] = Fraction(_zapis(o, h))
+        if poslusne: _slad_data(obory, podle, zvolene, nahoda)
         if prahy and nahoda.cele(0, 99) < 35:
             _, c, k = nahoda.vyber(prahy)
             n = nahoda.vyber(sorted(c))
@@ -486,6 +543,48 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int, prahy=()) -> list[list[
             else: radek.append(nahoda.vyber(o.hodnoty))
         ven.append(radek)
     return ven
+
+
+def _dni_v_mesici(rok: int, mesic: int) -> int: return calendar.monthrange(rok, mesic)[1]
+
+
+def _slad_data(obory, podle, zvolene, nahoda):
+    """Data smluv spolu souvisejí: lhůty a výročí se vyzkoušejí, jen když jsou od sebe o pár dní, měsíců nebo přesných let."""
+    hotova: list[datetime.date] = []
+    for o in obory:
+        if getattr(o, "datum", None) is None: continue
+        rok, mesic, den = (podle[n] for n in o.datum)
+        r, m = int(zvolene[rok.jmeno]), min(12, max(1, int(zvolene[mesic.jmeno])))
+        if not 1 <= r <= 9999: continue
+        d = datetime.date(r, m, min(max(1, int(zvolene[den.jmeno])), _dni_v_mesici(r, m)))
+        try:
+            if hotova and nahoda.cele(0, 99) < 70:
+                od, jak, znam = nahoda.vyber(hotova), nahoda.cele(0, 5), 1 if nahoda.cele(0, 3) else -1
+                if jak == 0: d = od + datetime.timedelta(znam * nahoda.cele(0, 60))
+                elif jak == 1 and o.rozestupy: d = od + datetime.timedelta(znam * (nahoda.vyber(o.rozestupy) + nahoda.cele(-1, 1)))
+                elif jak <= 3:                                     # celé měsíce a roky, případně o den vedle
+                    k = od.year * 12 + od.month - 1 + znam * (nahoda.cele(0, 13) if jak == 2 else 12 * nahoda.cele(0, 12))
+                    d = datetime.date(k // 12, k % 12 + 1, min(od.day, _dni_v_mesici(k // 12, k % 12 + 1))) + datetime.timedelta(nahoda.cele(-1, 1))
+                    if nahoda.cele(0, 1): d -= datetime.timedelta(nahoda.vyber(o.rozestupy or [0]))
+            elif getattr(o, "dny", None) and nahoda.cele(0, 99) < 70:
+                d = datetime.date.fromordinal(nahoda.vyber(o.dny) + nahoda.vyber([-1, 0, 0, 0, 1, 14]))
+        except (ValueError, OverflowError): pass
+        if not (rok.dole <= d.year <= rok.nahore and mesic.dole <= d.month <= mesic.nahore and den.dole <= d.day <= den.nahore): continue
+        hotova.append(d)
+        zvolene[rok.jmeno], zvolene[mesic.jmeno], zvolene[den.jmeno] = Fraction(d.year), Fraction(d.month), Fraction(d.day)
+
+
+def _pocita_dny(e) -> bool:
+    """Závisí hodnota na počtu dní mezi daty?"""
+    videno, fronta = set(), [e]
+    while fronta:
+        x = fronta.pop()
+        if x.id in videno: continue
+        videno.add(x.id)
+        if x.op == "fce" and x.a[0] == "cisloDne": return True
+        if x.op == "def": fronta.append(x.a[0].vyraz)
+        fronta += V.deti(x)
+    return False
 
 
 class _Meze:
@@ -541,6 +640,28 @@ def dohledej(vypocet, vetev, vysledek, obory: list[Obor], zaklady: list[list[str
                 if lepsi is None: break
                 d, x = lepsi
     return None
+
+
+def najdi_platne(vypocet, obory: list[Obor], zacatky: list[list[str]], kroku: int, kolik: int = 12) -> list[list[str]]:
+    """Když náhoda platný vstup nenašla: po jednom údaji se vstup posouvá, dokud ho neodmítají čím dál pozdější podmínky a nakonec žádná."""
+    ven, meze = [], _Meze(vypocet, kroku, 40_000)
+    zmerene = sorted(((vypocet.jak_daleko(x), i) for i, x in enumerate(zacatky)), key=lambda z: (-z[0][0], z[0][1], z[1]))
+    for skore, i in zmerene:
+        if len(ven) >= kolik or not meze.dal(): break
+        x, konec = list(zacatky[i]), len(vypocet.model.odmitnuti)
+        for _ in range(40):
+            if skore[0] == konec: break
+            lepsi = None
+            for y in _posuny(obory, x, (skore[1],)):
+                if not meze.dal(): break
+                s = vypocet.jak_daleko(y)
+                if (-s[0], s[1]) < (-(lepsi or (skore,))[0][0], (lepsi or (skore,))[0][1]):
+                    lepsi = s, y
+                    if s[0] > skore[0] or s[1] < 0.6 * skore[1]: break
+            if lepsi is None: break
+            skore, x = lepsi
+        if skore[0] == konec and x not in ven: ven.append(x)
+    return ven
 
 
 def _pulenim(obory: list[Obor], zaklady: list[list[str]], rozdil, meze):

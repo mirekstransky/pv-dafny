@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import vyrazy as V
 from .aritmetika import REZIMY, Selhani, celedel, zbytek
-from .vykladac import holy_typ, prvek_typ
+from .vykladac import holy_typ, prvek_typ, typy_ntice
 from .vyrazy import CELE
 
 LIMIT_KROKU = 200_000
@@ -42,6 +42,13 @@ class DataChyba(Exception):
     pass
 
 
+class Neumi(NotImplementedError):
+    """Hodnota, kterou model nemá čím spočítat (třeba celý objekt místo čísla)."""
+    def __init__(self, e):
+        super().__init__({"obj": "objekt", "zaznam": "záznam", "lambda": "funkce"}.get(e.op, e.op))
+        self.e = e
+
+
 class _Kod:
     def __init__(self, model, rezim, pokryti):
         self.model, self.rezim, self.pokryti = model, rezim, pokryti
@@ -49,6 +56,7 @@ class _Kod:
         self.sloty: dict = {}
         self.vetve: list = []          # (id, podmínka) – pro měření pokrytí
         self._videno = set()
+        self._samostatne: dict[int, bool] = {}
         self.mista: list = []          # výrazy, které mohou spadnout
         self.zaokrouhleni: list = []
         self.vztahy: list = []         # porovnání: [vztah] – dají se přepnout a zkusit, jestli si toho příklady všimnou
@@ -99,8 +107,27 @@ class _Kod:
                 for e in (s.zacatek, s.dalsi, s.clen, getattr(s, "posun", None)): self.sber(e)
             self.rozsah_sber(q.telo)
 
+    def _samostatny(self, e) -> bool:
+        """Závisí výběr z dat jen na vstupech (ne na kroku okolní smyčky)? Pak ho stačí spočítat jednou."""
+        if e.id not in self._samostatne:
+            vazane, promenne, ok, fronta, videno = set(), set(), True, [e], set()
+            while fronta and ok:
+                x = fronta.pop()
+                if x.id in videno: continue
+                videno.add(x.id)
+                if x.op in ("vyber", "serad", "mapa", "nejaky"): vazane.add(id(x.a[0]))
+                if x.op == "prom": promenne.add(id(x.a[0]))
+                if x.op in ("sek", "par", "vkroku", "existuje") or x.op == "def" and x.a[0].rozsah.smycka is not None: ok = False
+                fronta += V.deti(x)
+            self._samostatne[e.id] = ok and promenne <= vazane
+        return self._samostatne[e.id]
+
     # ----------------------------------------------------------------------
     def g(self, e) -> str:
+        if e.op in ("vyber", "serad", "nejaky") and self._samostatny(e): return f"zapam(m1, {e.id}, lambda: {self._g(e)})"
+        return self._g(e)
+
+    def _g(self, e) -> str:
         o, a, t = e.op, e.a, e.t
         if o == "konst":
             if a[0] is None: return "None"
@@ -171,6 +198,9 @@ class _Kod:
             if n == "obsahuje": return f"({arg[1]} in {arg[0]})"
             if n == "delkaTextu": return f"len({arg[0]})"
             if n == "vyrez": return f"vyrez({', '.join(arg)})"
+            if n == "nahrad": return f"{arg[0]}.replace({arg[1]}, {arg[2]})"
+            if n == "jenCislice": return f"jen_cislice({arg[0]})"
+            if n == "doplnZleva": return f"{arg[0]}.rjust({arg[1]}, {arg[2]})"
         if o == "volani": return f"{self.c(a[0], 'f')}({', '.join(self.g(x) for x in a[1:])})"
         if o == "data": return f"data({a[0]!r}{''.join(', ' + self.g(x) for x in a[1:])})"
         if o == "dataSelhala": return f"data_selhala({a[0].a[0]!r}{''.join(', ' + self.g(x) for x in a[0].a[1:])})"
@@ -214,7 +244,8 @@ class _Kod:
         if o == "agreg":
             return f"agreguj({a[0]!r}, {self.g(a[1])}, {t!r})"
         if o == "text": return "'?'"
-        raise NotImplementedError(o)
+        if o == "ntice": return "(" + "".join(self.g(x) + ", " for x in a) + ")"
+        raise Neumi(e)
 
     def vzdalenost(self, c, ma_platit) -> str:
         """Jak daleko je podmínka od toho, aby platila (nebo neplatila); 0 = už to tak je."""
@@ -222,6 +253,9 @@ class _Kod:
         if c.op in ("a", "nebo"):
             vsechny = (c.op == "a") == ma_platit
             return f"{'sum' if vsechny else 'min'}(({', '.join(self.vzdalenost(x, ma_platit) for x in c.a)},))"
+        if c.op == "kdyz":
+            p, x, y = c.a
+            return f"min({self.vzdalenost(p, True)} + {self.vzdalenost(x, ma_platit)}, {self.vzdalenost(p, False)} + {self.vzdalenost(y, ma_platit)})"
         if c.op == "cmp" and c.a[1].t in V.CISLA and c.a[2].t in V.CISLA:
             op = c.a[0] if ma_platit else V._OPACNE[c.a[0]]
             return f"dalka({op!r}, {self.g(c.a[1])}, {self.g(c.a[2])})"
@@ -340,13 +374,22 @@ class _Kod:
         for f in m.funkce: self.r(1, f"{self.c(f, 'f')}_c.clear()")
         self.r(1, "m1 = {}")
         self.rozsah(m.rozsah, 1)
-        for i, u in enumerate(m.odmitnuti):
+        for i, u in sorted(enumerate(m.odmitnuti), key=lambda p: m.podle_velikosti.index(p[1])):
             c = self.g(u.podm)
-            self.r(1, f"if {c}: raise Odmitnuto({i})")
+            if self.pokryti:
+                self.r(1, f"if {c}:")
+                self.r(2, f"if MERIT[0]: MERIT[1] = {self.vzdalenost(u.podm, False)}")
+                self.r(2, f"raise Odmitnuto({i})")
+            else: self.r(1, f"if {c}: raise Odmitnuto({i})")
         if self.vynut(m.rozsah, 1): self.r(1, "vynut_()")
         self.r(1, f"ven = ({' '.join(f'lambda: {self.g(h)},' for h, _ in m.vysledky)})")
         self.r(1, "return [h() for h in ven] if JEN[0] is None else [ven[JEN[0]]()]")
         return "\n".join(self.radky)
+
+
+def zapam(pamet: dict, klic, f):
+    if klic not in pamet: pamet[klic] = f()
+    return pamet[klic]
 
 
 def cislo_dne(rok, mesic, den):
@@ -367,6 +410,9 @@ def _datum_dne(n: int) -> datetime.date:
 def rok_dne(n): return _datum_dne(n).year
 def mesic_dne(n): return _datum_dne(n).month
 def den_dne(n): return _datum_dne(n).day
+
+
+def jen_cislice(s: str) -> bool: return bool(s) and all("0" <= z <= "9" for z in s)
 
 
 def serad(rada, klice):
@@ -529,14 +575,15 @@ class Vypocet:
             for x in rada[1:]: h = mensi_vetsi("max" if n == "Max" else "min", h, x) if t not in CELE else (max if n == "Max" else min)(h, x)
             return h
 
+        self.merit = [False, 0.0]           # při hledání platného vstupu: jak daleko je podmínka, která vstup odmítla
         self.kroky = [0]
         self._vynut = [True]
-        self._jmenny = jmenny = {"VYNUT": self._vynut, "JEN": self._jen, "C": self.cela, "vztah": vztah, "KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
+        self._jmenny = jmenny = {"VYNUT": self._vynut, "MERIT": self.merit, "JEN": self._jen, "C": self.cela, "vztah": vztah, "KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
                   "deleno": s_mistem(A.deleno), "zbyt": s_mistem(A.zbyt), "Selhani": Selhani,
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
                   "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "cele": cele, "na_cele": na_cele, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
                   "agreguj": agreguj, "cisloDne": cislo_dne, "soubor": soubor, "na_cislo": na_cislo,
-                  "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici, "serad": serad, "rokDne": rok_dne, "mesicDne": mesic_dne, "denDne": den_dne}
+                  "jen_cislice": jen_cislice, "zapam": zapam, "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici, "serad": serad, "rokDne": rok_dne, "mesicDne": mesic_dne, "denDne": den_dne}
         for n in ("plus", "minus", "krat", "mocni", "preved", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
         if pokryti:
@@ -559,12 +606,17 @@ class Vypocet:
         if isinstance(h, list): return [self._preved(x, prvek_typ(t)) for x in h]
         if isinstance(h, dict):
             if "s" in h: return h["s"]
+            if "d" in h: return int(h["d"])                     # datum: pořadové číslo dne
             if "f" in h: return self._A.z_textu(h["f"], "double")
             if "slovnik" in h:
                 klic = "string" if "<string" in t else "int"
-                d = {self._preved(k, klic): self._preved(v, prvek_typ(t)) for k, v in h["slovnik"]}
+                def na_klic(k):                                  # klíč z několika údajů (ntice) je v Pythonu tuple
+                    return tuple(na_klic(x) for x in k["zaznam"].values()) if isinstance(k, dict) and "zaznam" in k else self._preved(k, "string" if isinstance(k, dict) else "decimal" if "." in str(k) else "int")
+                klic = klic if klic == "string" else None
+                d = {(self._preved(k, klic) if klic else na_klic(k)): self._preved(v, prvek_typ(t)) for k, v in h["slovnik"]}
                 return BezVelikosti({k.upper(): v for k, v in d.items()}) if h.get("bezVelikosti") else d
             if "zaznam" in h:
+                if t.startswith("("): return {jm: self._preved(v, typ) for (jm, typ), v in zip(typy_ntice(t).items(), h["zaznam"].values())}
                 pole = self.model.typy.get(t, {}).get("pole", {})
                 return {k: self._preved(v, pole[k]["t"]) for k, v in h["zaznam"].items() if k in pole}
         if isinstance(h, bool): return h
@@ -576,6 +628,17 @@ class Vypocet:
         self._vynut[0] = False
         try: yield
         finally: self._vynut[0] = True
+
+    def jak_daleko(self, vstupy: list[str]) -> tuple:
+        """(kolikáté odmítnutí vstup zastavilo, jak daleko od jeho podmínky je); platný vstup je (konec, 0). Větší pořadí je lepší."""
+        self.merit[:] = [True, 0.0]
+        try: druh, h = self.spocti_vse(vstupy)
+        except (ValueError, OverflowError, TypeError): return 0, float("inf")
+        finally: self.merit[0] = False
+        if druh == "hodnota": return len(self.model.odmitnuti), 0.0
+        if druh != "odmitnuto": return 0, float("inf")
+        poradi = [u for u in self.model.podle_velikosti if u in self.model.odmitnuti]
+        return poradi.index(self.model.odmitnuti[h]), self.merit[1]
 
     def pro(self, poradi: int):
         """Tentýž výpočet, ze kterého zajímá jen jeden výstup."""

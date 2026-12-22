@@ -114,12 +114,21 @@ internal sealed class Most
     private static object Hodnota(string s, Type t) =>
         t.IsEnum ? Enum.ToObject(t, long.Parse(s, CultureInfo.InvariantCulture)) : t == typeof(string) ? s : t == typeof(bool) ? s == "true" : Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
 
+    // Typ podle jména ze zdrojáku; typ uvnitř jiné třídy má za běhu místo tečky plus (Katalog.Radek → Katalog+Radek).
+    private Type Typ(string jmeno)
+    {
+        var knihovny = AppDomain.CurrentDomain.GetAssemblies().Prepend(_knihovna).Concat(_knihovna.GetReferencedAssemblies().Select(Assembly.Load)).Distinct().ToArray();
+        for (var zkouseno = jmeno; ; zkouseno = zkouseno[..zkouseno.LastIndexOf('.')] + "+" + zkouseno[(zkouseno.LastIndexOf('.') + 1)..])
+        {
+            if (knihovny.Select(k => k.GetType(zkouseno)).FirstOrDefault(t => t != null) is { } typ) return typ;
+            if (!zkouseno.Contains('.')) throw new InvalidOperationException($"typ {jmeno} jsem nenašel");
+        }
+    }
+
     // Která třída je za běhu v poli objektu (pole je typu rozhraní nebo předka).
     private JsonNode Trida(JsonNode d)
     {
-        var typ = _knihovna.GetType((string)d["typ"]!)
-                  ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType((string)d["typ"]!)).FirstOrDefault(t => t != null)
-                  ?? throw new InvalidOperationException($"typ {d["typ"]} jsem nenašel");
+        var typ = Typ((string)d["typ"]!);
         var jmeno = (string)d["jmeno"]!;
         var f = typ.GetField(jmeno, Vse);
         var v = f is null ? typ.GetProperty(jmeno, Vse) : null;
@@ -130,10 +139,7 @@ internal sealed class Most
     // Data: metoda (se jménem a argumenty) nebo pole objektu, který po inicializaci drží adaptér.
     private JsonNode Data(JsonNode d)
     {
-        var typ = _knihovna.GetType((string)d["typ"]!)
-                  ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType((string)d["typ"]!)).FirstOrDefault(t => t != null)
-                  ?? _knihovna.GetReferencedAssemblies().Select(a => Assembly.Load(a).GetType((string)d["typ"]!)).FirstOrDefault(t => t != null)
-                  ?? throw new InvalidOperationException($"typ {d["typ"]} jsem nenašel");
+        var typ = Typ((string)d["typ"]!);
         var jmeno = (string)d["jmeno"]!;
         if ((string)d["druh"]! == "pole")
         {
@@ -184,6 +190,10 @@ internal sealed class Most
             case double x: return new JsonObject { ["f"] = x.ToString("R", CultureInfo.InvariantCulture) };
             case float x: return new JsonObject { ["f"] = ((double)x).ToString("R", CultureInfo.InvariantCulture) };
             case Enum e: return Convert.ToInt64(e).ToString(CultureInfo.InvariantCulture);
+            case DateOnly d: return new JsonObject { ["d"] = (d.DayNumber + 1).ToString(CultureInfo.InvariantCulture) };      // pořadové číslo dne, 1. 1. 0001 = 1
+            case DateTime d when d.TimeOfDay == TimeSpan.Zero: return Ven(DateOnly.FromDateTime(d), hloubka);
+            case DateTime or DateTimeOffset or TimeSpan: throw new InvalidOperationException("datum s časem v načtených datech");
+            case char z: return new JsonObject { ["s"] = z.ToString() };
             case decimal or int or long or short or byte: return ((IFormattable)h).ToString(null, CultureInfo.InvariantCulture);
         }
 

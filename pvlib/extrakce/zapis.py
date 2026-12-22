@@ -7,7 +7,7 @@ from fractions import Fraction
 from . import vyrazy as V
 from .vykladac import Smycka
 from .vyrazy import CELE, E, NECELE
-from .vzorky import linearni_atom, nejmene, vynucene_meze
+from .vzorky import _projdi_vse, linearni_atom, nejmene, vynucene_meze
 
 REZIM = {"kSude": "polovina k sudé číslici", "odNuly": "polovina směrem od nuly", "kNule": "useknutím k nule",
          "dolu": "dolů", "nahoru": "nahoru"}
@@ -145,7 +145,7 @@ class Zapis:
                 if isinstance(x, Smycka) and id(x) not in self.potreba:
                     self.potreba.add(id(x))
                     fronta += [x.od, x.dokud, getattr(x, "zastav", None)]
-            if e.op == "prvek" and e.a[0].op == "mapa" and e.a[0].a[2].op == "def": self.po_prvcich.add(id(e.a[0].a[2].a[0]))
+            if e.op == "mapa" and e.a[2].op == "def": self.po_prvcich.add(id(e.a[2].a[0]))
             if e.op == "volani" and e.a[0] not in self.volane: self.volane.append(e.a[0])
             fronta += V.deti(e)
 
@@ -192,6 +192,7 @@ class Zapis:
         if o == "def":
             d = a[0]
             if d.jinak is not None and d.jinak.a[0].druh == "mocnina": return self._x(d.jinak)
+            if id(d) in self.po_prvcich and d.rozsah.smycka is not None: return f"{self.jmena[d]}[{self.ix[id(d.rozsah.smycka)]}]", 9
             return self.jmena[d], 9
         if o == "sek": return self._sek(e)
         if o in ("+", "-"):
@@ -202,12 +203,13 @@ class Zapis:
             return f"{self.x(a[0], 4)} / {self.x(a[1], 5)}", 4
         if o == "%": return f"zbytek({self.x(a[0])} : {self.x(a[1])})", 9
         if o == "neg": return f"−{self.x(a[0], 5)}", 3
-        if o == "cmp" and all(y.op == "fce" and y.a[0] == "cisloDne" for y in a[1:]):
+        if o == "cmp" and any(y.op == "fce" and y.a[0] == "cisloDne" for y in a[1:]) and all(map(self._je_datum, a[1:])):
             return f"{self._datum(a[1])} {VZTAH[a[0]]} {self._datum(a[2])}", 2
         if o == "cmp":
             if a[1].t == "bool" and V.je_konst(a[2]): return f"{self.x(a[1], 3)} {VZTAH[a[0]]} {self.x(a[2], 3)}", 2
             return f"{self.x(a[1], 3)} {VZTAH[a[0]]} {self.x(a[2], 3)}", 2
-        if o == "ne" and a[0].op == "slovnikMa": return f"{self.x(a[0].a[0], 9)} nemá klíč {self.x(a[0].a[1], 3)}", 2
+        if o == "ne" and a[0].op == "slovnikMa" and not self._je_datum(a[0].a[1]): return f"{self.x(a[0].a[0], 9)} nemá klíč {self.x(a[0].a[1], 3)}", 2
+        if o == "ne" and a[0].op == "slovnikMa" and self._je_datum(a[0].a[1]): return f"{self.x(a[0].a[0], 9)} nemá klíč {self._datum(a[0].a[1])}", 2
         if o == "ne": return (f"{self.x(a[0])} = ne" if a[0].op in ("vstup", "par") else f"neplatí ({self.x(a[0])})"), 2       # „ne x a y“ jde číst dvojím způsobem
         if o in ("a", "nebo"): return f" {'a' if o == 'a' else 'nebo'} ".join(self.x(y, 2) for y in a), 1
         if o == "kdyz": return f"když {self.x(a[0])}, pak {self.x(a[1], 2)}, jinak {self.x(a[2], 2)}", 0
@@ -230,7 +232,10 @@ class Zapis:
             if n == "mocnina": return f"{self.x(r[0], 9)}^{self.x(r[1], 9)}", 5
             jm = {"min": "menší z", "max": "větší z", "abs": "absolutní hodnota", "sgn": "znaménko", "exp": "exp", "log": "ln", "sqrt": "odmocnina",
                   "velka": "velkými písmeny", "mala": "malými písmeny", "orez": "bez krajních mezer", "delkaTextu": "délka", "vyrez": "část textu",
-                  "cisloDne": "pořadové číslo dne", "dniVMesici": "počet dní v měsíci", "rokDne": "rok dne", "mesicDne": "měsíc dne", "denDne": "den dne", "naCislo": "číslo", "cesta": "cesta", "zacina": "začíná na", "konci": "končí na", "obsahuje": "obsahuje"}[n]
+                  "cisloDne": "pořadové číslo dne", "dniVMesici": "počet dní v měsíci", "rokDne": "rok dne", "mesicDne": "měsíc dne", "denDne": "den dne", "naCislo": "číslo", "cesta": "cesta", "zacina": "začíná na", "konci": "končí na", "obsahuje": "obsahuje", "jenCislice": "samé číslice"}
+            if n == "nahrad": return f"{self.x(r[0], 9)} s náhradou {self.x(r[1], 9)} za {self.x(r[2], 9)}", 3
+            if n == "doplnZleva": return f"{self.x(r[0], 9)} doplněný zleva znakem {self.x(r[2], 9)} na délku {self.x(r[1], 9)}", 3
+            jm = jm[n]
             return f"{jm}({'; '.join(self.x(y) for y in r)})", 9
         if o == "volani": return f"{a[0].jmeno}({'; '.join(self.x(y) for y in a[1:])})", 9
         if o == "data":
@@ -244,6 +249,8 @@ class Zapis:
         if o == "prvek" and a[1].op == "prom" and getattr(a[1].a[0], "pres", None) is a[0] and a[0].op != "soa":
             return self.ix.setdefault(id(a[1].a[0]), "i"), 9          # prvek procházené řady
         if o == "prvek" and a[0].op in ("vyber", "serad") and V.je_konst(a[1]) and a[1].a[0] == 0: return f"první ze záznamů {self.x(a[0])}", 3
+        if o in ("slovnikPrvek", "slovnikMa") and self._je_datum(a[1]):
+            return (f"{self.x(a[0], 9)}[{self._datum(a[1])}]", 9) if o == "slovnikPrvek" else (f"{self.x(a[0], 9)} obsahuje klíč {self._datum(a[1])}", 2)
         if o in ("prvek", "slovnikPrvek"): return f"{self.x(a[0], 9)}[{self.x(a[1])}]", 9
         if o == "slovnikMa": return f"{self.x(a[0], 9)} obsahuje klíč {self.x(a[1], 3)}", 2
         if o == "delka" and a[0].op == "soubor": return f"počet řádků souboru {self.x(a[0]).removeprefix('řádky souboru ')}", 3
@@ -290,7 +297,9 @@ class Zapis:
         if not hasattr(self, "_znamenka"): self._znamenka = Znamenka(self.model)
         return self._znamenka.nezaporne(e)
 
-    def _datum(self, e) -> str: return f"datum({'. '.join(self.x(y, 5) for y in (e.a[3], e.a[2], e.a[1]))})"
+    def _je_datum(self, e) -> bool: return e.op == "fce" and e.a[0] == "cisloDne" or e in self.model.data_dny
+
+    def _datum(self, e) -> str: return self.x(e, 9) if e in self.model.data_dny else f"datum({'. '.join(self.x(y, 5) for y in (e.a[3], e.a[2], e.a[1]))})"
 
     def _konec(self, q) -> str:
         """Poslední krok smyčky (včetně)."""
@@ -567,7 +576,9 @@ class Specifikace:
     def _tabulky(self) -> list[str]:
         tab = {}
         for v in self.vypocty:
-            for e, jm in v.model.tabulky.items(): tab.setdefault(jm, (e, v.zapis))
+            uzite = set(_projdi_vse(v.model, vsechny_vystupy=True))
+            for e, jm in v.model.tabulky.items():
+                if e in uzite: tab.setdefault(jm, (e, v.zapis))
         if not tab: return []
         ven = ["### Pevné tabulky v kódu", ""]
         for jm, (e, z) in tab.items():
@@ -594,6 +605,8 @@ class Specifikace:
             ven += radky
         for v in self.vypocty:
             if v.rada: ven += [f"`{v.jmeno}` je řada hodnot po letech: `rok` je celé číslo od {v.prvni_rok} včetně, {v.delka_slovy}. Rok mimo řadu se odmítne.", ""]
+        if any(v.kalendar for v in self.vypocty):
+            ven += ["Kalendář v C# končí 31. 12. 9999. Když za něj vyjde datum, které výpočet cestou potřebuje, výpočet skončí chybou.", ""]
         return ven + ["Vstup, který některou podmínku nesplňuje, výpočet odmítne a nic nespočítá.", ""]
 
     def _rozsahy(self, v) -> list[str]:

@@ -105,6 +105,36 @@ def _pres_vetve(op, e, b):
     return cmp_(op, e, b) if je_konst(e) else kdyz(e.a[0], _pres_vetve(op, e.a[1], b), _pres_vetve(op, e.a[2], b))
 
 
+def _maly_pocet(e, listu=16):
+    """1 + (1, když je partner; jinak 0) → větvení s hotovými čísly; None, když to není součet pár podmíněných čísel."""
+    def rozepis(e):
+        if e.op == "def": return rozepis(e.a[0].vyraz)
+        if je_konst(e): return e
+        if e.op == "kdyz":
+            x, y = rozepis(e.a[1]), rozepis(e.a[2])
+            return None if x is None or y is None else kdyz(e.a[0], x, y)
+        if e.op == "+":
+            x, y = rozepis(e.a[0]), rozepis(e.a[1])
+            return None if x is None or y is None else secti(x, y)
+        return None
+
+    def secti(x, y):
+        if x.op == "kdyz": return kdyz(x.a[0], secti(x.a[1], y), secti(x.a[2], y))
+        if y.op == "kdyz": return kdyz(y.a[0], secti(x, y.a[1]), secti(x, y.a[2]))
+        return bin_("+", x, y, e.t)
+
+    def pocet(e): return 1 if e.op != "kdyz" else pocet(e.a[1]) + pocet(e.a[2])
+    if e.op == "def": e = e.a[0].vyraz
+    if e.op != "+" or _podminenych(e) > 4: return None
+    h = rozepis(e)
+    return h if h is not None and pocet(h) <= listu else None
+
+
+def _podminenych(e) -> int:
+    if e.op == "def": return _podminenych(e.a[0].vyraz)
+    return 0 if je_konst(e) else 1 + _podminenych(e.a[1]) + _podminenych(e.a[2]) if e.op == "kdyz" else _podminenych(e.a[0]) + _podminenych(e.a[1]) if e.op == "+" else 99
+
+
 def _neprazdna(r):
     """Má řada aspoň jeden prvek? (Seznam chyb, který se plní a pak se jen zeptá, jestli něco obsahuje.)"""
     if r.op == "pripoj": return ANO
@@ -134,6 +164,8 @@ def cmp_(op, a, b):
         return ANO if r else NE
     if a is b and a.t not in ("double", "float"):
         return ANO if op in ("==", "<=", ">=") else NE
+    if a.t in CELE and je_konst(b) and (pocet := _maly_pocet(a)) is not None: return _pres_vetve(op, pocet, b)
+    if b.t in CELE and je_konst(a) and (pocet := _maly_pocet(b)) is not None: return _pres_vetve(ZRCADLO[op], pocet, a)
     if je_konst(b) and b.a[0] is not None:          # kód chyby: porovnání větvení, které dává jen čísla
         v = a.a[0].vyraz if a.op == "def" else a
         if v.op == "kdyz" and _jen_konstanty(v): return _pres_vetve(op, v, b)
@@ -186,6 +218,7 @@ def kdyz(c, a, b):
     if a.t == "bool" and a is ANO: return nebo(c, b)
     if a.t == "bool" and a is NE: return a_(ne(c), b)
     if a.t == "bool" and b is ANO: return nebo(ne(c), a)
+    if a.t == "bool" and all(x in (c.a if c.op == "a" else (c,)) for x in (a.a if a.op == "a" else (a,))): return nebo(c, b)      # (p a X), pak X → stačí p a X
     if b.op == "kdyz" and b.a[2] is a: return kdyz(a_(ne(c), b.a[0]), b.a[1], a)
     # uvnitř větve už podmínka platí
     if a.op == "kdyz" and a.a[0] is c: a = a.a[1]
@@ -227,5 +260,6 @@ def sloz(op, a, t):
     if op == "a": return a_(*a)
     if op == "nebo": return nebo(*a)
     if op == "kdyz": return kdyz(*a)
+    if op in ("nejaky", "existuje") and a[1] is NE: return NE
     if op == "mez" and _oba(a[0], a[1]): return konst(max(a[0].a[0], a[1].a[0]), t)
     return E(op, a, t)

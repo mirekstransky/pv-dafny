@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import datetime
 import re
 from fractions import Fraction
 from pathlib import Path
@@ -20,11 +21,12 @@ from .most import Most
 from .resic import Resic, najdi_z3
 from .vykladac import NemajiSpolecne, Nepodporovano, Vykladac, je_rada
 from .vypocet import DataChyba, Vypocet
-from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, losuj, obory, prahy
+from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, losuj, najdi_platne, obory, prahy
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
 PRACE_CTENI = 1_500_000   # kolik výrazů smí zpětná čtečka na jeden výpočet vyhodnotit
+KALENDAR = "neplatné datum"  # důvod pádu, když datum vyjde mimo roky 1 až 9999
 TEXTU = 24                # kolik různých hodnot textových vstupů se řešičem projde
 ROZPOCET = 200_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
 
@@ -40,6 +42,7 @@ class Vyp:
         self.model, self.rada, self.priklady, self.pady, self.pady_nalez = None, False, [], [], []
         self.nepokryte, self.rozdily_presnosti, self.pocet_presne, self.nejvic = [], [], 0, Fraction(0)
         self.delka_slovy, self.vlastnosti, self.zaporny = "", [], None
+        self.kalendar = False                                 # může datum ve výpočtu vyjít za konec kalendáře?
         self.kultura = preklad.KULTURA, "", None, None         # (kultura, zkoušená jiná, první rozdíl, proč se s jinou nespustí)
 
 
@@ -61,6 +64,21 @@ def _ma_byt(h):
     return [Fraction(h)]
 
 
+def _co_neumi(model, chyba) -> str:
+    """Věta o hodnotě, kterou model neumí spočítat, i s místem, kde v kódu vznikla."""
+    e, kde = getattr(chyba, "e", None), ""
+    def hledej(r):
+        for d in r.definice:
+            if V.obsahuje(d.vyraz, e): return f"hodnota {d.jmeno}, {getattr(d, 'soubor', None) or ''}, řádek {d.radek}"
+        for q in r.smycky:
+            for s in q.stavy:
+                if any(x is not None and V.obsahuje(x, e) for x in (s.zacatek, s.dalsi)): return f"hodnota {s.jmeno}, kterou počítá smyčka na řádku {q.radek}"
+            if ven := hledej(q.telo): return ven
+        return ""
+    if e is not None: kde = hledej(model.rozsah) or next((x for f in model.funkce if (x := hledej(f.rozsah))), "") or "přímo ve výsledku nebo v podmínce odmítnutí"
+    return f"ve výpočtu zůstal {chyba}, stroj tu umí jen čísla, texty a řady čísel" + (f" ({kde})" if kde else "")
+
+
 def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOCET, prepsano: bool = False):
     """Spustí model vedle starého kódu, zapamatuje si vyzkoušené vstupy a jejich pokrytí.
 
@@ -72,7 +90,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     most.zdroje = m.zdroje
     ob = obory(m, most, data)
     try: stroj = Vypocet(m, "stroj", most.data, pokryti=True)
-    except (NotImplementedError, KeyError, AttributeError) as e: raise Nerozumi(f"{jmena}: hodnotu „{e}“ stroj neumí spočítat.") from e
+    except (NotImplementedError, KeyError, AttributeError) as e: raise Nerozumi(f"{jmena}: {_co_neumi(m, e)}.") from e
     presne = Vypocet(m, "presne", most.data)
 
     def stary(vstupy):
@@ -93,6 +111,9 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     vstupy = vstupy[:pocet]
     stare = stary(vstupy)
     platne = [x for x, h in zip(vstupy, stare) if h is not None]
+    if len(platne) < 10:                                # náhoda na platné vstupy skoro nenarazila: hledají se cíleně
+        nalezene = najdi_platne(stroj, ob, vstupy[:400], rozpocet)
+        platne += [x for x, h in zip(nalezene, stary(nalezene)) if h is not None]
     if platne and len(platne) * 2 < len(vstupy):        # platných je málo: část vzorku se nahradí obměnami platných
         dil = pocet // 2
         vstupy = vstupy[:pocet - dil] + kolem(ob, platne, nahoda, dil)
@@ -123,7 +144,8 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         if druh == "spadne": pady.setdefault((ma[0], ma[1]), (x, h))
         kryje = frozenset((j, c) for j, s in enumerate(stroj.pokryto) for c in s)
         for j, c in kryje: celkem[j].add(c)
-        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "znamenka": frozenset(stroj.znamenka), "pulky": frozenset(stroj.pulky), "druh": druh, "kroku": kroku, "preteklo": frozenset(stroj.preteklo)})
+        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "znamenka": frozenset(stroj.znamenka), "pulky": frozenset(stroj.pulky), "druh": druh, "kroku": kroku, "preteklo": frozenset(stroj.preteklo),
+                        "kalendar": druh == "spadne" and ma[0] == KALENDAR})
 
     for (puvod, x), h in zip(vstupy, stare): zkus(puvod, x, h)
     # větve, které náhoda nevyvolala, se zkusí najít cíleně
@@ -298,6 +320,9 @@ def _spoj_cesty(cesty: list):
 
 def _popis_padu(v: Vyp, pady: dict):
     for (duvod, misto), (x, _) in pady.items():
+        if duvod == KALENDAR:
+            v.kalendar = True
+            continue
         if misto is None: veta = f"výpočet skončí chybou: {duvod}"
         else:
             e = v.stroj.mista[misto]
@@ -317,6 +342,8 @@ def _popis_padu(v: Vyp, pady: dict):
 def _vyber(v: Vyp, zaznamy: list[dict], pady: dict):
     """Kontrolní příklady: běžné případy, každá větev, obě strany hranic, směr zaokrouhlení, pády."""
     vybrane: list[dict] = []
+    zaznamy = [z for z in zaznamy if not z["kalendar"]]          # konec kalendáře popisuje věta, příklad na něj není k ničemu
+    pady = {k: p for k, p in pady.items() if k[0] != KALENDAR}
 
     def pridej(z):
         if z is not None and all(z["vstup"] != y["vstup"] for y in vybrane): vybrane.append(z)
@@ -461,10 +488,17 @@ def _ukazka_souboru(cesta: Path) -> list[str]:
     return ["Stav v době extrakce (závazný je soubor):", "", "```", *radky, "```", ""]
 
 
+def _den_slovy(n: int) -> str:
+    d = datetime.date.fromordinal(n)
+    return f"{d.day}. {d.month}. {d.year}"
+
+
 def _ukazka_dat(z: dict, jmeno: str, model, most, zaznamy_klicu, slozka: Path) -> list[str]:
     """Stav dat v době extrakce: malé tabulky celé, řady zkráceně."""
     def bunka(h):
         if isinstance(h, dict) and "s" in h and str(slozka) in h["s"]: return "(složka s daty)" + h["s"].replace(str(slozka), "")
+        if isinstance(h, dict) and "d" in h: return _den_slovy(int(h["d"]))
+        if isinstance(h, dict) and "zaznam" in h: return "; ".join(bunka(x) for x in h["zaznam"].values())
         if isinstance(h, dict): return h.get("s") or (zapis.cislo(Fraction(h["f"])) if "f" in h else "…")
         return "…" if isinstance(h, list) else zapis.cislo(Fraction(h)) if h is not None and not isinstance(h, bool) else str(h)
     if not z["parametry"]:
@@ -669,6 +703,7 @@ def _precti(vysledek, souhrny: list, most: Most, data: Path) -> dict:
                 if text.prace > PRACE_CTENI: break
                 ma = None if z["h"] is None else z["presne"]
                 vyslo = spocti(z["vstup"])
+                if z["kalendar"]: continue
                 if not shoda(vyslo, ma): raise _jiny_text(v, z["vstup"], None, vyslo, ma)
                 kolik += 1
             ven[v.jmeno] = kolik, priklady

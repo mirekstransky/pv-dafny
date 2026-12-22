@@ -92,7 +92,7 @@ class StrojAPakAi(unittest.TestCase):
         with self.subTest("bez dovolení se AI nepustí"):
             navrat, vystup = self.rozeber("prepis")
             self.assertNotEqual(navrat, 0)
-            self.assertIn("OrderByDescending", vystup)
+            self.assertIn("Aggregate", vystup)
             self.assertIn("--ai", vystup)
             self.assertNotIn("Spouštím", vystup)
         for rezim, duvod in (("prepis-spatny", "nechová stejně jako původní"), ("prepis-zasah", "změnila i: testy/strojova/TrideniAdapter/Adapter.cs"),
@@ -106,7 +106,7 @@ class StrojAPakAi(unittest.TestCase):
             navrat, vystup = self.rozeber("prepis", "--ai")
             self.assertEqual(navrat, 0, vystup)
             self.assertIn("zapsala ji jednodušeji AI", spec.read_text(encoding="utf-8"))
-            self.assertIn("-        var pasmo = Pasma.OrderByDescending", pozn.read_text(encoding="utf-8"))
+            self.assertIn("-        var pasmo = Pasma.Where", pozn.read_text(encoding="utf-8"))
             self.assertEqual([p.name for p in prepis.rglob("*.cs")], ["Bonus.cs"])
         with self.subTest("další běhy už AI nepotřebují a dají totéž"):
             pred = spec.read_bytes(), pozn.read_bytes()

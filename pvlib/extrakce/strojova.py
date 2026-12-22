@@ -281,7 +281,19 @@ def _cesta_k(v: Vyp, e):
         return [c for y in V.deti(x) for c in uvnitr(y, cesta)]
     cesty = [c for d in v.model.rozsah.definice for c in uvnitr(d.vyraz, d.cesta)] + [c for u in v.model.odmitnuti for c in uvnitr(u.podm, V.ANO)]
     cesty += uvnitr(v.model.vysledek, V.ANO)
-    return V.nebo(*cesty) if cesty else V.NE
+    return _spoj_cesty(cesty) if cesty else V.NE
+
+
+def _spoj_cesty(cesty: list):
+    """(A a B) nebo (A a ne B) → A"""
+    casti = lambda c: list(c.a) if c.op == "a" else [] if c is V.ANO else [c]
+    cesty = list(dict.fromkeys(cesty))
+    for i, p in enumerate(cesty):
+        for q in cesty[i + 1:]:
+            spolecne = [x for x in casti(p) if x in casti(q)]
+            zbyva = [V.a_(*[x for x in casti(c) if x not in spolecne]) for c in (p, q)]
+            if V.ne(zbyva[0]) is zbyva[1] or V.ANO in zbyva: return _spoj_cesty([V.a_(*spolecne)] + [c for c in cesty if c not in (p, q)])
+    return V.nebo(*cesty)
 
 
 def _popis_padu(v: Vyp, pady: dict):
@@ -651,7 +663,7 @@ def _precti(vysledek, souhrny: list, most: Most, data: Path) -> dict:
                 if not shoda(vyslo, None if h is None else [h]) or h is not None and Fraction(cteni.cislo(bunky[-1])) != h: raise _jiny_text(v, x, rok, vyslo, h)
                 priklady += 1
             text.kroku, kolik = 0, 0
-            for z in _vzorek([z for z in zaznamy if z["h"] is None or "presne" in z], CTENYCH):
+            for z in _k_precteni([z for z in zaznamy if z["h"] is None or "presne" in z]):
                 if text.kroku > ROZPOCET // 4: break
                 ma = None if z["h"] is None else z["presne"]
                 vyslo = spocti(z["vstup"])
@@ -660,6 +672,18 @@ def _precti(vysledek, souhrny: list, most: Most, data: Path) -> dict:
             ven[v.jmeno] = kolik, priklady
         except cteni.Neprectu as e: ven[v.jmeno] = f"nečitelná věta: „{str(e)[:200]}“"
     return ven
+
+
+def _k_precteni(zaznamy: list) -> list:
+    """Nejdřív vstupy, na kterých se pozná každá větev, hranice a přesná půlka, pak rovnoměrný vzorek ze zbytku."""
+    videno, vybrane = set(), []
+    for z in zaznamy:
+        znaky = z["kryje"] | {("pulka", i) for i in z["pulky"]} | {("vztah", *k) for k in z["znamenka"]}
+        if znaky - videno: vybrane.append(z)
+        videno |= znaky
+    vybrane = vybrane[:CTENYCH]
+    zbytek = [z for z in zaznamy if not any(z is y for y in vybrane)]
+    return vybrane + _vzorek(zbytek, CTENYCH - len(vybrane)) if CTENYCH - len(vybrane) > 1 else vybrane
 
 
 class JinyText(Chyba):

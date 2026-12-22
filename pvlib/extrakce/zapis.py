@@ -168,7 +168,7 @@ class Zapis:
 
     def _x(self, e):
         """(text, síla vazby): 1 podmínka, 2 porovnání, 3 součet, 4 součin, 5 mocnina, 9 atom."""
-        q = e.a[1].a[0] if e.op == "agreg" and e.a[1].op == "mapa" else e.a[0] if e.op in ("existuje", "mapa", "vyber", "nejaky") else None
+        q = e.a[1].a[0] if e.op == "agreg" and e.a[1].op == "mapa" else e.a[0] if e.op in ("existuje", "mapa", "vyber", "nejaky", "serad") else None
         if q is None or id(q) in self.aktivni: return self._bez_indexu(e)
         if id(q) not in self.ix or id(q) in self._vlastni:         # smyčka, která v postupu není: jméno indexu se zvolí tady
             self._vlastni.add(id(q))
@@ -243,14 +243,18 @@ class Zapis:
         if o == "clen": return f"{self.x(a[0], 9)}.{a[1]}", 9
         if o == "prvek" and a[1].op == "prom" and getattr(a[1].a[0], "pres", None) is a[0] and a[0].op != "soa":
             return self.ix.setdefault(id(a[1].a[0]), "i"), 9          # prvek procházené řady
-        if o == "prvek" and a[0].op == "vyber" and V.je_konst(a[1]) and a[1].a[0] == 0: return f"první ze záznamů {self.x(a[0])}", 3
+        if o == "prvek" and a[0].op in ("vyber", "serad") and V.je_konst(a[1]) and a[1].a[0] == 0: return f"první ze záznamů {self.x(a[0])}", 3
         if o in ("prvek", "slovnikPrvek"): return f"{self.x(a[0], 9)}[{self.x(a[1])}]", 9
         if o == "slovnikMa": return f"{self.x(a[0], 9)} obsahuje klíč {self.x(a[1], 3)}", 2
         if o == "delka" and a[0].op == "soubor": return f"počet řádků souboru {self.x(a[0]).removeprefix('řádky souboru ')}", 3
+        if o == "serad":
+            podle = ", pak podle ".join(f"{self.x(k, 3)} {'sestupně' if s.a[0] else 'vzestupně'}" for k, s in zip(a[2::2], a[3::2]))
+            return f"[záznamy {self.ix.setdefault(id(a[0]), 'i')} z {self.x(a[1])}, seřazené podle {podle}]", 9
+        if o == "znaky": return f"znaky textu {self.x(a[0], 9)}", 3
         if o == "delka" and a[0].op == "vyber": return f"počet záznamů {self.x(a[0])}", 3
         if o == "delka" and a[0].op == "data": return f"počet záznamů {self.x(a[0])}", 3
         if o == "delka": return f"délka({self.x(a[0])})", 9
-        if o == "mez" and V.je_konst(a[0]) and a[0].a[0] == 0 and self._nezaporne(a[1]): return self._x(a[1])
+        if o == "mez" and self._dosahne(a[1], a[0]): return self._x(a[1])
         if o == "mez": return f"větší z({self.x(a[0])}; {self.x(a[1])})", 9
         if o == "prvni": return self.jmena.podle.get(id(a[0]), f"konec_{a[0].jmeno_ix}"), 9
         if o == "novaRada": return f"řada délky {self.x(a[0], 3)} ze samých {self.x(a[1])}", 0
@@ -296,7 +300,7 @@ class Zapis:
         return self.x(V.bin_("-", k, V.konst(1, "int"), "int"))
 
     def _kroky(self, q) -> str:
-        if getattr(q, "pres", None) is not None and q.pres.op in ("soa", "rozsahCisel"):
+        if getattr(q, "pres", None) is not None and q.pres.op in ("soa", "rozsahCisel", "znaky"):
             return f"{self.ix.setdefault(id(q), 'i')} = {self.x(q.od)} … {self._konec(q)}"
         if getattr(q, "pres", None) is not None: return f"{self.ix.setdefault(id(q), 'i')} z {self.x(q.pres)}"
         return f"{self.ix.setdefault(id(q), q.jmeno_ix)} = {self.x(q.od)} … {self._konec(q)}"

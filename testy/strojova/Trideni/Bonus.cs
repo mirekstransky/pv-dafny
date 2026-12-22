@@ -1,6 +1,6 @@
 namespace Trideni;
 
-// Vymyšlený bonus: platí nejvyšší pásmo, na které vklad dosáhne. Řazení strojový výklad neumí.
+// Vymyšlený bonus: platí nejvyšší pásmo, na které vklad dosáhne. Aggregate strojový výklad neumí.
 public sealed class Bonus
 {
     private sealed record Pasmo(decimal Od, decimal Procento);
@@ -15,7 +15,7 @@ public sealed class Bonus
     public decimal Vypocti(decimal vklad)
     {
         if (vklad < 500m || vklad > 1_000_000m) throw new ArgumentOutOfRangeException(nameof(vklad));
-        var pasmo = Pasma.OrderByDescending(p => p.Od).FirstOrDefault(p => vklad >= p.Od);
+        var pasmo = Pasma.Where(p => vklad >= p.Od).Aggregate((Pasmo?)null, (a, b) => a is null || b.Od > a.Od ? b : a);
         return pasmo is null ? 0m : Math.Round(vklad * pasmo.Procento / 100m, 2, MidpointRounding.AwayFromZero);
     }
 }

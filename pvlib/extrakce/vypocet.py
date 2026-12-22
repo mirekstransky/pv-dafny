@@ -70,6 +70,8 @@ class _Kod:
             if x.op in ("existuje",): self.slot(x.a[0], x.a[1])
             if x.op == "vkroku": self.slot(x.a[0], x.a[2])
             if x.op in ("mapa", "vyber"): self.slot(x.a[0], x.a[2])
+            if x.op == "serad":
+                for klic in x.a[2::2]: self.slot(x.a[0], klic)
             if x.op == "nejaky": self.slot(x.a[0], x.a[1])
             fronta += V.deti(x)
 
@@ -194,6 +196,11 @@ class _Kod:
         if o == "vyber":
             r, q = self.g(a[1]), self.c(a[0], "q")
             return f"[y for i, y in enumerate({r}) if {q}_telo(i)[{self.slot(a[0], a[2])}]()]"
+        if o == "znaky": return f"list({self.g(a[0])})"
+        if o == "serad":
+            q = self.c(a[0], "q")
+            klice = ", ".join(f"(lambda i: {q}_telo(i)[{self.slot(a[0], k)}](), {s.a[0]})" for k, s in zip(a[2::2], a[3::2]))
+            return f"serad({self.g(a[1])}, [{klice}])"
         if o == "nejaky":
             q = self.c(a[0], "q")
             return f"any({q}_telo(i)[{self.slot(a[0], a[1])}]() for i in range(len({self.g(a[0].pres)})))"
@@ -362,6 +369,12 @@ def mesic_dne(n): return _datum_dne(n).month
 def den_dne(n): return _datum_dne(n).day
 
 
+def serad(rada, klice):
+    poradi = list(range(len(rada)))
+    for klic, sestupne in reversed(klice): poradi.sort(key=klic, reverse=sestupne)       # řazení je stabilní, takže od posledního klíče
+    return [rada[i] for i in poradi]
+
+
 class BezVelikosti(dict):
     """Slovník, který nerozlišuje velikost písmen (StringComparer.OrdinalIgnoreCase)."""
     def __contains__(self, k): return super().__contains__(k.upper())
@@ -523,7 +536,7 @@ class Vypocet:
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
                   "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "cele": cele, "na_cele": na_cele, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
                   "agreguj": agreguj, "cisloDne": cislo_dne, "soubor": soubor, "na_cislo": na_cislo,
-                  "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici, "rokDne": rok_dne, "mesicDne": mesic_dne, "denDne": den_dne}
+                  "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici, "serad": serad, "rokDne": rok_dne, "mesicDne": mesic_dne, "denDne": den_dne}
         for n in ("plus", "minus", "krat", "mocni", "preved", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
         if pokryti:

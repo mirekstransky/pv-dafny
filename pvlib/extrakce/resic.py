@@ -480,6 +480,13 @@ class Beh:
     def _o_zaznam(self, e, a, t, ctx): return {k: self.h(x, ctx) for k, x in a[1]}
     def _o_pripoj(self, e, a, t, ctx): return self.h(a[0], ctx) + [self.h(a[1], ctx)]
     def _o_soa(self, e, a, t, ctx): return [None] * max(0, self.pevne(self.h(a[2], ctx)))
+    def _o_znaky(self, e, a, t, ctx): return list(self.h(a[0], ctx))
+
+    def _o_serad(self, e, a, t, ctx):
+        r = self.h(a[1], ctx)
+        klice = [(lambda i, k=k: self.pevne(self.h(k, self._krok(a[0], i, ctx))), s.a[0]) for k, s in zip(a[2::2], a[3::2])]
+        return self.zlomky["serad"](r, klice)
+
     def _o_klice(self, e, a, t, ctx): return list(self.h(a[0], ctx).keys())
     def _o_hodnoty(self, e, a, t, ctx): return list(self.h(a[0], ctx).values())
     def _o_dvojice_(self, e, a, t, ctx): return [{"Key": k, "Value": h} for k, h in self.h(a[0], ctx).items()]

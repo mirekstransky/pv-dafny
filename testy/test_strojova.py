@@ -15,7 +15,7 @@ KOREN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOREN))
 
 from pvlib import Chyba                                             # noqa: E402
-from pvlib.extrakce import preklad, prikaz, strojova, vykladac               # noqa: E402
+from pvlib.extrakce import preklad, prikaz, resic, strojova, vykladac, zapis               # noqa: E402
 from pvlib.retezec import najdi                                     # noqa: E402
 
 VZORKY = KOREN / "testy" / "strojova" / "Vzorky"
@@ -67,6 +67,61 @@ class StrojovaExtrakce(unittest.TestCase):
                 x = r.vypocty[0]
                 self.assertGreater(x.platnych, 100)
                 self.assertGreater(len(x.priklady), 5)
+
+    def test_novejsi_csharp(self):
+        """async, operátory vlastního typu, třída za rozhraním, datum, with, seznam záznamů, tabulka [,]."""
+        for v in ("MPojistne=Pojistne", "MAlikvotni=Alikvotni", "MTarifni=Tarifni"):
+            with self.subTest(v):
+                r = rozeber(v)
+                self.assertGreater(r.vypocty[0].platnych, 100)
+                self.assertEqual(r.pokryti[1], [])
+        t = rozeber("MAlikvotni=Alikvotni").specifikace()
+        self.assertIn("| od rok | `odRok` |", t)
+        self.assertIn("odDen > počet dní v měsíci(odRok; odMesic)", t)
+        r = rozeber("MZustatky=SporeniZustatky", "MUroky=SporeniUroky")
+        self.assertIs(r.vypocty[0].stroj, r.vypocty[1].stroj)
+
+    def test_resic(self):
+        """Vzácnou větev řešič najde (jinak by se nevyzkoušela), o mrtvé dokáže, že mrtvá je."""
+        r = rozeber("VVzacna=Vzacna")
+        self.assertFalse(r.vypocty[0].nepokryte)
+        self.assertTrue(any(p[0][1:] in (["31", "37"], ["37", "31"]) for p in r.vypocty[0].priklady))
+        with mock.patch.object(strojova, "_resicem", lambda *a: set()):
+            self.assertIn("nevyzkousene", {n["druh"] for n in rozeber("VVzacna=Vzacna").nalezy})
+        r = rozeber("VMrtva=Mrtva")
+        self.assertIn("řešič Z3 dokázal", next(n["text"] for n in r.nalezy if n["druh"] == "mrtva-vetev"))
+        self.assertIn("platí po > castka - 50m", r.poznamky())                 # řekne to i měření v původním kódu
+
+    def test_resic_pocita_jako_model(self):
+        """Hodnota, kterou má pro vzor zadání řešiče, se musí rovnat přesnému výpočtu."""
+        porovnano = []
+
+        def over(res, stroj, potrebne, zaznamy, celkem, zkus):
+            for z in [z for z in zaznamy if z["h"] is not None][:20]:
+                b = res.beh(z["vstup"])
+                self.assertIsNotNone(b)
+                ma = [[y.h if isinstance(y, resic.T) else y for y in (h if isinstance(h, list) else [h])] for h in b.vysledky]
+                self.assertEqual(ma, res.zlomky.spocti_vse(z["vstup"])[1])
+                porovnano.append(z)
+            return set()
+        with mock.patch.object(strojova, "_resicem", over):
+            for v in ("VSplatka=Splatka", "VUver=Uver@1", "VStara=Stara", "MTarifni=Tarifni", "MAlikvotni=Alikvotni"): rozeber(v)
+        self.assertEqual(len(porovnano), 100)
+
+    def test_text_se_cte_zpatky(self):
+        """Každá věta se musí dát přečíst; když zápis řekne něco jiného než kód, nic se nevydá."""
+        for v in ("VDoba=DobaSplaceni", "VPrirazka=Prirazka", "VZpetne=Zpetne", "VPrvniRok=PrvniRok", "VSouhrn=Souhrn"):
+            with self.subTest(v): self.assertIsInstance(next(iter(rozeber(v).cteni.values())), tuple)
+        with mock.patch.dict(zapis.VZTAH, {">": "≥"}), self.assertRaisesRegex(Chyba, "text specifikace říká něco jiného"): rozeber("VSplatka=Splatka")
+        with mock.patch.dict(zapis.REZIM, {"kSude": "polovina směrem od nuly"}), self.assertRaisesRegex(Chyba, "text specifikace říká něco jiného"): rozeber("VSplatka=Splatka")
+
+    def test_prepis_nesmi_pridat_cislo(self):
+        original = (KOREN / "testy/strojova/Trideni/Bonus.cs").read_text(encoding="utf-8")
+        radek = next(r for r in original.splitlines() if "var pasmo" in r)
+        for nahrada, duvod in (("        var pasmo = vklad >= 77m ? Pasma[0] : null;", "77 "), ("        var pasmo = Nic(vklad);", "nejde přeložit")):
+            with self.subTest(duvod), self.assertRaisesRegex(Chyba, duvod):
+                strojova.rozeber(KOREN, najdi("dotnet"), KOREN / "testy/strojova/TrideniAdapter", "TrideniAdapter.Adapter", DATA, "92-bonus", ["VBonus=Bonus"],
+                                 prepisy={"testy/strojova/Trideni/Bonus.cs": original.replace(radek, nahrada)})
 
     def test_pamet_mezi_volanimi_se_odmitne(self):
         for v in ("SeStavem", "Pamatuje"):

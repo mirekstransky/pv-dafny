@@ -25,10 +25,11 @@ originály v {originaly} ani nic jiného neměň) a v nich jen to, co je nutné:
   Nic neopravuj, neuklízej a nepřejmenovávej. Stroj výsledek porovná s původním kódem na tisících vstupů.
 - Stroj rozumí tomuhle: čísla, texty, bool, enum; if, switch, ?:, for, while, foreach s break a continue; vlastní metody
   a třídy s vlastnostmi; pole a List (Add, index, Count); Dictionary (ContainsKey, TryGetValue, index); Math.*;
-  Where, Select, Sum, Min, Max, Any, All, Count, First, Skip, Take, TakeWhile; na textu ==, Trim, ToUpper, ToLower,
-  StartsWith, EndsWith, Contains, Substring, Length; new DateTime(r, m, d), AddMonths, AddYears a rozdíl dvou dat ve dnech.
-- Nerozumí třídění, rekurzi, regulárním výrazům, procházení textu po znacích, StringBuilderu ani reflexi. Nejlepší náhrada
-  bývá obyčejná smyčka s proměnnou, například místo „seřaď a vezmi první“ smyčka, která si pamatuje největší.
+  Where, Select, Sum, Min, Max, Any, All, Count, First, Skip, Take, TakeWhile, OrderBy podle čísla; na textu ==, Trim, ToUpper,
+  ToLower, StartsWith, EndsWith, Contains, Substring, Length, index; new DateTime(r, m, d), AddDays, AddMonths, AddYears a rozdíl
+  dvou dat ve dnech; await, záznamy (record) a „with“, tabulky [,].
+- Nerozumí LINQ Aggregate a GroupBy, rekurzi, regulárním výrazům, StringBuilderu, try/catch ani reflexi. Nejlepší náhrada
+  bývá obyčejná smyčka s proměnnou.
 - Nepřidávej žádná čísla ani texty, které v původním souboru nejsou (kromě 0 a 1); takový přepis se odmítne.
 - Pole a metody, které načítají data ze souborů, nech, jak jsou, a nové nepřidávej: data dodává původní program.
 

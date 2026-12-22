@@ -37,7 +37,7 @@ class KonecRady(Exception):
 _TOKEN = re.compile(r"\s*(?:(?P<text>„[^“]*“)|(?P<zlomek>\d+/\d+)(?![\w,])|(?P<cislo>\d{1,3}(?: \d{3})+(?:,\d+)?(?!\d)|\d+(?:,\d+)?)"
                     r"|(?P<slovo>[^\W\d]\w*)|(?P<znak>[…·/+−\-()\[\]{};:,.^<≤>≥=≠]))")
 VZTAHY = {"<", "≤", ">", "≥", "=", "≠"}
-SPOJKY = {"a", "nebo", "pak", "jinak", "pro", "z", "platí", "kde", "doplněná"}
+SPOJKY = {"a", "nebo", "pak", "jinak", "pro", "z", "platí", "kde", "doplněná", "sestupně", "vzestupně"}
 FUNKCE = {("menší", "z"): "min", ("větší", "z"): "max", ("absolutní", "hodnota"): "abs", ("znaménko",): "sgn", ("exp",): "exp", ("ln",): "ln",
           ("odmocnina",): "sqrt", ("velkými", "písmeny"): "velka", ("malými", "písmeny"): "mala", ("bez", "krajních", "mezer"): "orez", ("délka",): "delka",
           ("část", "textu"): "vyrez", ("pořadové", "číslo", "dne"): "cisloDne", ("počet", "dní", "v", "měsíci"): "dniVMesici", ("rok", "dne"): "rokDne", ("měsíc", "dne"): "mesicDne", ("den", "dne"): "denDne", ("začíná", "na"): "zacina",
@@ -195,6 +195,7 @@ class Veta:
             if self.ber(*slova):
                 if druh == "pocetRadku": return ("fce", "delka", [("soubor", self.jmeno_souboru())])
                 return ("fce", druh, [self.opis() or self.atom()])
+        if self.ber("znaky", "textu"): return ("fce", "znaky", [self.atom()])
         if self.ber("řádky", "souboru"): return ("soubor", self.jmeno_souboru())
         if self.ber("údaj", "č", "."):
             i = self.atom()
@@ -315,6 +316,14 @@ class Veta:
             jm = self.slovo()
             self.chci("z")
             r = self.opis() or self.atom()
+            if self.ber(",", "seřazené", "podle"):
+                klice = []
+                while True:
+                    k = self.soucet()
+                    klice.append((k, self.je("sestupně")))
+                    if not self.ber("sestupně"): self.chci("vzestupně")
+                    if self.ber("]"): return ("serad", (jm, r), klice)
+                    self.chci(",", "pak", "podle")
             self.chci(",", "pro", "které")
             c = self.spojky()
             self.chci("]")
@@ -755,6 +764,10 @@ class Pocitac:
         if d == "bez": return self.h(e[1], m)[max(0, self.cele(self.h(e[2], m))):]
         if d == "jen": return self.h(e[1], m)[:max(0, self.cele(self.h(e[2], m)))]
         if d in ("nektery", "mapa", "vyber"): return self.pres(d, e[1], e[2], m)
+        if d == "serad":
+            ven = list(self.h(e[1][1], m))
+            for klic, sestupne in reversed(e[2]): ven.sort(key=lambda x: self.h(klic, Misto(Blok(), m, {e[1][0]: x})), reverse=sestupne)
+            return ven
         if d == "vkroku":
             p, k = m, self.cele(self.h(e[3], m))
             while p is not None:
@@ -840,6 +853,7 @@ class Pocitac:
             ven = x[0][0]
             for y in x[0][1:]: ven = Pocitac.fce("max" if n == "nejvetsi" else "min", [ven, y])
             return ven
+        if n == "znaky": return list(x[0])
         if n in ("klice", "hodnoty"): return list(x[0].keys() if n == "klice" else x[0].values())
         if n in ("prvni", "posledni"): return Pocitac.prvek(x[0], 0 if n == "prvni" else len(x[0]) - 1)
         if n in ("prvniDvojice", "posledniDvojice"):

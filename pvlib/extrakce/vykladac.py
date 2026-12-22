@@ -7,6 +7,7 @@ Nepodporovano s řádkem kódu; nikdy se nic tiše nepřeskočí.
 """
 from __future__ import annotations
 
+import copy
 from fractions import Fraction
 
 from . import vyrazy as V
@@ -129,6 +130,20 @@ REZIMY = {"ToEven": "kSude", "AwayFromZero": "odNuly", "ToZero": "kNule", "ToNeg
 TEXTOVE = {"ToUpper": "velka", "ToUpperInvariant": "velka", "ToLower": "mala", "ToLowerInvariant": "mala", "Trim": "orez"}
 
 
+class NemajiSpolecne(Exception):
+    """Metody adaptéru nejsou různé výstupy jednoho výpočtu; každá se vyloží zvlášť."""
+
+
+def _otisk(x, halda, objekty):
+    """Co je v hodnotě, včetně obsahu objektů. `objekty` sbírá, v jakém pořadí se na ně narazilo."""
+    if not isinstance(x, E): return repr(x)
+    if x.op == "obj":
+        if x.a[0] in objekty: return "tentýž", objekty.index(x.a[0])
+        objekty.append(x.a[0])
+        return "obj", tuple(sorted((str(n), _otisk(h, halda, objekty)) for n, h in halda.get(x.a[0], {}).items()))
+    return "e", x.id, tuple(_otisk(y, halda, objekty) for y in V.deti(x) if y.op == "obj")
+
+
 class Vykladac:
     def __init__(self, strom):
         self.typy, self.metody = strom["typy"], strom["metody"]
@@ -142,32 +157,53 @@ class Vykladac:
         self.pouzite: set[str] = set()         # metody, kterými výklad prošel
         self.pocatky: dict = {}
         self.automaticke: dict = {}
+        self.vylozeno: dict = {}               # volání z adaptéru, která už výklad provedl
 
     # -- vstup --------------------------------------------------------------
 
     def vyloz(self, trida: str, metoda: str) -> Model:
+        return self.vyloz_spolecne(trida, [metoda])[0]
+
+    def vyloz_spolecne(self, trida: str, metody: list[str]) -> list[Model]:
+        """Výklad několika metod adaptéru, které vracejí různé výstupy téhož výpočtu: ten se vyloží jen jednou.
+        Když společný výpočet nemají, vyhodí NemajiSpolecne."""
+        vysledky, odmitnuti = [], None
+        for poradi, metoda in enumerate(metody):
+            drive = len(self.model.rozsah.smycky)
+            h, typ, odm, vstupy = self._vyloz_metodu(trida, metoda)
+            if poradi == 0: odmitnuti, self.model.vstupy = odm, vstupy
+            elif vstupy != self.model.vstupy or [u.podm for u in odm] != [u.podm for u in odmitnuti] or len(self.model.rozsah.smycky) != drive \
+                    or not self._zopakovano: raise NemajiSpolecne()
+            vysledky.append((h, typ))
+        self.model.odmitnuti = odmitnuti
+        zjednodusene = self._zjednodus([h for h, _ in vysledky])
+        self.model.funkce = [f for f in self.funkce.values() if f]
+        self.model.vysledky, ven = [], []
+        for h, (_, typ) in zip(zjednodusene, vysledky):
+            m = copy.copy(self.model)              # výpočty sdílejí všechno kromě výsledku
+            m.vysledek, m.typ_vysledku, m.poradi = h, typ, len(ven)
+            self.model.vysledky.append((h, typ))
+            ven.append(m)
+            self._over_stav(m)
+        return ven
+
+    def _vyloz_metodu(self, trida: str, metoda: str):
         klic = next((k for k, m in self.metody.items() if m["typ"] == trida and m["jmeno"] == metoda), None)
         if klic is None: raise Nepodporovano(f"adaptér {trida} nemá metodu {metoda}")
         m = self.metody[klic]
-        env = {}
+        env, vstupy, self._zopakovano = {}, [], 0
         for p in m["param"]:
             t = holy_typ(p["t"])
             e = E("vstup", (p["n"],), t)
             env["par:" + p["n"]] = e
-            self.model.vstupy.append((p["n"], t))
+            vstupy.append((p["n"], t))
         self.rozsah, self.udalosti = self.model.rozsah, []
         tok = Tok(env, self._prepisovana_pole(klic), ANO)
         self.pouzite.add(klic)
         h, konec = self._telo(m, tok)
-        self.model.odmitnuti = [u for u in self.udalosti if u.druh == "odmitni"]
-        h = self._hodnota_ven(h, konec)
-        h = self._zjednodus(h)
-        self.model.vysledek, self.model.typ_vysledku = h, holy_typ(m["vraci"])
-        self.model.funkce = [f for f in self.funkce.values() if f]
-        self._over_stav()
-        return self.model
+        return self._hodnota_ven(h, konec), holy_typ(m["vraci"]), [u for u in self.udalosti if u.druh == "odmitni"], vstupy
 
-    def _zjednodus(self, h):
+    def _zjednodus(self, vysledky: list) -> list:
         """Co se odmítne, už dál nenastane: odstraní zbytečné podmínky z odmítnutí i z výsledku."""
         neplati: set[E] = set()
         ven = []
@@ -206,8 +242,10 @@ class Vykladac:
         for d in self.model.rozsah.definice:
             if d not in v_odmitnuti: d.vyraz = uprav(d.vyraz)
         # výsledek, který je jen pojmenované větvení, se zjednoduší taky
-        while h.op == "def" and h.a[0].vyraz.op == "kdyz" and uprav(h.a[0].vyraz) is not h.a[0].vyraz: h = h.a[0].vyraz
-        return uprav(h)
+        def konecny(h):
+            while h.op == "def" and h.a[0].vyraz.op == "kdyz" and uprav(h.a[0].vyraz) is not h.a[0].vyraz: h = h.a[0].vyraz
+            return uprav(h)
+        return [konecny(h) for h in vysledky]
 
     def _dosazitelne(self, klic) -> list[str]:
         """Metody, do kterých se výpočet může dostat (načítání dat se nepočítá)."""
@@ -243,9 +281,9 @@ class Vykladac:
                     halda.setdefault("Z:" + typ, {"$typ": typ})[n] = E("stary", (typ, n), holy_typ(c["t"]))
         return halda
 
-    def _over_stav(self):
+    def _over_stav(self, m):
         """Závisí výsledek na hodnotě pole z předchozího volání?"""
-        videno, m = set(), self.model
+        videno = set()
         fronta = [m.vysledek] + [u.podm for u in m.odmitnuti]
         while fronta:
             x = fronta.pop()
@@ -318,6 +356,20 @@ class Vykladac:
         if f is not None:
             hodnoty = [self._hodnota_ven(x, tok) for x in argumenty]
             return E("volani", (f, *hodnoty), holy_typ(m["vraci"]))
+        # stejné volání z jiné metody adaptéru (jiný výstup téhož výpočtu) se nevykládá znovu
+        poprve = not self.zasobnik and tok.cesta is ANO
+        objekty: list = []
+        opakovani = (klic, _otisk(tento, tok.heap, objekty), tuple(_otisk(x, tok.heap, objekty) for x in argumenty),
+                     tuple((str(o), tuple(sorted((n, _otisk(x, tok.heap, objekty)) for n, x in pole.items())))
+                           for o, pole in sorted(tok.heap.items(), key=lambda p: str(p[0])) if str(o).startswith("Z:"))) if poprve else None
+        if poprve and opakovani in self.vylozeno:
+            h, halda, self._vystupni, udalosti, puvodni = self.vylozeno[opakovani]
+            tok.heap = {**tok.heap, **{k: dict(v) for k, v in halda.items()}}
+            for novy, stary in zip(objekty, puvodni): tok.heap[novy] = dict(halda[stary])     # co volání udělalo s předanými objekty
+            self.udalosti += udalosti
+            self._zopakovano += 1
+            return h
+        udalosti_pred = len(self.udalosti)
         env = {"tento": tento}
         for p, x in zip(m["param"], argumenty): env["par:" + p["n"]] = x
         self.zasobnik.append(klic)
@@ -328,7 +380,9 @@ class Vykladac:
             self.zasobnik.pop()
         tok.heap = {k: dict(v) for k, v in po.heap.items()}
         self._vystupni = {p["n"]: po.env.get("par:" + p["n"]) for p in m["param"] if p["ref"] != "None"}
-        return self._auto(m["jmeno"], h, tok, radek) if h.op == "kdyz" else h
+        h = self._auto(m["jmeno"], h, tok, radek) if h.op == "kdyz" else h
+        if poprve: self.vylozeno[opakovani] = (h, {k: dict(v) for k, v in tok.heap.items()}, self._vystupni, self.udalosti[udalosti_pred:], objekty)
+        return h
 
     def _cista(self, klic, m, tento):
         """Pomocná funkce jen nad čísly a řadami čísel zůstane ve specifikaci pojmenovaná."""

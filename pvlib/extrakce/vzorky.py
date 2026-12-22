@@ -151,7 +151,7 @@ def vsechny_podminky(model):
     for f in model.funkce:
         rozsah(f.rozsah)
         projdi(f.vysledek)
-    projdi(model.vysledek)
+    for h, _ in model.vysledky: projdi(h)
     for p in odm: projdi(p)
     return odm, vetve
 
@@ -183,7 +183,7 @@ def _udaje_z_dat(slozka: Path):
     return texty[:300], sorted(cisla)[:800]
 
 
-def _projdi_vse(model):
+def _projdi_vse(model, vsechny_vystupy=False):
     videno, ven = set(), []
     def projdi(e):
         fronta = [e]
@@ -205,7 +205,7 @@ def _projdi_vse(model):
     for f in model.funkce:
         rozsah(f.rozsah)
         projdi(f.vysledek)
-    projdi(model.vysledek)
+    for h in [h for h, _ in model.vysledky] if vsechny_vystupy else [model.vysledek]: projdi(h)
     return ven
 
 
@@ -218,7 +218,7 @@ def _jen_vstup(e):
 def obory(model, most, slozka: Path) -> list[Obor]:
     from .vypocet import DataChyba
     ven = {n: Obor(n, t) for n, t in model.vstupy}
-    vse = _projdi_vse(model)
+    vse = _projdi_vse(model, vsechny_vystupy=True)
     texty_dat, cisla_dat = _udaje_z_dat(slozka)
     meze: list = []                        # (op, {vstup: c}, k): platný vstup to splňuje
     for u in model.odmitnuti:
@@ -452,83 +452,94 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int, prahy=()) -> list[list[
     return ven
 
 
-def dohledej(vypocet, vetev, vysledek, obory: list[Obor], zaklady: list[list[str]], pokusu: int) -> list[str] | None:
+class _Meze:
+    """Hledání smí spotřebovat jen tolik kroků smyček a výpočtů (počty, ne čas, aby vyšlo pokaždé stejně)."""
+    def __init__(self, vypocet, kroku: int, nejvic: int = 3000):
+        self.vypocet, self.konec, self.zbyva = vypocet, vypocet.kroky[0] + kroku, nejvic
+
+    def dal(self) -> bool:
+        self.zbyva -= 1
+        return self.zbyva > 0 and self.vypocet.kroky[0] < self.konec
+
+
+def _posuny(obory: list[Obor], x: list[str], d):
+    """Vstupy, které se od x liší v jednom údaji: velké skoky, skoky podle vzdálenosti d od cíle a nejmenší kroky."""
+    navrhy = []
+    for j, o in enumerate(obory):
+        if o.t in V.CISLA:
+            h, sire = Fraction(x[j]), o.nahore - o.dole
+            horni = o.nahore if o.nahore_z_kodu else o.nahore * 30      # mez, kterou kód nemá, jen odhad
+            podle_cile = [Fraction(math.floor(Fraction(abs(y)) / o.krok + k)) * o.krok for y in dict.fromkeys(d) if abs(y) < 1e12 for k in (0, 1)]
+            skoky = podle_cile + [math.ceil(sire / k / o.krok) * o.krok for k in (2, 7, 30, 1000)] + [k * o.krok for k in (1, 10, 100, 10_000)]
+            moznosti = [_zapis(o, h + z * s) for s in skoky for z in (-1, 1) if o.dole <= h + z * s <= horni]
+            moznosti = [_zapis(o, k) for k in (o.dole, o.nahore, *o.vycet)] + moznosti
+        else: moznosti = o.hodnoty
+        navrhy.append([[*x[:j], m, *x[j + 1:]] for m in dict.fromkeys(moznosti) if m != x[j]])
+    # vstupy se střídají, aby se na každý dostalo dřív, než dojde počet pokusů
+    for i in range(max(map(len, navrhy))):
+        yield from (n[i] for n in navrhy if i < len(n))
+
+
+def dohledej(vypocet, vetev, vysledek, obory: list[Obor], zaklady: list[list[str]], kroku: int) -> list[str] | None:
     """Cílené hledání vstupu, který vyvolá nevyzkoušenou větev: po jednom vstupu se blíží k její podmínce."""
     # Podmínka se může vyhodnotit víckrát (v každém kroku smyčky). „Těsně vedle“ (rovnost místo ostré nerovnosti)
     # umí být slepá ulička, proto se hledá i podle nejbližšího místa, kde je vzdálenost opravdová.
     prosta = lambda d: d[0]
     dalsi = lambda d: 0.0 if d[0] == 0 else min((y for y in d if y > 1e-6), default=float("inf"))
     zmerene = [(vypocet.vzdalenosti(x, vetev, vysledek), i) for i, x in enumerate(zaklady)]
-    pokusu -= len(zaklady)
-    for metrika in (dalsi, prosta):
-        zebricek = sorted((metrika(d), i, d) for d, i in zmerene)
-        zbyva = pokusu // 2
-        for _, i, d in [z for z in zebricek if z[0] != float("inf")][:5]:
+    # jednou od nejbližších vstupů, jednou od nejkratších výpočtů (`zaklady` jsou podle délky výpočtu seřazené)
+    for metrika, nejblizsi in ((dalsi, False), (prosta, True), (dalsi, True)):
+        zebricek = sorted(((metrika(d), i, d) for d, i in zmerene), key=lambda z: z if nejblizsi else z[1])
+        meze = _Meze(vypocet, kroku // 3)
+        for _, i, d in [z for z in zebricek if z[0] != float("inf")][:25]:
             x = list(zaklady[i])
-            while d[0] > 0 and zbyva > 0:
+            while d[0] > 0 and meze.dal():
                 lepsi = None
-                for j, o in enumerate(obory):
-                    if o.t in V.CISLA:
-                        h = Fraction(x[j])
-                        skoky = [Fraction(math.floor(Fraction(y) / o.krok + k)) * o.krok for y in (*d[:4], *d[-2:]) if y < 1e12 for k in (0, 1)]
-                        skoky += [k * o.krok for k in (1, 10, 100, 10_000)] + [(o.nahore - o.dole) / 7]
-                        horni = o.nahore if o.nahore_z_kodu else o.nahore * 30     # mez, kterou kód nemá, jen odhad
-                        moznosti = [_zapis(o, h + z * s) for s in skoky for z in (1, -1) if o.dole <= h + z * s <= horni] + [_zapis(o, k) for k in o.vycet]
-                    else: moznosti = o.hodnoty
-                    for m in dict.fromkeys(moznosti):
-                        if m == x[j] or zbyva <= 0: continue
-                        y = [*x[:j], m, *x[j + 1:]]
-                        zbyva -= 1
-                        d2 = vypocet.vzdalenosti(y, vetev, vysledek)
-                        if d2[0] == 0: return y
-                        if metrika(d2) < (metrika(lepsi[0]) if lepsi else metrika(d)): lepsi = (d2, y)
+                for y in _posuny(obory, x, (*d[:4], *d[-2:])):
+                    if not meze.dal(): break
+                    d2 = vypocet.vzdalenosti(y, vetev, vysledek)
+                    if d2[0] == 0: return y
+                    if metrika(d2) < (metrika(lepsi[0]) if lepsi else metrika(d)):
+                        lepsi = (d2, y)
+                        if metrika(d2) < 0.6 * metrika(d): break      # znatelné přiblížení se bere hned
                 if lepsi is None: break
                 d, x = lepsi
     return None
 
 
-def k_rovnosti(vypocet, porovnani: int, obory: list[Obor], zaklady: list[list[str]], pokusu: int) -> list[list[str]]:
+def k_rovnosti(vypocet, porovnani: int, obory: list[Obor], zaklady: list[list[str]], kroku: int) -> list[list[str]]:
     """Vstupy, při kterých jsou si obě strany porovnání rovny, nebo co nejblíž z obou stran."""
     nej: dict = {}
+    meze = _Meze(vypocet, kroku, 400)
 
     def zmer(x):
-        nonlocal pokusu
-        pokusu -= 1
         ds = vypocet.vzdalenosti(x, "rovnost", porovnani)
         for d in ds:
             s = (d > 0) - (d < 0)
             if abs(d) != float("inf") and (s not in nej or abs(d) < nej[s][0]): nej[s] = (abs(d), x)
         return ds
 
-    def posuny(x, d):
-        for j, o in enumerate(obory):
-            if o.t in V.CISLA:
-                h, horni = Fraction(x[j]), o.nahore if o.nahore_z_kodu else o.nahore * 30
-                skoky = [Fraction(math.floor(Fraction(abs(y)) / o.krok + k)) * o.krok for y in d[:4] if abs(y) < 1e12 for k in (0, 1)]
-                skoky += [k * o.krok for k in (1, 10, 100, 10_000)] + [(o.nahore - o.dole) / 7]
-                moznosti = [_zapis(o, h + z * s) for s in skoky for z in (1, -1) if o.dole <= h + z * s <= horni] + [_zapis(o, k) for k in o.vycet]
-            else: moznosti = o.hodnoty
-            for m in dict.fromkeys(moznosti):
-                if m != x[j]: yield [*x[:j], m, *x[j + 1:]]
     poradi = sorted((abs(zmer(x)[0]), i) for i, x in enumerate(zaklady))
     for _, i in poradi[:3]:
         x = zaklady[i]
         d = zmer(x)
-        while pokusu > 0 and 0 not in nej:
+        while meze.dal() and 0 not in nej:
             lepsi = None
-            for y in posuny(x, d):
-                if pokusu <= 0: break
+            for y in _posuny(obory, x, d[:4]):
+                if not meze.dal(): break
                 d2 = zmer(y)
-                if abs(d2[0]) < abs((lepsi[0] if lepsi else d)[0]): lepsi = (d2, y)
-                if d2[0] == 0: break
+                if abs(d2[0]) < abs((lepsi[0] if lepsi else d)[0]):
+                    lepsi = (d2, y)
+                    if abs(d2[0]) < 0.6 * abs(d[0]): break
             if lepsi is None: break
             d, x = lepsi
     # nejbližší sousedé z obou stran a tatáž hranice s jiným textem nebo přepínačem (kde se projeví)
     ven = [nej[s][1] for s in (0, -1, 1) if s in nej]
     stred = ven[0] if ven else None
     if stred is not None:
-        for y in posuny(stred, [0.0]):
-            if pokusu <= 0: break
+        meze = _Meze(vypocet, kroku, 120)
+        for y in _posuny(obory, stred, [0.0]):
+            if not meze.dal(): break
             zmer(y)
         ven += [nej[s][1] for s in (0, -1, 1) if s in nej]
         ven += [[*stred[:j], m, *stred[j + 1:]] for j, o in enumerate(obory) if o.t not in V.CISLA for m in (getattr(o, "zname", None) or o.hodnoty) if m != stred[j]]

@@ -133,7 +133,8 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
             # když ji jiný výpočet téhož kódu vyvolal, není co hlásit
             if any((t, chybi) not in z and any(v2.zapis.x(d) == t for d in v2.stroj.vetve) for z, v2 in zip(zkousene, vypocty)): continue
             pridej("nevyzkousene", "", f"Podmínka `{t}`{_ve_funkci(c)} na zkoušených vstupech nikdy {'neplatila' if chybi else 'nepřestala platit'} "
-                                       "a nepomohlo ani cílené hledání. Větev je buď nedosažitelná, nebo vzácná; model se v ní s kódem neporovnal a příklad pro ni chybí.")
+                                       + ("(cíleně se už nehledala, výpočet je na to pomalý)" if (c.id, chybi) in v.nehledane else "a nepomohlo ani cílené hledání")
+                                       + ". Větev je buď nedosažitelná, nebo vzácná; model se v ní s kódem neporovnal a příklad pro ni chybí.")
     # 5. pády místo odmítnutí
     for v in vypocty:
         for t in v.pady_nalez: pridej("pad", "", t)

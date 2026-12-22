@@ -19,13 +19,13 @@ from .. import Chyba
 from . import nalezy, vyrazy as V, zapis
 from .aritmetika import Nejiste
 from .most import Most
-from .vykladac import Nepodporovano, Vykladac, je_rada
+from .vykladac import NemajiSpolecne, Nepodporovano, Vykladac, je_rada
 from .vypocet import DataChyba, Vypocet
 from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, losuj, obory, prahy
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
-ROZPOCET = 600_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
+ROZPOCET = 200_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
 
 
 class Vyp:
@@ -64,37 +64,46 @@ def _ma_byt(h):
     return [Fraction(h)]
 
 
-def _spocti(vypocet, vstup):
-    druh, h = vypocet.spocti(vstup)
-    return h if druh == "hodnota" else None
+def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOCET):
+    """Spustí model vedle starého kódu, zapamatuje si vyzkoušené vstupy a jejich pokrytí.
 
-
-def _porovnej(v: Vyp, most: Most, data: Path, rozpocet: int = ROZPOCET):
-    """Spustí model vedle starého kódu, zapamatuje si vyzkoušené vstupy a jejich pokrytí."""
-    m = v.model
+    `skupina` jsou různé výstupy téhož výpočtu: model se pro každý vstup projde jednou
+    a porovnají se všechny výstupy. Vrátí záznamy pro každý výstup zvlášť a společné pády.
+    """
+    m = skupina[0].model
+    jmena = ", ".join(v.jmeno for v in skupina)
     most.zdroje = m.zdroje
     ob = obory(m, most, data)
     stroj = Vypocet(m, "stroj", most.data, pokryti=True)
     presne = Vypocet(m, "presne", most.data)
     zlomky = None
+
+    def stary(vstupy):
+        """Pro každý vstup seznam hodnot všech výstupů, nebo None, když ho starý kód odmítne."""
+        if not vstupy: return []
+        ven = []
+        for x, hodnoty in zip(vstupy, zip(*[[_ma_byt(h) for h in most.volej(v.metoda, vstupy)] for v in skupina])):
+            if any(h is None for h in hodnoty) and any(h is not None for h in hodnoty):
+                raise Chyba(f"{jmena}: starý kód pro tentýž vstup jeden výstup spočítá a jiný odmítne ({_vstup(m, x)}). Zadej výpočty každý zvlášť.")
+            ven.append(None if hodnoty[0] is None else list(hodnoty))
+        return ven
     nahoda = Nahoda(1)
     vstupy = losuj(ob, nahoda, NAHODNYCH, prahy(m))
-    vzorek = [x for x, h in zip(vstupy[:60], most.volej(v.metoda, vstupy[:60])) if _ma_byt(h) is not None]
-    for x in vzorek: stroj.spocti(x)
+    vzorek = [x for x, h in zip(vstupy[:60], stary(vstupy[:60])) if h is not None]
+    for x in vzorek: stroj.spocti_vse(x)
     unese = rozpocet * max(1, len(vzorek)) // max(1, stroj.kroky[0])       # kolik výpočtů se vejde do rozpočtu kroků
     pocet = min(NAHODNYCH, max(NEJMENE, unese))
-    v.unese = unese
     vstupy = vstupy[:pocet]
-    stare = [_ma_byt(h) for h in most.volej(v.metoda, vstupy)]
+    stare = stary(vstupy)
     platne = [x for x, h in zip(vstupy, stare) if h is not None]
     if platne and len(platne) * 2 < len(vstupy):        # platných je málo: část vzorku se nahradí obměnami platných
         dil = pocet // 2
         vstupy = vstupy[:pocet - dil] + kolem(ob, platne, nahoda, dil)
-        stare = [_ma_byt(h) for h in most.volej(v.metoda, vstupy)]
+        stare = stary(vstupy)
     zaklady = _ruzne([x for x, h in zip(vstupy, stare) if h is not None], m)
-    if not zaklady: raise Chyba(f"{v.jmeno}: mezi {len(vstupy)} zkoušenými vstupy nebyl žádný platný; rozsahy vstupů se z kódu nepodařilo odhadnout.")
+    if not zaklady: raise Chyba(f"{jmena}: mezi {len(vstupy)} zkoušenými vstupy nebyl žádný platný; rozsahy vstupů se z kódu nepodařilo odhadnout.")
     kraje = hranice(m, ob, zaklady)
-    stare += [_ma_byt(h) for h in most.volej(v.metoda, [x for _, x in kraje])]
+    stare += stary([x for _, x in kraje])
     vstupy = [(None, x) for x in vstupy] + kraje
 
     zaznamy, celkem = [], [set() for _ in stroj.vetve]
@@ -104,64 +113,90 @@ def _porovnej(v: Vyp, most: Most, data: Path, rozpocet: int = ROZPOCET):
         for s in stroj.pokryto: s.clear()
         stroj.znamenka.clear()
         stroj.pulky.clear()
-        druh, ma = stroj.spocti(x)
-        if (ma if druh == "hodnota" else None) != h:
-            popis = ", ".join(f"{n} = {t}" for (n, _), t in zip(m.vstupy, x))
-            raise Chyba(f"{v.jmeno}: model sestavený z kódu dává jiný výsledek než starý kód, proto nic nezapisuji.\n"
-                        f"  vstup: {popis}\n  starý kód: {_ukaz(h)}\n  model:     {_ukaz(ma if druh == 'hodnota' else None)}\n"
+        kroku = stroj.kroky[0]
+        druh, ma = stroj.spocti_vse(x)
+        kroku = stroj.kroky[0] - kroku
+        vyslo = ma if druh == "hodnota" else None
+        if vyslo != h:
+            i = next(i for i in range(len(skupina)) if h is None or vyslo is None or vyslo[i] != h[i])
+            raise Chyba(f"{skupina[i].jmeno}: model sestavený z kódu dává jiný výsledek než starý kód, proto nic nezapisuji.\n"
+                        f"  vstup: {_vstup(m, x)}\n  starý kód: {_ukaz(h and h[i])}\n  model:     {_ukaz(vyslo and vyslo[i])}\n"
                         "  Je to chyba výkladu (nebo kód závisí na pořadí volání). Použij `python pv.py extrahuj` (specifikaci napíše AI).")
         if druh == "spadne": pady.setdefault((ma[0], ma[1]), (x, h))
         kryje = frozenset((j, c) for j, s in enumerate(stroj.pokryto) for c in s)
-        znamenka = frozenset(stroj.znamenka)
         for j, c in kryje: celkem[j].add(c)
-        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "znamenka": znamenka, "pulky": frozenset(stroj.pulky), "druh": druh, "ok": True})
+        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "znamenka": frozenset(stroj.znamenka), "pulky": frozenset(stroj.pulky), "druh": druh, "kroku": kroku})
 
     for (puvod, x), h in zip(vstupy, stare): zkus(puvod, x, h)
     # větve, které náhoda nevyvolala, se zkusí najít cíleně
-    potrebne = {c.id for c in nalezy._potrebne_vetve(v)}
-    pokusu, zbyva = min(1500, max(200, pocet // 2)), max(300, min(20_000, unese))
-    dobre = [z["vstup"] for z in zaznamy if z["h"] is not None]
-    seminka = dobre[:: max(1, len(dobre) // 60)][:60]
-    for j, vetev in enumerate(stroj.vetve):
-        for c in (True, False):
-            if c in celkem[j] or vetev.id not in potrebne: continue
-            if zbyva <= 0: break
-            with stroj.jen_potrebne(): x = dohledej(stroj, j, c, ob, seminka, min(pokusu, zbyva))
-            zbyva -= pokusu
-            if x is not None: zkus(None, x, _ma_byt(most.volej(v.metoda, [x])[0]))
+    potrebne = {c.id for v in skupina for c in nalezy._potrebne_vetve(v)}
+    platne = sorted((z for z in zaznamy if z["h"] is not None), key=lambda z: z["kroku"])       # krátké výpočty se hledají rychleji
+    seminka, nehledane = [z["vstup"] for z in _vzorek(platne, 60)], set()
+    chybi = [(j, c) for j, vetev in enumerate(stroj.vetve) for c in (True, False) if vetev.id in potrebne and c not in celkem[j]]
+    konec = stroj.kroky[0] + rozpocet
+    for j, c in chybi:
+        if c in celkem[j]: continue
+        if stroj.kroky[0] >= konec:
+            nehledane.add((stroj.vetve[j].id, c))
+            continue
+        with stroj.jen_potrebne(): x = dohledej(stroj, j, c, ob, seminka, max(rozpocet // len(chybi), rozpocet // 20))
+        if x is not None: zkus(None, x, stary([x])[0])
     # hranice, které závisí na mezivýsledku: vstup, při kterém jsou si obě strany porovnání přesně rovny
     znama = set().union(*[z["znamenka"] for z in zaznamy])
-    na_jednu, zbyva = max(60, min(400, unese // 10)), max(300, min(20_000, unese))
+    platne = sorted((z for z in zaznamy if z["h"] is not None), key=lambda z: z["kroku"])
+    konec = stroj.kroky[0] + rozpocet
     for j in range(len(stroj.vztahy)):
-        if zbyva <= 0: break
+        if stroj.kroky[0] >= konec: break
         if not {(j, 0), (j, 1), (j, -1)} & znama: continue
-        okolni = [z["vstup"] for z in zaznamy if z["h"] is not None and any(k == j for k, _ in z["znamenka"])]
+        okolni = [z for z in platne if any(k == j for k, _ in z["znamenka"])]
         if not okolni: continue
-        with stroj.jen_potrebne(): blizke = k_rovnosti(stroj, j, ob, okolni[:: max(1, len(okolni) // 20)][:20], na_jednu)
-        zbyva -= na_jednu + len(blizke)
-        for x, h in zip(blizke, most.volej(v.metoda, blizke)): zkus(None, x, _ma_byt(h))
-    for j, s in enumerate(celkem):
-        for c in (True, False):
-            if c not in s: v.nepokryte.append((stroj.vetve[j], c))
+        with stroj.jen_potrebne(): blizke = k_rovnosti(stroj, j, ob, [z["vstup"] for z in _vzorek(okolni, 20)], max(rozpocet // len(stroj.vztahy), rozpocet // 50))
+        for x, h in zip(blizke, stary(blizke)): zkus(None, x, h)
 
     # přesný výpočet: co ze starého kódu způsobila jen přesnost čísel
-    for z in [z for z in zaznamy[:pocet * 2 // 3] if z["h"] is not None] + [z for z in zaznamy[pocet:] if z["h"] is not None]:
-        if "presne" in z: continue
-        try: h = _spocti(presne, z["vstup"])
+    k_presnemu = [z for z in zaznamy[:pocet * 2 // 3] if z["h"] is not None] + [z for z in zaznamy[pocet:] if z["h"] is not None]
+    for z in k_presnemu:
+        try: druh, h = presne.spocti_vse(z["vstup"])
         except Nejiste:
             zlomky = zlomky or Vypocet(m, "zlomky", most.data)
-            h = _spocti(zlomky, z["vstup"])
-        z["presne"], z["ok"] = h, h == z["h"]
-        v.pocet_presne += 1
-        if not z["ok"]:
-            i = next((i for i, (a, b) in enumerate(zip(z["h"], h or [])) if a != b), 0)
-            v.nejvic = max(v.nejvic, abs(z["h"][i] - h[i]) if h else Fraction(0))
-            v.rozdily_presnosti.append((z["vstup"] + ([f"rok {i + v.prvni_rok}"] if v.rada else []), zapis.cislo(z["h"][i]), zapis.cislo(h[i]) if h else "odmítne"))
-    zap = [(z["vstup"], i + v.prvni_rok, h) for z in zaznamy if z["h"] is not None for i, h in enumerate(z["h"]) if h < 0]
-    v.zaporny = zap[0] if zap else None
-    v.zkouseno, v.platnych, v.stroj, v.presne = len(zaznamy), sum(z["h"] is not None for z in zaznamy), stroj, presne
-    v.obory = ob
-    return zaznamy, pady
+            druh, h = zlomky.spocti_vse(z["vstup"])
+        z["presne"] = h if druh == "hodnota" else None
+    ven = []
+    for i, v in enumerate(skupina):
+        moje, vetve = [], {c.id for c in nalezy._potrebne_vetve(v)}
+        vetve = {j for j, c in enumerate(stroj.vetve) if c.id in vetve}     # jen ty, na kterých závisí tento výstup
+        for z in zaznamy:
+            y = {**z, "h": z["h"] and z["h"][i], "kryje": frozenset(k for k in z["kryje"] if k[0] in vetve), "ok": True}
+            if "presne" in z:
+                y["presne"] = z["presne"] and z["presne"][i]
+                y["ok"] = y["presne"] == y["h"]
+                v.pocet_presne += 1
+                if not y["ok"]: _rozdil_presnosti(v, y)
+            moje.append(y)
+        zap = [(z["vstup"], j + v.prvni_rok, h) for z in moje if z["h"] is not None for j, h in enumerate(z["h"]) if h < 0]
+        v.zaporny = zap[0] if zap else None
+        v.nehledane = nehledane
+        v.nepokryte = [(stroj.vetve[j], c) for j, s in enumerate(celkem) for c in (True, False) if c not in s]
+        v.zkouseno, v.platnych, v.stroj, v.presne = len(zaznamy), sum(z["h"] is not None for z in zaznamy), stroj, presne
+        v.rozpocet, v.obory = rozpocet // len(skupina), ob
+        ven.append(moje)
+    return ven, pady
+
+
+def _vzorek(serazene: list, pocet: int) -> list:
+    """Půlka ze začátku (nejkratší výpočty), půlka rovnoměrně ze zbytku."""
+    zbytek = serazene[pocet // 2:]
+    return serazene[:pocet // 2] + zbytek[:: max(1, len(zbytek) // (pocet // 2))][:pocet // 2]
+
+
+def _rozdil_presnosti(v: Vyp, z: dict):
+    h, p = z["h"], z["presne"]
+    i = next((i for i, (a, b) in enumerate(zip(h, p or [])) if a != b), 0)
+    v.nejvic = max(v.nejvic, abs(h[i] - p[i]) if p else Fraction(0))
+    v.rozdily_presnosti.append((z["vstup"] + ([f"rok {i + v.prvni_rok}"] if v.rada else []), zapis.cislo(h[i]), zapis.cislo(p[i]) if p else "odmítne"))
+
+
+def _vstup(m, x) -> str: return ", ".join(f"{n} = {t}" for (n, _), t in zip(m.vstupy, x))
 
 
 def _ruzne(platne, m):
@@ -262,16 +297,16 @@ def _hlidej_pravidla(v: Vyp, vybrane: list[dict], platne: list[dict], odmitnute:
     zaokrouhlení, vynechaná větev). Když si jí žádný vybraný příklad nevšimne,
     najde se mezi vyzkoušenými vstupy takový, který si jí všimne.
     """
-    m = v.stroj
+    m = v.stroj.pro(v.model.poradi)
     opacne = {"<": "<=", "<=": "<", ">": ">=", ">=": ">", "==": "!=", "!=": "=="}
-    vse = platne + odmitnute
+    vse = sorted(platne + odmitnute, key=lambda z: z["kroku"])      # jednoduché příklady napřed
 
-    rozpocet = max(500, min(3 * v.zkouseno, 2 * v.unese))
+    konec, zbyva = m.kroky[0] + v.rozpocet, 12_000
 
     def bez_chyby(z):
-        nonlocal rozpocet
+        nonlocal zbyva
         if "bez" not in z:
-            rozpocet -= 1
+            zbyva -= 2
             z["bez"] = m.uzita(z["vstup"])
         return z["bez"]
     chyby = []                                   # (nastav, vrat, které záznamy může změnit, kolik jich zkusit)
@@ -296,17 +331,17 @@ def _hlidej_pravidla(v: Vyp, vybrane: list[dict], platne: list[dict], odmitnute:
 
     with m.jen_potrebne():
         for nastav, vrat, muze, kolik in chyby:
-            if rozpocet <= 0: break
+            if zbyva <= 0 or m.kroky[0] >= konec: break
             uchazeci = [z for z in vybrane if muze(z)]
             for z in vse:
-                if len(uchazeci) >= kolik + len(vybrane) or rozpocet <= 0: break
+                if len(uchazeci) >= kolik + len(vybrane) or zbyva <= 0 or m.kroky[0] >= konec: break
                 if muze(z): uchazeci.append(z)
             zaklady = [bez_chyby(z)[0] for z in uchazeci]
             nastav()
             nalez = None
             try:
                 for z, zaklad in zip(uchazeci, zaklady):
-                    rozpocet -= 1
+                    zbyva -= 1
                     ma = m.spocti(z["vstup"])
                     if ma[0] == zaklad[0] and (ma[0] != "hodnota" or ma[1] == zaklad[1]): continue
                     nalez = z
@@ -409,20 +444,13 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
     if beh.returncode: raise Chyba("Rozbor kódu selhal:\n" + (beh.stdout + beh.stderr)[-3000:])
     strom = json.loads(soubor.read_text(encoding="utf-8"))
 
-    pouzite: set[str] = set()
-    for v in vypocty:
-        vykladac = Vykladac(strom)
-        try: v.model = vykladac.vyloz(trida, v.metoda)
-        except Nepodporovano as e:
-            raise Chyba(f"{v.jmeno}: {e}.\n  Tomuto místu strojový výklad nerozumí, proto nic nezapisuji (nehádám).\n"
-                        "  Buď kód v tom místě uprav, nebo použij `python pv.py extrahuj` (specifikaci napíše AI).") from None
-        v.rada = je_rada(v.model.typ_vysledku)
-        pouzite |= vykladac.pouzite
-
+    skupiny, pouzite = _vyloz(vypocty, strom, trida)
     most = Most(dotnet, dll, adapter_dll, trida, data)
     try:
         souhrny = []
-        for v in vypocty: souhrny.append(_porovnej(v, most, data, ROZPOCET // len(vypocty)))
+        for skupina in skupiny:
+            zaznamy, pady = _porovnej(skupina, most, data, ROZPOCET // len(skupiny))
+            souhrny += [(z, pady) for z in zaznamy]
         predpona = _predpona(koren, adapter)
         for m in strom["metody"].values(): m["soubor"] = predpona + m["soubor"] if m["soubor"] else None
         for v in vypocty:
@@ -450,6 +478,27 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
         return vysledek
     finally:
         most.zavri()
+
+
+def _vyloz(vypocty: list[Vyp], strom: dict, trida: str) -> tuple[list[list[Vyp]], set[str]]:
+    """Doplní výpočtům modely. Různé výstupy téhož výpočtu tvoří skupinu se společným modelem."""
+    pouzite: set[str] = set()
+
+    def zkus(skupina):
+        vykladac = Vykladac(strom)
+        modely = vykladac.vyloz_spolecne(trida, [v.metoda for v in skupina])
+        for v, m in zip(skupina, modely): v.model, v.rada = m, je_rada(m.typ_vysledku)
+        pouzite.update(vykladac.pouzite)
+    try:
+        zkus(vypocty)
+        return [vypocty], pouzite
+    except (NemajiSpolecne, Nepodporovano): pass
+    for v in vypocty:
+        try: zkus([v])
+        except Nepodporovano as e:
+            raise Chyba(f"{v.jmeno}: {e}.\n  Tomuto místu strojový výklad nerozumí, proto nic nezapisuji (nehádám).\n"
+                        "  Buď kód v tom místě uprav, nebo použij `python pv.py extrahuj` (specifikaci napíše AI).") from None
+    return [[v] for v in vypocty], pouzite
 
 
 def _predpona(koren: Path, adapter: Path) -> str:

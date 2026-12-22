@@ -300,7 +300,7 @@ class _Kod:
             self.sber(f.vysledek)
         self.rozsah_sber(m.rozsah)
         for u in m.odmitnuti: self.sber(u.podm)
-        self.sber(m.vysledek)
+        for h, _ in m.vysledky: self.sber(h)
         for f in m.funkce:
             n = self.c(f, "f")
             self.r(0, f"{n}_c = {{}}")
@@ -322,7 +322,8 @@ class _Kod:
             c = self.g(u.podm)
             self.r(1, f"if {c}: raise Odmitnuto({i})")
         if self.vynut(m.rozsah, 1): self.r(1, "vynut_()")
-        self.r(1, f"return {self.g(m.vysledek)}")
+        self.r(1, f"ven = ({' '.join(f'lambda: {self.g(h)},' for h, _ in m.vysledky)})")
+        self.r(1, "return [h() for h in ven] if JEN[0] is None else [ven[JEN[0]]()]")
         return "\n".join(self.radky)
 
 
@@ -358,6 +359,7 @@ class Vypocet:
 
     def __init__(self, model, rezim, data, pokryti=False):
         self.model, self.rezim, self._data = model, rezim, data
+        self._jen = [getattr(model, "poradi", 0)]     # který výstup se počítá; None = všechny
         A = self._A = REZIMY[rezim]
         kod = _Kod(model, rezim, pokryti)
         self.zdroj = kod.sestav()
@@ -472,7 +474,7 @@ class Vypocet:
 
         self.kroky = [0]
         self._vynut = [True]
-        self._jmenny = jmenny = {"VYNUT": self._vynut, "C": self.cela, "vztah": vztah, "KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
+        self._jmenny = jmenny = {"VYNUT": self._vynut, "JEN": self._jen, "C": self.cela, "vztah": vztah, "KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
                   "deleno": s_mistem(A.deleno), "zbyt": s_mistem(A.zbyt), "Selhani": Selhani,
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
                   "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
@@ -517,6 +519,17 @@ class Vypocet:
         try: yield
         finally: self._vynut[0] = True
 
+    def pro(self, poradi: int):
+        """Tentýž výpočet, ze kterého zajímá jen jeden výstup."""
+        self._jen[0] = poradi
+        return self
+
+    def spocti_vse(self, vstupy: list[str]):
+        """Jako spocti, ale hodnotou je seznam výsledků všech výstupů."""
+        self._jen[0], puvodni = None, self._jen[0]
+        try: return self._spocti(vstupy)
+        finally: self._jen[0] = puvodni
+
     def uzita(self, vstupy: list[str]):
         """Výsledek a čísla, celá čísla a zaokrouhlení z kódu, na kterých u těchto vstupů závisí."""
         puvodni = {n: self._jmenny[n] for n in ("K", "C", "Z")}
@@ -531,13 +544,17 @@ class Vypocet:
         Pro vetev = "rovnost" rozdíl obou stran porovnání číslo `vysledek` (se znaménkem, od nejmenšího)."""
         self.cil, self.dalky = (vetev, vysledek), []
         try:
-            druh, _ = self.spocti(vstupy)
+            druh, _ = self.spocti_vse(vstupy)
             staci = druh == "hodnota" or vetev == "rovnost" and druh == "odmitnuto"
             return sorted(self.dalky, key=abs) if staci and self.dalky else [float("inf")]
         finally: self.cil = None
 
     def spocti(self, vstupy: list[str]):
         """Vrátí ("hodnota", [čísla]) / ("odmitnuto", pořadí) / ("spadne", důvod)."""
+        druh, h = self._spocti(vstupy)
+        return druh, h[0] if druh == "hodnota" else h
+
+    def _spocti(self, vstupy: list[str]):
         arg = []
         for (n, t), h in zip(self.model.vstupy, vstupy):
             if t == "string": arg.append(h)
@@ -549,4 +566,4 @@ class Vypocet:
         except Odmitnuto as e: return "odmitnuto", e.poradi
         except Selhani as e: return "spadne", (e.args[0], e.args[1] if len(e.args) > 1 else None)
         except DataChyba as e: return "spadne", (f"zdroj dat skončil chybou {e}", None)
-        return "hodnota", [Fraction(x) for x in h] if isinstance(h, list) else [Fraction(h)]
+        return "hodnota", [[Fraction(y) for y in x] if isinstance(x, list) else [Fraction(x)] for x in h]

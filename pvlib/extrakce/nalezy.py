@@ -139,19 +139,20 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
     for v in vypocty:
         for t in v.pady_nalez: pridej("pad", "", t)
     # 6. skok na hranici: ostrá a neostrá mez u téhož vstupu
+    ostre: dict = {}
     for v in vypocty:
-        ostre = {}
+        kraj = {o.jmeno: (o.dole, o.nahore) for o in v.obory}         # krajní povolené hodnoty bývají včetně, to není rozpor
         for c in v.potrebne:
             for at in atomy(c):
                 a = linearni_atom(at)
                 if a and len(a[1]) == 1:
                     (n, k), = a[1].items()
                     op = a[0] if k > 0 else V.ZRCADLO[a[0]]
-                    ostre.setdefault(n, {})[a[2] / k] = "patří k vyšším" if op in ("<", ">=") else "patří k nižším" if op in ("<=", ">") else None
-        for n, h in ostre.items():
-            druhy = {x for x in h.values() if x}
-            if len(druhy) > 1:
-                pridej("hranice", "", f"Hranice vstupu `{n}` se berou nejednotně: " + ", ".join(f"{cislo(k)} {x} hodnotám" for k, x in sorted(h.items()) if x) + ".")
+                    if a[2] / k in kraj[n] or op not in ("<", ">=", "<=", ">"): continue
+                    ostre.setdefault(n, {})[a[2] / k] = "patří k vyšším" if op in ("<", ">=") else "patří k nižším"
+    for n, h in ostre.items():
+        if len(set(h.values())) > 1:
+            pridej("hranice", "", f"Hranice vstupu `{n}` se berou nejednotně: " + ", ".join(f"{cislo(k)} {x} hodnotám" for k, x in sorted(h.items())) + ".")
     # 7. přesnost
     for v in vypocty:
         if v.rozdily_presnosti:

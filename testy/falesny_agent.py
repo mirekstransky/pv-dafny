@@ -32,6 +32,17 @@ elif rezim == "zpracovani":
     assert "Zpracuj specifikaci specifikace/90-zkusebni-sleva.md" in zadani
     for slozka in ("formalni", "implementace", "rozhrani"):
         shutil.copytree(Path(sys.argv[2]) / slozka, slozka, dirs_exist_ok=True)
+elif rezim.startswith("prepis"):
+    assert "OrderByDescending" in zadani and "--zkus" in zadani
+    soubor = Path("extrakce/92-bonus-prepis/testy/strojova/Trideni/Bonus.cs")
+    text = soubor.read_text(encoding="utf-8")
+    puvodni = "        var pasmo = Pasma.OrderByDescending(p => p.Od).FirstOrDefault(p => vklad >= p.Od);\n"
+    assert puvodni in text
+    nerovnost = ">" if rezim == "prepis-spatny" else ">="       # špatný přepis posune hranici pásma
+    smycka = ("        Pasmo? pasmo = null;\n        foreach (var p in Pasma)\n"
+              f"            if (vklad {nerovnost} p.Od && (pasmo is null || p.Od > pasmo.Od)) pasmo = p;\n")
+    soubor.write_text(text.replace(puvodni, smycka), encoding="utf-8")
+    if rezim == "prepis-zasah": Path("testy/strojova/TrideniAdapter/Adapter.cs").write_text("// jinak\n", encoding="utf-8")
 elif rezim == "nic":
     print("Mám otázku.")
 elif rezim == "pad":

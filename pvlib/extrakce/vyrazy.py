@@ -102,7 +102,21 @@ def _pres_vetve(op, e, b):
     return cmp_(op, e, b) if je_konst(e) else kdyz(e.a[0], _pres_vetve(op, e.a[1], b), _pres_vetve(op, e.a[2], b))
 
 
+def _neprazdna(r):
+    """Má řada aspoň jeden prvek? (Seznam chyb, který se plní a pak se jen zeptá, jestli něco obsahuje.)"""
+    if r.op == "pripoj": return ANO
+    if r.op == "radaPrvku": return ANO if r.a else NE
+    if r.op == "kdyz":
+        x, y = _neprazdna(r.a[1]), _neprazdna(r.a[2])
+        return nebo(a_(r.a[0], x), y if x is ANO else a_(ne(r.a[0]), y))
+    if r.op == "def": return _neprazdna(r.a[0].vyraz) if r.a[0].vyraz.op in ("kdyz", "pripoj", "radaPrvku") else E("cmp", (">", E("delka", (r,), "int"), konst(0, "int")), "bool")
+    return E("cmp", (">", E("delka", (r,), "int"), konst(0, "int")), "bool")
+
+
 def cmp_(op, a, b):
+    if a.op == "delka" and je_konst(b) and a.a[0].op in ("kdyz", "def") and (op, b.a[0]) in ((">", 0), ("!=", 0), (">=", 1), ("==", 0), ("<=", 0), ("<", 1)):
+        h = _neprazdna(a.a[0])
+        return h if op in (">", "!=", ">=") else ne(h)
     if a.op == "obj" or b.op == "obj":
         stejne = a is b
         if a.op == "obj" and b.op == "obj" or NIC in (a, b):

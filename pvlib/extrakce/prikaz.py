@@ -1,10 +1,14 @@
-"""Příkaz `python pv.py rozeber`: strojová extrakce, a na přání popisy od AI.
+"""Příkaz `python pv.py rozeber`: strojová extrakce; AI jen tam, kde stroj nestačí.
 
-AI nepíše specifikaci. Dostane hotovou a smí vyplnit jen soubor
-extrakce/NN-nazev-popis.toml: název, úvodní odstavec, význam značek, názvy
-sloupců a komentáře k podezřelým místům. Vzorce, rozsahy, zaokrouhlení ani
-příklady změnit nemůže. Soubor s popisy se ukládá do repozitáře, takže další
-spuštění dá znovu tentýž text.
+Specifikaci píše vždycky stroj. AI se pustí jen na výslovné přání a jen pro dvě věci:
+
+--ai     Když stroj některému místu kódu nerozumí, AI ho zapíše jednodušeji (viz
+         prepis.py). Model se pak stejně porovná s původním kódem.
+--popis  AI pojmenuje, co stroj z kódu neví. Dostane hotovou specifikaci a smí vyplnit jen
+         extrakce/NN-nazev-popis.toml: název, úvodní odstavec, význam značek, názvy sloupců
+         a komentáře k podezřelým místům. Vzorce, rozsahy ani příklady změnit nemůže.
+
+Obojí se ukládá do repozitáře, takže další spuštění AI nepotřebuje a dá znovu tentýž text.
 """
 from __future__ import annotations
 
@@ -14,7 +18,7 @@ from pathlib import Path
 
 from .. import Chyba
 from ..retezec import nacti_priklady, najdi, nadpis
-from . import strojova
+from . import prepis, strojova
 
 _JMENO = re.compile(r"\d\d-[a-z0-9]+(-[a-z0-9]+)*")
 
@@ -71,24 +75,45 @@ Doplň jen soubor {popis}. Nic jiného neměň a nic neopravuj:
 Vzorce, čísla ani rozsahy znovu neopisuj. V textech nepoužívej svislou čáru, nadpisy ani tabulky."""
 
 
-def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], data: str, trida: str | None, popis_ai: bool, kontrola: bool) -> int:
+def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], data: str, trida: str | None, popis_ai: bool, kontrola: bool,
+                   smi_ai: bool = False, zkus: bool = False) -> int:
     slozka = Path(adapter).resolve()
     if not slozka.is_dir() or koren not in slozka.parents: raise Chyba(f"Čekám složku s projektem adaptéru uvnitř repozitáře, dostal jsem: {adapter}")
     if not _JMENO.fullmatch(jmeno): raise Chyba("Jméno specifikace musí mít tvar NN-nazev bez diakritiky a přípony, například 11-odkupne-tarif.")
     cil, pozn, popis = (koren / p for p in (f"specifikace/{jmeno}.md", f"extrakce/{jmeno}-poznamky.md", f"extrakce/{jmeno}-popis.toml"))
     vypocty = strojova.rozloz(zadani)
-    if not kontrola:
+    if not kontrola and not zkus:
         if cil.exists(): raise Chyba(f"{cil.relative_to(koren)} už existuje. Jestli pořád odpovídá kódu, ukáže přepínač --kontrola.")
         obsazene = [s.name for s in (koren / "specifikace").glob(f"{jmeno[:2]}-*.md")]
         if obsazene: raise Chyba(f"Číslo {jmeno[:2]} už má specifikace {obsazene[0]}; zvol jiné.")
         existujici = {p["vypocet"] for p in nacti_priklady(koren)} & {v.jmeno for v in vypocty}
         if existujici: raise Chyba(f"Výpočet {sorted(existujici)[0]} už v některé specifikaci je; zvol jiné jméno.")
-    elif not cil.exists(): raise Chyba(f"{cil.relative_to(koren)} neexistuje, není co kontrolovat.")
+    elif kontrola and not cil.exists(): raise Chyba(f"{cil.relative_to(koren)} neexistuje, není co kontrolovat.")
 
     nadpis(f"Strojová extrakce: {slozka.relative_to(koren).as_posix()}")
     print("  Rozebírám kód a porovnávám model se starým kódem. Bez AI, řádově minuta…")
-    v = strojova.rozeber(koren, najdi("dotnet"), slozka, trida or f"{slozka.name}.Adapter", koren / data, jmeno, zadani)
+    prepisy = prepis.nacti(koren, jmeno, slozka)
+    if prepisy: print(f"  Používám uložený přepis: {', '.join(prepisy)}")
+
+    def rozeber(): return strojova.rozeber(koren, najdi("dotnet"), slozka, trida or f"{slozka.name}.Adapter", koren / data, jmeno, zadani, prepisy=prepisy)
+    try: v = rozeber()
+    except strojova.Nerozumi as e:
+        if zkus: raise Chyba(f"{e}\n  Tomuto místu stroj nerozumí.") from None
+        if not smi_ai or kontrola:
+            raise Chyba(f"{e}\n  Tomuto místu stroj nerozumí, proto nic nezapisuji (nehádám).\n"
+                        "  Spusť znovu s --ai: AI zapíše jednodušeji jen tohle místo a stroj výsledek ověří proti původnímu kódu.\n"
+                        "  Celou specifikaci napíše AI až příkazem `python pv.py extrahuj` (pomalejší, pokaždé trochu jiná).") from None
+        print(f"\n  Stroj nestačí: {e}")
+        prepisy = _prepis_ai(koren, slozka, jmeno, zadani, data, trida, prepisy, str(e))
+        nadpis("Stroj ověřuje přepis proti původnímu kódu")
+        try: v = rozeber()
+        except strojova.Nerozumi as e2: raise Chyba(f"{e2}\n  Ani po přepisu od AI tomuhle místu stroj nerozumí. Zbývá `python pv.py extrahuj`.") from None
+        prepis.uloz(koren, jmeno, prepisy)
     for x in v.vypocty: print(f"  {x.jmeno}: {x.zkouseno} vstupů ({x.platnych} platných), 0 rozdílů")
+    if zkus:
+        nadpis("Zkouška prošla")
+        print("  Nic se nezapsalo.")
+        return 0
     hotovy = over_popis(popis.read_text(encoding="utf-8"), v, f"extrakce/{popis.name}") if popis.is_file() else {}
 
     if kontrola:
@@ -112,6 +137,24 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
           f"    2. python pv.py zpracuj {cil.relative_to(koren).as_posix()}\n"
           "    3. python pv.py rozdil <Jednotka>   (musí vyjít nula rozdílů)")
     return 0
+
+
+def _zadani_cli(adapter: str, jmeno: str, zadani: list[str], data: str, trida: str | None) -> str:
+    return " ".join(["python", "pv.py", "rozeber", adapter, "--jako", jmeno, *(f"--vypocet {t}" for t in zadani),
+                     *(["--data", data] if data != "data" else []), *(["--trida", trida] if trida else []), "--zkus"])
+
+
+def _prepis_ai(koren: Path, slozka: Path, jmeno: str, zadani: list[str], data: str, trida: str | None, prepisy: dict[str, str], chyba: str) -> dict[str, str]:
+    from .. import agenti, prijem
+    adapter = slozka.relative_to(koren).as_posix()
+    prikaz = agenti._agent(prepis.ZADANI.format(chyba=chyba, slozka=f"extrakce/{jmeno}-prepis", originaly=slozka.parent.relative_to(koren).as_posix() + "/",
+                                                prikaz=_zadani_cli(adapter, jmeno, zadani, data, trida)))
+    kopie = agenti._kopie(koren, f"prepis-{jmeno}")
+    prepis.zalozit(koren, kopie, jmeno, slozka, prepisy)
+    agenti._pust(koren, kopie, "AI zapisuje jednodušeji místo, kterému stroj nerozumí", prikaz)
+    zmeny = prijem.zmeny_od_zacatku(kopie)
+    if zmeny is None: raise Chyba("Kopii pro AI nejde zkontrolovat (chybí git), přepis nepřebírám.")
+    return prepis.prevezmi(koren, kopie, jmeno, slozka, zmeny)
 
 
 def _popis_ai(koren: Path, v: strojova.Vysledek, cil: Path, pozn: Path, popis: Path) -> dict:

@@ -615,7 +615,10 @@ class Specifikace:
         t = [f"# {self.nalezy['cislo']} – {nazev}", "", f"Autor: strojová extrakce z kódu {self.zdroj}", "Stav: čeká na zpracování", "",
              "Specifikace popisuje, co stávající kód dělá, ne co by dělat měl. Vzorce, rozsahy,",
              "zaokrouhlení a příklady sestavil stroj z kódu; podezřelá místa jsou v",
-             f"`extrakce/{self.nalezy['jmeno']}-poznamky.md`.", "", "## Co se počítá", ""]
+             f"`extrakce/{self.nalezy['jmeno']}-poznamky.md`."]
+        if self.nalezy.get("prepis"):
+            t += ["Části kódu stroj nerozuměl; zapsala ji jednodušeji AI a stroj ověřil, že se výsledek", "neliší od původního kódu (co se změnilo, je v poznámkách)."]
+        t += ["", "## Co se počítá", ""]
         t += [p["co_se_pocita"].strip(), ""] if p.get("co_se_pocita") else \
              [f"Výpočt{'y' if len(self.vypocty) > 1 else ''}: ".replace("Výpočt:", "Výpočet:") + ", ".join(f"`{v.jmeno}`" for v in self.vypocty) + ".", ""]
         t += ["## Vzorec", "", "Značky jsou jména z kódu. Prázdný součet je 0, prázdný součin 1. Řady se indexují od nuly.",

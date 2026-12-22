@@ -7,7 +7,7 @@
     python pv.py prijmi <složka>               přijme práci agenta z jeho kopie (kontrola z této základny)
     python pv.py schval <Jednotka> --kdo "…"   zapíše schválení formální specifikace člověkem
     python pv.py vydej --verze X               vyrobí knihovnu a osvědčení (jen když je vše schválené)
-    python pv.py rozeber <adaptér> …           stroj (bez AI) sestaví specifikaci ze starého kódu v C#
+    python pv.py rozeber <adaptér> …           stroj sestaví specifikaci ze starého kódu v C# (AI jen s --ai, --popis)
     python pv.py extrahuj <soubor.cs> …        nechá AI napsat specifikaci ze starého kódu v C#
     python pv.py diagnostikuj tikety/<tiket> … nechá AI najít příčinu tiketu ve specifikaci
     python pv.py zapracuj specifikace/<soubor> nechá AI zapracovat schválenou změnu specifikace a přijme výsledek
@@ -214,8 +214,10 @@ def main() -> int:
     rozeber.add_argument("--data", default="data", metavar="SLOŽKA", help="složka s daty pro adaptér")
     rozeber.add_argument("--trida", metavar="TRIDA", help="třída adaptéru (výchozí: <složka>.Adapter)")
     rozeber.add_argument("--popis", action="store_true", help="AI doplní názvy a popisy; vzorce ani příklady měnit nemůže")
+    rozeber.add_argument("--ai", action="store_true", help="když stroj některému místu nerozumí, smí ho AI zapsat jednodušeji; výsledek ověří stroj")
+    rozeber.add_argument("--zkus", action="store_true", help="jen vyzkouší, jestli stroj kódu rozumí; nic nezapíše")
     rozeber.add_argument("--kontrola", action="store_true", help="jen ověří, že uložená specifikace pořád odpovídá kódu")
-    rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola))
+    rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola, a.ai, a.zkus))
 
     extrahuj = prikazy.add_parser("extrahuj", help="cesta B: nechá AI agenta napsat specifikaci ze starého kódu v C#")
     extrahuj.add_argument("zdroj", help="soubor .cs se starou metodou (uvnitř repozitáře)")

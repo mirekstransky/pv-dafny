@@ -157,6 +157,7 @@ class Vykladac:
         self.pouzite: set[str] = set()         # metody, kterými výklad prošel
         self.pocatky: dict = {}
         self.automaticke: dict = {}
+        self.misto = None, None                # poslední příkaz, kam se výklad dostal (pro hlášku)
         self.vylozeno: dict = {}               # volání z adaptéru, která už výklad provedl
 
     # -- vstup --------------------------------------------------------------
@@ -518,6 +519,7 @@ class Vykladac:
     def _prikaz(self, u, tok):
         """Provede příkaz; vrátí nový stav, nebo None, když tudy běh dál nepokračuje."""
         k, r = u["k"], u.get("r")
+        if r: self.misto = r, self.soubor
         if k == "Blok":
             for p in u["p"]:
                 if tok is None: break
@@ -1089,7 +1091,9 @@ class Vykladac:
             c = self._clen_typu(typ, n, r)
             if c.get("getter"): return self._zavolej(c["getter"], o, [], tok, r)
             if o.op in ("data", "clen", "prvek", "slovnikPrvek", "agreg", "def"): return E("clen", (o, n), t)
-        if o is NIC: raise Nepodporovano(f"čtení {n} z null", r, self.soubor)
+        if o is NIC:                                         # sem se běh nedostane, nebo spadne
+            self._odmitni(tok, ANO, f"čtení {n} z hodnoty, která chybí (null)", r)
+            return self._vychozi(t)
         raise Nepodporovano(f"čtení {typ}.{n}", r, self.soubor)
 
     # řady a slovníky

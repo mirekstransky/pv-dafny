@@ -16,7 +16,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .. import Chyba
-from . import nalezy, vyrazy as V, zapis
+from . import nalezy, prepis, vyrazy as V, zapis
 from .aritmetika import Nejiste
 from .most import Most
 from .vykladac import NemajiSpolecne, Nepodporovano, Vykladac, je_rada
@@ -26,6 +26,10 @@ from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, l
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
 ROZPOCET = 200_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
+
+
+class Nerozumi(Chyba):
+    """Místo v kódu, kterému strojový výklad nerozumí. Nic se nezapisuje (nehádá se)."""
 
 
 class Vyp:
@@ -64,7 +68,7 @@ def _ma_byt(h):
     return [Fraction(h)]
 
 
-def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOCET):
+def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOCET, prepsano: bool = False):
     """Spustí model vedle starého kódu, zapamatuje si vyzkoušené vstupy a jejich pokrytí.
 
     `skupina` jsou různé výstupy téhož výpočtu: model se pro každý vstup projde jednou
@@ -74,7 +78,8 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     jmena = ", ".join(v.jmeno for v in skupina)
     most.zdroje = m.zdroje
     ob = obory(m, most, data)
-    stroj = Vypocet(m, "stroj", most.data, pokryti=True)
+    try: stroj = Vypocet(m, "stroj", most.data, pokryti=True)
+    except (NotImplementedError, KeyError, AttributeError) as e: raise Nerozumi(f"{jmena}: hodnotu „{e}“ stroj neumí spočítat.") from e
     presne = Vypocet(m, "presne", most.data)
     zlomky = None
 
@@ -121,7 +126,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
             i = next(i for i in range(len(skupina)) if h is None or vyslo is None or vyslo[i] != h[i])
             raise Chyba(f"{skupina[i].jmeno}: model sestavený z kódu dává jiný výsledek než starý kód, proto nic nezapisuji.\n"
                         f"  vstup: {_vstup(m, x)}\n  starý kód: {_ukaz(h and h[i])}\n  model:     {_ukaz(vyslo and vyslo[i])}\n"
-                        "  Je to chyba výkladu (nebo kód závisí na pořadí volání). Použij `python pv.py extrahuj` (specifikaci napíše AI).")
+                        + ("  Přepsaný kód se nechová stejně jako původní." if prepsano else "  Je to chyba výkladu (nebo kód závisí na pořadí volání). Použij `python pv.py extrahuj` (specifikaci napíše AI)."))
         if druh == "spadne": pady.setdefault((ma[0], ma[1]), (x, h))
         kryje = frozenset((j, c) for j, s in enumerate(stroj.pokryto) for c in s)
         for j, c in kryje: celkem[j].add(c)
@@ -415,31 +420,34 @@ def _ukazka_dat(z: dict, jmeno: str, model, most, zaznamy_klicu, slozka: Path) -
 
 class Vysledek:
     """Hotový rozbor. Text se z něj dá napsat opakovaně, pokaždé s jinými popisy."""
-    def __init__(self, vypocty, nal, jmeno, zdroje):
-        self.vypocty, self.nalezy, self.jmeno, self.zdroje = vypocty, nal, jmeno, zdroje
+    def __init__(self, vypocty, nal, jmeno, zdroje, prepis_ai=()):
+        self.vypocty, self.nalezy, self.jmeno, self.zdroje, self.prepis_ai = vypocty, nal, jmeno, zdroje, list(prepis_ai)
         self.spec = self._spec({})
 
     def _spec(self, popis):
         autor = ", ".join(z for z in self.zdroje if "Adapter" not in z) or self.zdroje[0]
-        return zapis.Specifikace(self.vypocty, popis, autor, {"cislo": self.jmeno[:2], "jmeno": self.jmeno})
+        return zapis.Specifikace(self.vypocty, popis, autor, {"cislo": self.jmeno[:2], "jmeno": self.jmeno, "prepis": bool(self.prepis_ai)})
 
     def specifikace(self, popis: dict | None = None) -> str: return self._spec(popis or {}).text()
-    def poznamky(self, popis: dict | None = None) -> str: return _poznamky(self.vypocty, self.nalezy, popis or {}, self.jmeno, self.zdroje)
+    def poznamky(self, popis: dict | None = None) -> str: return _poznamky(self.vypocty, self.nalezy, popis or {}, self.jmeno, self.zdroje, self.prepis_ai)
     def znacky(self) -> list[str]: return _znacky(self.spec)
     def vstupy(self) -> list[str]: return list(self.spec.sloupce)
 
 
 def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jmeno: str, zadani: list[str],
-            build: Path | None = None, hotove: bool = False) -> Vysledek:
-    """Rozbor, výklad a porovnání se starým kódem. Při jakékoli nejistotě vyhodí Chyba."""
+            build: Path | None = None, hotove: bool = False, prepisy: dict[str, str] | None = None) -> Vysledek:
+    """Rozbor, výklad a porovnání se starým kódem. Při jakékoli nejistotě vyhodí Chyba.
+
+    `prepisy`: soubory starého kódu, ve kterých AI zapsala nesrozumitelné místo jinak. Čte se
+    z nich jen model; porovnává se vždycky s původním kódem.
+    """
     vypocty = rozloz(zadani)
     if hotove: dll, adapter_dll = koren / "dotnet/Pv.Rozbor/bin/Release/net8.0/Pv.Rozbor.dll", adapter / f"bin/Release/net8.0/{adapter.name}.dll"
     else: dll, adapter_dll = sestav(koren, dotnet, adapter)
     build = build or koren / "build"
     build.mkdir(parents=True, exist_ok=True)
     soubor = build / f"rozbor-{jmeno}.json"
-    projekt = next(iter(sorted(adapter.glob("*.csproj"))), None)
-    if projekt is None: raise Chyba(f"Ve složce {adapter} není projekt adaptéru (.csproj).")
+    projekt = prepis.projekt_s_prepisem(koren, adapter, prepisy or {}, build / f"prepis-{jmeno}")
     beh = subprocess.run([dotnet, str(dll), "strom", str(projekt), str(soubor)], capture_output=True, text=True, encoding="utf-8")
     if beh.returncode: raise Chyba("Rozbor kódu selhal:\n" + (beh.stdout + beh.stderr)[-3000:])
     strom = json.loads(soubor.read_text(encoding="utf-8"))
@@ -449,13 +457,16 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
     try:
         souhrny = []
         for skupina in skupiny:
-            zaznamy, pady = _porovnej(skupina, most, data, ROZPOCET // len(skupiny))
+            zaznamy, pady = _porovnej(skupina, most, data, ROZPOCET // len(skupiny), bool(prepisy))
             souhrny += [(z, pady) for z in zaznamy]
         predpona = _predpona(koren, adapter)
         for m in strom["metody"].values(): m["soubor"] = predpona + m["soubor"] if m["soubor"] else None
+        prepsane = {rel: f"extrakce/{jmeno}-prepis/{rel}" for rel in prepisy or {}}       # řádky pak platí pro přepsaný soubor
+        for m in strom["metody"].values(): m["soubor"] = prepsane.get(m["soubor"], m["soubor"])
         for v in vypocty:
             for z in v.model.zdroje.values(): z["soubor"] = predpona + z["soubor"] if z["soubor"] else None
-        zdroje_kodu = sorted({strom["metody"][k]["soubor"] for k in pouzite if strom["metody"][k]["soubor"]}, key=lambda s: ("Adapter" in s, s))
+        zpet = {b: a for a, b in prepsane.items()}
+        zdroje_kodu = sorted({zpet.get(s, s) for k in pouzite if (s := strom["metody"][k]["soubor"])}, key=lambda s: ("Adapter" in s, s))
         for v in vypocty:
             klice = _klice_dat(v, most)
             for jm, z in v.model.zdroje.items():
@@ -465,7 +476,7 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
             v.soubory = {}
             for e in _projdi_vse(v.model):
                 if e.op == "soubor" and e.a[0].op == "fce" and V.je_konst(e.a[0].a[-1]): v.soubory[e.a[0].a[-1].a[0]] = _ukazka_souboru(data / e.a[0].a[-1].a[0])
-        vysledek = Vysledek(vypocty, [], jmeno, zdroje_kodu)
+        vysledek = Vysledek(vypocty, [], jmeno, zdroje_kodu, prepis.rozdil(koren, adapter, prepisy) if prepisy else [])
         for v, (zaznamy, pady) in zip(vypocty, souhrny):
             most.zdroje = v.model.zdroje
             _popis_padu(v, pady)
@@ -486,7 +497,9 @@ def _vyloz(vypocty: list[Vyp], strom: dict, trida: str) -> tuple[list[list[Vyp]]
 
     def zkus(skupina):
         vykladac = Vykladac(strom)
-        modely = vykladac.vyloz_spolecne(trida, [v.metoda for v in skupina])
+        try: modely = vykladac.vyloz_spolecne(trida, [v.metoda for v in skupina])
+        except (KeyError, IndexError, AttributeError, TypeError, ValueError, NotImplementedError, RecursionError) as e:
+            raise Nepodporovano(f"zápis, na kterém výklad ztroskotal ({type(e).__name__})", *vykladac.misto) from e
         for v, m in zip(skupina, modely): v.model, v.rada = m, je_rada(m.typ_vysledku)
         pouzite.update(vykladac.pouzite)
     try:
@@ -496,8 +509,7 @@ def _vyloz(vypocty: list[Vyp], strom: dict, trida: str) -> tuple[list[list[Vyp]]
     for v in vypocty:
         try: zkus([v])
         except Nepodporovano as e:
-            raise Chyba(f"{v.jmeno}: {e}.\n  Tomuto místu strojový výklad nerozumí, proto nic nezapisuji (nehádám).\n"
-                        "  Buď kód v tom místě uprav, nebo použij `python pv.py extrahuj` (specifikaci napíše AI).") from None
+            raise Nerozumi(f"{v.jmeno}: {e}.") from None
     return [[v] for v in vypocty], pouzite
 
 
@@ -532,7 +544,7 @@ def _znacky(spec) -> list[str]:
     return list(dict.fromkeys(ven))
 
 
-def _poznamky(vypocty, nal, popis, jmeno, zdroje) -> str:
+def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=()) -> str:
     komentare = popis.get("podezrele") or {}
     t = [f"# {jmeno[:2]} – poznámky ke strojové extrakci", "", f"Zdroj: {', '.join(zdroje)}", "",
          "Vzorce, rozsahy a příklady sestavil stroj, ne AI. Text označený „AI:“ je komentář, který na výpočet nemá vliv.", "",
@@ -540,7 +552,11 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje) -> str:
     for v in vypocty:
         t.append(f"- `{v.jmeno}`: {v.zkouseno} vstupů ({v.platnych} platných), 0 rozdílů při stejné přesnosti čísel; "
                  f"přesným výpočtem {v.pocet_presne} platných vstupů, rozdílů {len(v.rozdily_presnosti)}.")
-    t += ["", "Je to měření, ne důkaz.", "", "## Podezřelá místa", ""]
+    t += ["", "Je to měření, ne důkaz.", ""]
+    if prepis_ai:
+        t += ["## Co ze starého kódu přepsala AI", "", "Těmto místům stroj nerozuměl, proto je AI zapsala jednodušeji (`extrakce/" + jmeno + "-prepis/`). "
+              "Model se porovnával s původním kódem, ne s přepisem.", "", "```diff", *prepis_ai, "```", ""]
+    t += ["## Podezřelá místa", ""]
     for i, n in enumerate(nal, 1):
         t.append(f"{i}. " + (f"**{n['kde']}** – " if n["kde"] else "") + n["text"])
         if komentare.get(str(i)): t.append(f"   - AI: {komentare[str(i)].strip()}")

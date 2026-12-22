@@ -1,5 +1,5 @@
 """Příkazy cesty B, které pouštějí agenta: co se z jeho kopie převezme a co ne.
-Agent je falešný (falesny_agent.py), Dafny ani .NET nejsou potřeba."""
+Agent je falešný (falesny_agent.py), Dafny není potřeba; .NET jen pro strojovou extrakci."""
 from __future__ import annotations
 
 import os
@@ -77,3 +77,44 @@ class PrikazyCestyB(unittest.TestCase):
         navrat, vystup = self.pv("zmena", "zapracuj", "specifikace/90-zkusebni-sleva.md")
         self.assertNotEqual(navrat, 0)
         self.assertIn("ještě není zpracovaná", vystup)
+
+
+class StrojAPakAi(unittest.TestCase):
+    """rozeber --ai: AI smí jen jinak zapsat místo, kterému stroj nerozumí; o výsledku rozhodne porovnání s původním kódem."""
+    setUp, pv = PrikazyCestyB.setUp, PrikazyCestyB.pv
+
+    def rozeber(self, rezim: str, *navic: str):
+        return self.pv(rezim, "rozeber", "testy/strojova/TrideniAdapter", "--jako", "92-bonus", "--vypocet", "BonusZaVklad=Bonus", *navic)
+
+    def test_cely_postup(self):
+        spec, pozn = self.zaklad / "specifikace/92-bonus.md", self.zaklad / "extrakce/92-bonus-poznamky.md"
+        prepis = self.zaklad / "extrakce/92-bonus-prepis"
+        with self.subTest("bez dovolení se AI nepustí"):
+            navrat, vystup = self.rozeber("prepis")
+            self.assertNotEqual(navrat, 0)
+            self.assertIn("OrderByDescending", vystup)
+            self.assertIn("--ai", vystup)
+            self.assertNotIn("Spouštím", vystup)
+        for rezim, duvod in (("prepis-spatny", "nechová stejně jako původní"), ("prepis-zasah", "změnila i: testy/strojova/TrideniAdapter/Adapter.cs"),
+                             ("nic", "nic nezměnila"), ("pad", "návratovým kódem 3")):
+            with self.subTest(rezim):
+                navrat, vystup = self.rozeber(rezim, "--ai")
+                self.assertNotEqual(navrat, 0, vystup)
+                self.assertIn(duvod, vystup)
+                self.assertFalse(spec.exists() or prepis.exists())
+        with self.subTest("dobrý přepis"):
+            navrat, vystup = self.rozeber("prepis", "--ai")
+            self.assertEqual(navrat, 0, vystup)
+            self.assertIn("zapsala ji jednodušeji AI", spec.read_text(encoding="utf-8"))
+            self.assertIn("-        var pasmo = Pasma.OrderByDescending", pozn.read_text(encoding="utf-8"))
+            self.assertEqual([p.name for p in prepis.rglob("*.cs")], ["Bonus.cs"])
+        with self.subTest("další běhy už AI nepotřebují a dají totéž"):
+            pred = spec.read_bytes(), pozn.read_bytes()
+            navrat, vystup = self.rozeber("pad", "--kontrola")
+            self.assertEqual(navrat, 0, vystup)
+            spec.unlink()
+            pozn.unlink()
+            navrat, vystup = self.rozeber("pad")
+            self.assertEqual(navrat, 0, vystup)
+            self.assertNotIn("Spouštím", vystup)
+            self.assertEqual((spec.read_bytes(), pozn.read_bytes()), pred)

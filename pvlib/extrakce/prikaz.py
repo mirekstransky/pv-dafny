@@ -19,6 +19,7 @@ from pathlib import Path
 from .. import Chyba
 from ..retezec import nacti_priklady, najdi, nadpis
 from . import prepis, strojova
+from .preklad import KULTURA, nazev_kultury
 
 _JMENO = re.compile(r"\d\d-[a-z0-9]+(-[a-z0-9]+)*")
 
@@ -76,12 +77,14 @@ Vzorce, čísla ani rozsahy znovu neopisuj. V textech nepoužívej svislou čár
 
 
 def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], data: str, trida: str | None, popis_ai: bool, kontrola: bool,
-                   smi_ai: bool = False, zkus: bool = False) -> int:
+                   smi_ai: bool = False, zkus: bool = False, kultura: str = KULTURA) -> int:
     slozka = Path(adapter).resolve()
     if not slozka.is_dir() or koren not in slozka.parents: raise Chyba(f"Čekám složku s projektem adaptéru uvnitř repozitáře, dostal jsem: {adapter}")
     if not _JMENO.fullmatch(jmeno): raise Chyba("Jméno specifikace musí mít tvar NN-nazev bez diakritiky a přípony, například 11-odkupne-tarif.")
     cil, pozn, popis = (koren / p for p in (f"specifikace/{jmeno}.md", f"extrakce/{jmeno}-poznamky.md", f"extrakce/{jmeno}-popis.toml"))
     vypocty = strojova.rozloz(zadani)
+    if kultura == "neutralni": kultura = ""
+    elif not re.fullmatch(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*", kultura): raise Chyba(f"Kultura „{kultura}“: čekám například cs-CZ, en-US nebo neutralni.")
     if not kontrola and not zkus:
         if cil.exists(): raise Chyba(f"{cil.relative_to(koren)} už existuje. Jestli pořád odpovídá kódu, ukáže přepínač --kontrola.")
         obsazene = [s.name for s in (koren / "specifikace").glob(f"{jmeno[:2]}-*.md")]
@@ -95,7 +98,7 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
     prepisy = prepis.nacti(koren, jmeno, slozka)
     if prepisy: print(f"  Používám uložený přepis: {', '.join(prepisy)}")
 
-    def rozeber(): return strojova.rozeber(koren, najdi("dotnet"), slozka, trida or f"{slozka.name}.Adapter", koren / data, jmeno, zadani, prepisy=prepisy)
+    def rozeber(): return strojova.rozeber(koren, najdi("dotnet"), slozka, trida or f"{slozka.name}.Adapter", koren / data, jmeno, zadani, prepisy=prepisy, kultura=kultura)
     try: v = rozeber()
     except strojova.Nerozumi as e:
         if zkus: raise Chyba(f"{e}\n  Tomuto místu stroj nerozumí.") from None
@@ -104,12 +107,15 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
                         "  Spusť znovu s --ai: AI zapíše jednodušeji jen tohle místo a stroj výsledek ověří proti původnímu kódu.\n"
                         "  Celou specifikaci napíše AI až příkazem `python pv.py extrahuj` (pomalejší, pokaždé trochu jiná).") from None
         print(f"\n  Stroj nestačí: {e}")
-        prepisy = _prepis_ai(koren, slozka, jmeno, zadani, data, trida, prepisy, str(e))
+        prepisy = _prepis_ai(koren, slozka, jmeno, zadani, data, trida, prepisy, str(e), kultura)
         nadpis("Stroj ověřuje přepis proti původnímu kódu")
         try: v = rozeber()
         except strojova.Nerozumi as e2: raise Chyba(f"{e2}\n  Ani po přepisu od AI tomuhle místu stroj nerozumí. Zbývá `python pv.py extrahuj`.") from None
         prepis.uloz(koren, jmeno, prepisy)
     for x in v.vypocty: print(f"  {x.jmeno}: {x.zkouseno} vstupů ({x.platnych} platných), 0 rozdílů")
+    if any(n["druh"] == "kultura" for n in v.nalezy):
+        print(f"\n  POZOR: starý kód se chová jinak podle jazykového nastavení počítače. Tahle specifikace platí pro {nazev_kultury(kultura)}.\n"
+              "  Ověř, jakou kulturu má produkční server; jinou zadáš přepínačem --kultura. Podrobnosti jsou v poznámkách.")
     if zkus:
         nadpis("Zkouška prošla")
         print("  Nic se nezapsalo.")
@@ -139,16 +145,17 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
     return 0
 
 
-def _zadani_cli(adapter: str, jmeno: str, zadani: list[str], data: str, trida: str | None) -> str:
+def _zadani_cli(adapter: str, jmeno: str, zadani: list[str], data: str, trida: str | None, kultura: str) -> str:
     return " ".join(["python", "pv.py", "rozeber", adapter, "--jako", jmeno, *(f"--vypocet {t}" for t in zadani),
-                     *(["--data", data] if data != "data" else []), *(["--trida", trida] if trida else []), "--zkus"])
+                     *(["--data", data] if data != "data" else []), *(["--trida", trida] if trida else []),
+                     *(["--kultura", kultura or "neutralni"] if kultura != KULTURA else []), "--zkus"])
 
 
-def _prepis_ai(koren: Path, slozka: Path, jmeno: str, zadani: list[str], data: str, trida: str | None, prepisy: dict[str, str], chyba: str) -> dict[str, str]:
+def _prepis_ai(koren: Path, slozka: Path, jmeno: str, zadani: list[str], data: str, trida: str | None, prepisy: dict[str, str], chyba: str, kultura: str) -> dict[str, str]:
     from .. import agenti, prijem
     adapter = slozka.relative_to(koren).as_posix()
     prikaz = agenti._agent(prepis.ZADANI.format(chyba=chyba, slozka=f"extrakce/{jmeno}-prepis", originaly=slozka.parent.relative_to(koren).as_posix() + "/",
-                                                prikaz=_zadani_cli(adapter, jmeno, zadani, data, trida)))
+                                                prikaz=_zadani_cli(adapter, jmeno, zadani, data, trida, kultura)))
     kopie = agenti._kopie(koren, f"prepis-{jmeno}")
     prepis.zalozit(koren, kopie, jmeno, slozka, prepisy)
     agenti._pust(koren, kopie, "AI zapisuje jednodušeji místo, kterému stroj nerozumí", prikaz)

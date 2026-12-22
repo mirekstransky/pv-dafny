@@ -33,6 +33,7 @@ internal sealed class Most
                 {
                     "volej" => Volej((string)d["metoda"]!, d["davka"]!.AsArray()),
                     "data" => Data(d),
+                    "ahoj" => new JsonObject(),
                     _ => throw new InvalidOperationException("neznámý dotaz"),
                 };
             }

@@ -213,11 +213,12 @@ def main() -> int:
                          help="jméno výpočtu a metoda adaptéru; řada, jejíž první hodnota je rok 1, končí @1 (dá se opakovat)")
     rozeber.add_argument("--data", default="data", metavar="SLOŽKA", help="složka s daty pro adaptér")
     rozeber.add_argument("--trida", metavar="TRIDA", help="třída adaptéru (výchozí: <složka>.Adapter)")
+    rozeber.add_argument("--kultura", default="cs-CZ", metavar="KULTURA", help="jazykové nastavení produkčního serveru: cs-CZ (výchozí), en-US, neutralni…")
     rozeber.add_argument("--popis", action="store_true", help="AI doplní názvy a popisy; vzorce ani příklady měnit nemůže")
     rozeber.add_argument("--ai", action="store_true", help="když stroj některému místu nerozumí, smí ho AI zapsat jednodušeji; výsledek ověří stroj")
     rozeber.add_argument("--zkus", action="store_true", help="jen vyzkouší, jestli stroj kódu rozumí; nic nezapíše")
     rozeber.add_argument("--kontrola", action="store_true", help="jen ověří, že uložená specifikace pořád odpovídá kódu")
-    rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola, a.ai, a.zkus))
+    rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola, a.ai, a.zkus, a.kultura))
 
     extrahuj = prikazy.add_parser("extrahuj", help="cesta B: nechá AI agenta napsat specifikaci ze starého kódu v C#")
     extrahuj.add_argument("zdroj", help="soubor .cs se starou metodou (uvnitř repozitáře)")

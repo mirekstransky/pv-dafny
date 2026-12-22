@@ -19,6 +19,7 @@ using System.Text.Json;
 using PojistnaMatematika;
 
 Console.OutputEncoding = Encoding.UTF8;
+CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 
 if (args.Length >= 2 && args[0] == "ukazka")
 {
@@ -370,14 +371,24 @@ internal sealed class Rozdil(Dictionary<string, PopisVypoctu> vypocty, Umrtnostn
 {
     private const int Ukazek = 5;
 
+    // Starý kód běží s kulturou produkčního serveru: na ní závisí, jestli je „1,25“ jedna celá dvacet pět, nebo sto dvacet pět.
+    private static T VKulture<T>(CultureInfo kultura, Func<T> co)
+    {
+        var puvodni = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = kultura;
+        try { return co(); }
+        finally { CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = puvodni; }
+    }
+
     public int Spust(string cestaNastaveni, string cestaZpravy)
     {
         using var dokument = JsonDocument.Parse(File.ReadAllText(cestaNastaveni));
         var n = dokument.RootElement;
         var typ = Assembly.LoadFrom(n.GetProperty("knihovna").GetString()!).GetType(n.GetProperty("trida").GetString()!)
             ?? throw new KeyNotFoundException($"ve staré knihovně není třída {n.GetProperty("trida").GetString()}");
-        typ.GetMethod("Inicializuj", BindingFlags.Public | BindingFlags.Static, [typeof(string)])
-            ?.Invoke(null, [n.GetProperty("data").GetString()!]);
+        var kultura = CultureInfo.GetCultureInfo(n.GetProperty("kultura").GetString()!);
+        VKulture(kultura, () => typ.GetMethod("Inicializuj", BindingFlags.Public | BindingFlags.Static, [typeof(string)])
+            ?.Invoke(null, [n.GetProperty("data").GetString()!]));
         var pocet = n.GetProperty("pocet").GetInt32();
         var seminko = n.GetProperty("seminko").GetInt32();
         var vstupy = n.GetProperty("vstupy").EnumerateArray().ToList();
@@ -420,9 +431,9 @@ internal sealed class Rozdil(Dictionary<string, PopisVypoctu> vypocty, Umrtnostn
                 }).ToArray();
                 var a = Zavolej(nova, argumentyNove, jenArgument: true);
                 var parametryStare = stara.GetParameters();
-                var b = Zavolej(stara, poradi.Select((jm, i) =>
-                    Convert.ChangeType(hodnoty[jm], parametryStare[i].ParameterType, CultureInfo.InvariantCulture)).ToArray(),
-                    jenArgument: false);
+                var argumentyStare = poradi.Select((jm, i) =>
+                    Convert.ChangeType(hodnoty[jm], parametryStare[i].ParameterType, CultureInfo.InvariantCulture)).ToArray();
+                var b = VKulture(kultura, () => Zavolej(stara, argumentyStare, jenArgument: false));
                 var uvnitr = oblast != null && (bool)oblast.Invoke(null, argumentyNove)!;
                 if (uvnitr) vOblasti++;
 

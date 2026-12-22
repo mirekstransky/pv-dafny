@@ -27,6 +27,13 @@ def riskuje(e) -> bool:
                       or x.op == "fce" and x.a[0] in ("vyrez", "mocnina", "naCislo"))
 
 
+def _malicke(e, hloubka=0) -> bool:
+    """Index smyčky, délka řady a malá čísla v kódu z rozsahu celého čísla vyjít nemohou; nemusí se hlídat."""
+    if e.op == "konst": return abs(e.a[0]) < 2 ** 20
+    if e.op in ("prom", "delka"): return True
+    return e.op in ("+", "-") and hloubka < 4 and e.t in ("int", "long") and all(_malicke(x, hloubka + 1) for x in e.a)
+
+
 class Odmitnuto(Exception):
     def __init__(self, poradi): self.poradi = poradi
 
@@ -70,6 +77,11 @@ class _Kod:
         if e not in s: s.append(e)
         return s.index(e)
 
+    def cele(self, e, h: str) -> str:
+        """Celé číslo v C# má pevný rozsah: co se nevejde, starý kód potichu zkreslí (nebo skončí chybou)."""
+        if self.rezim != "stroj" or _malicke(e): return h
+        return f"cele({h}, {e.t!r}, {self.misto(e)})"
+
     def misto(self, e):
         if e not in self.mista: self.mista.append(e)
         return self.mista.index(e)
@@ -106,10 +118,10 @@ class _Kod:
             if t in CELE:
                 if o == "/": return f"celedel({x}, {y}, {self.misto(e)})"
                 if o == "%": return f"zbytek({x}, {y}, {self.misto(e)})"
-                return f"({x} {o} {y})"
+                return self.cele(e, f"({x} {o} {y})")
             if o in "/%": return f"{'deleno' if o == '/' else 'zbyt'}({x}, {y}, {t!r}, {self.misto(e)})"
             return f"{ {'+': 'plus', '-': 'minus', '*': 'krat'}[o]}({x}, {y}, {t!r})"
-        if o == "neg": return f"(-{self.g(a[0])})"
+        if o == "neg": return self.cele(e, f"(-{self.g(a[0])})") if t in CELE else f"(-{self.g(a[0])})"
         if o == "cmp":
             op, x, y = a
             if self.pokryti and x.t in V.CISLA and y.t in V.CISLA:
@@ -132,7 +144,8 @@ class _Kod:
             return f"zaokr({self.g(a[0])}, {a[1]}, Z[{i}], {t!r}{f', {i}' if self.pokryti else ''})"
         if o == "prevod":
             z = a[0].t
-            if t in CELE: return f"na_cele({self.g(a[0])}, {z!r})"
+            if t in CELE and z in CELE: return self.cele(e, self.g(a[0]))
+            if t in CELE: return f"na_cele({self.g(a[0])}, {z!r})" if self.rezim != "stroj" else f"na_cele({self.g(a[0])}, {z!r}, {t!r}, {self.misto(e)})"
             if z in CELE: return f"z_celeho({self.g(a[0])}, {t!r})"
             return f"preved({self.g(a[0])}, {z!r}, {t!r})"
         if o == "fce":
@@ -417,6 +430,24 @@ class Vypocet:
             if od < 0 or od > len(s) or (n is not None and (n < 0 or od + n > len(s))): raise Selhani("výřez mimo text")
             return s[od:] if n is None else s[od:od + n]
 
+        self.preteklo: set = set()          # místa, kde se celé číslo při tomto běhu nevešlo do svého typu
+
+        def cele(h, t, misto):
+            od, do = V.MEZE[t]
+            if od <= h <= do: return h
+            if model.hlidat: raise Selhani("přetečení", misto)
+            self.preteklo.add(misto)
+            return od + (h - od) % (do - od + 1)
+
+        def na_cele(h, z, t="int", misto=None):
+            if z == "decimal" or rezim != "stroj" or h == h and abs(h) < 2 ** 63:
+                n = A.na_cele(h, z)
+                if rezim != "stroj" or V.MEZE[t][0] <= n <= V.MEZE[t][1]: return n
+                if z == "decimal" or model.hlidat: raise Selhani("přetečení", misto)
+            elif model.hlidat: raise Selhani("přetečení", misto)
+            self.preteklo.add(misto)
+            return V.MEZE["long" if t == "long" else "int"][0] if t in ("int", "long") else cele(int(h) if h == h and abs(h) < 2 ** 63 else 0, t, misto)
+
         self.cil, self.dalky = None, []
 
         def kryj(i, c, kdyz_ano, kdyz_ne):
@@ -466,6 +497,7 @@ class Vypocet:
             if n == "Sum":
                 h = 0 if t in CELE else A.z_celeho(0, t)
                 for x in rada: h = h + x if t in CELE else A.plus(h, x, t)
+                if rezim == "stroj" and t in CELE and not V.MEZE[t][0] <= h <= V.MEZE[t][1]: raise Selhani("přetečení")      # Sum hlídá vždycky
                 return h
             if not rada: raise Selhani("prázdná řada")
             h = rada[0]
@@ -477,10 +509,10 @@ class Vypocet:
         self._jmenny = jmenny = {"VYNUT": self._vynut, "JEN": self._jen, "C": self.cela, "vztah": vztah, "KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
                   "deleno": s_mistem(A.deleno), "zbyt": s_mistem(A.zbyt), "Selhani": Selhani,
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
-                  "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
+                  "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "cele": cele, "na_cele": na_cele, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
                   "agreguj": agreguj, "cisloDne": cislo_dne, "soubor": soubor, "na_cislo": na_cislo,
                   "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici}
-        for n in ("plus", "minus", "krat", "mocni", "preved", "na_cele", "zaokr", "porovnej", "fce", "z_celeho"):
+        for n in ("plus", "minus", "krat", "mocni", "preved", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
         if pokryti:
             def zaokr_sledovane(x, mist, zpusob, t, i, _z=A.zaokr):

@@ -6,15 +6,17 @@ import subprocess
 from pathlib import Path
 
 from .. import Chyba
+from .preklad import nazev_kultury
 from .vypocet import DataChyba
 
 
 class Most:
     """Běžící starý kód. Odpovědi jsou texty čísel, aby se po cestě nic nezaokrouhlilo."""
 
-    def __init__(self, dotnet: str, rozbor_dll: Path, adapter_dll: Path, trida: str, data: Path):
-        self._p = subprocess.Popen([dotnet, str(rozbor_dll), "most", str(adapter_dll), trida, str(data)], stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    def __init__(self, dotnet: str, rozbor_dll: Path, adapter_dll: Path, trida: str, data: Path, kultura: str):
+        self.kultura = kultura
+        self._p = subprocess.Popen([dotnet, str(rozbor_dll), "most", str(adapter_dll), trida, str(data), kultura], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         self.zdroje: dict = {}
         self._pamet: dict = {}
 
@@ -25,10 +27,14 @@ class Most:
             radek = self._p.stdout.readline()
         except (BrokenPipeError, OSError):
             radek = ""
-        if not radek: raise Chyba("Starý kód se nepodařilo spustit:\n  " + self._p.stderr.read().strip()[-1500:].replace("\n", "\n  "))
+        if not radek: raise Chyba(f"Starý kód se s kulturou „{nazev_kultury(self.kultura)}“ nepodařilo spustit:\n  " + self._p.stderr.read().strip()[-1500:].replace("\n", "\n  "))
         o = json.loads(radek)
         if "chyba" in o: raise Chyba("Starý kód: " + o["chyba"])
         return o
+
+    def over(self):
+        """Počká, až se starý kód spustí a načte data; když spadne, vyhodí Chyba."""
+        self._dotaz({"co": "ahoj"})
 
     def volej(self, metoda: str, davka: list[list[str]]) -> list:
         vysledky = []

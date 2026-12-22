@@ -19,6 +19,7 @@ import tomllib
 from pathlib import Path
 
 from . import Chyba
+from .extrakce.preklad import KULTURA
 from .retezec import Retezec, nadpis, najdi, odsad
 
 _JMENO = re.compile(r"^[A-Za-z][A-Za-z0-9_.]*$")
@@ -53,6 +54,10 @@ def nacti_nastaveni(koren: Path, jednotka: str, manifest) -> dict:
         raise Chyba(f"{kde}: `projekt` musí být složka s projektem C# starého kódu (adaptéru) v repozitáři.")
     if not isinstance(trida, str) or not _JMENO.match(trida):
         raise Chyba(f"{kde}: `trida` musí být plné jméno statické třídy adaptéru.")
+
+    kultura = data.get("kultura", KULTURA)
+    if not isinstance(kultura, str) or not re.fullmatch(r"([a-z]{2,3}(-[A-Za-z0-9]{2,8})*)?", kultura):
+        raise Chyba(f'{kde}: `kultura` musí být jméno kultury produkčního serveru, například "cs-CZ" ("" = neutrální).')
 
     podle_jmena = {v.jmeno: v for v in manifest.vypocty}
     vypocty = []
@@ -90,7 +95,7 @@ def nacti_nastaveni(koren: Path, jednotka: str, manifest) -> dict:
         znama.append(jmeno)
     if potrebne - set(znama):
         raise Chyba(f"{kde}: v oddílu [vstupy] chybí pravidlo pro {', '.join(sorted(potrebne - set(znama)))}.")
-    return {"projekt": projekt, "trida": trida, "data": data.get("data", "data"),
+    return {"projekt": projekt, "trida": trida, "kultura": kultura, "data": data.get("data", "data"),
             "vypocty": vypocty, "vstupy": vstupy}
 
 

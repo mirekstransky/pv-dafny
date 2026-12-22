@@ -56,6 +56,12 @@ def sloupec(jmeno: str) -> str:
     return " ".join(SLOVA.get(c, c) for c in casti) + konec
 
 
+def nevejde(z, e) -> str:
+    """Slovy: hodnota je mimo rozsah celočíselného typu, do kterého ji starý kód ukládá."""
+    dole, nahore = V.MEZE[e.t]
+    return f"{z.x(e)} je menší než {cislo(dole)} nebo větší než {cislo(nahore)} (nevejde se do typu {e.t})"
+
+
 def mist_slovy(n: int) -> str:
     return "na celé číslo" if n == 0 else f"na {n} desetinn{'é místo' if n == 1 else 'á místa' if n < 5 else 'ých míst'}"
 
@@ -182,7 +188,7 @@ class Zapis:
             return f"poslední z {self.x(a[0])}" if a[0].op != "dvojice_" else f"poslední záznam {self.x(a[0], 9)}", 3
         if o == "zaokr": return f"zaokrouhleno({self.x(a[0])}; {mist_slovy(a[1])}; {REZIM[a[2]]})", 9
         if o == "prevod":
-            if e.t in CELE: return f"celá část({self.x(a[0])})", 9
+            if e.t in CELE and a[0].t not in CELE: return f"celá část({self.x(a[0])})", 9
             return self._x(a[0])
         if o == "fce":
             n, r = a[0], a[1:]

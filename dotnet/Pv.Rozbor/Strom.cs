@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -11,46 +10,51 @@ using Microsoft.CodeAnalysis.Operations;
 /// <summary>Zapíše významový strom zdrojáků. Co neumí pojmenovat, označí „Nezname“; nikdy to tiše nevynechá.</summary>
 internal static class Strom
 {
-    private const string Dovozy = "global using System; global using System.IO; global using System.Linq; "
-        + "global using System.Collections.Generic; global using System.Net.Http; "
-        + "global using System.Threading; global using System.Threading.Tasks;";
-
-    public static int Zapis(string projekt, string vystup)
+    /// <summary>
+    /// Zadání (JSON): „koren“ = složka, od které se píšou cesty; „projekty“ = argumenty překladače tak, jak je
+    /// sestavil MSBuild (závislosti napřed); „nahrady“ = soubory, místo kterých se má číst jiný (přepis od AI).
+    /// </summary>
+    public static int Zapis(string zadani, string vystup)
     {
-        var projekty = new List<string>();
-        Projekty(Path.GetFullPath(projekt), projekty);
-        var stromy = new List<SyntaxTree>();
-        var volby = new CSharpParseOptions(LanguageVersion.Latest);
-        foreach (var p in projekty)
+        var d = JsonNode.Parse(File.ReadAllText(zadani))!;
+        var koren = (string)d["koren"]!;
+        var nahrady = d["nahrady"]!.AsObject().ToDictionary(n => Path.GetFullPath(n.Key), n => (string)n.Value!);
+        var preklady = new Dictionary<string, CSharpCompilation>(StringComparer.OrdinalIgnoreCase);
+        var chyby = new JsonArray();
+        var pridane = new JsonArray();
+        foreach (var projekt in d["projekty"]!.AsArray())
         {
-            var slozka = Path.GetDirectoryName(p)!;
-            foreach (var s in Directory.GetFiles(slozka, "*.cs", SearchOption.AllDirectories)
-                         .Where(s => !Path.GetRelativePath(slozka, s).Split('/', '\\').Any(d => d is "bin" or "obj"))
-                         .OrderBy(s => s, StringComparer.Ordinal))
-                stromy.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(s), volby, s));
+            var slozka = (string)projekt!["slozka"]!;
+            var arg = CSharpCommandLineParser.Default.Parse(projekt["argumenty"]!.AsArray().Select(a => (string)a!), slozka, null);
+            var stromy = new List<SyntaxTree>();
+            foreach (var f in arg.SourceFiles)
+            {
+                var puvodni = CSharpSyntaxTree.ParseText(File.ReadAllText(f.Path), arg.ParseOptions, f.Path);
+                if (!nahrady.TryGetValue(Path.GetFullPath(f.Path), out var prepis)) { stromy.Add(puvodni); continue; }
+                var novy = CSharpSyntaxTree.ParseText(File.ReadAllText(prepis), arg.ParseOptions, f.Path);
+                stromy.Add(novy);
+                var zname = Hodnoty(puvodni).Select(h => h.Text).ToHashSet();
+                foreach (var (text, radek) in Hodnoty(novy).Where(h => h.Text is not ("0" or "1" or "") && !zname.Contains(h.Text)))
+                    pridane.Add(new JsonObject { ["soubor"] = Cesta(koren, f.Path), ["radek"] = radek, ["hodnota"] = text });
+            }
+
+            // odkaz na projekt, který už máme ze zdrojáků, se nahradí jeho překladem
+            var odkazy = arg.MetadataReferences.Select(o => preklady.TryGetValue(Path.GetFileNameWithoutExtension(o.Reference), out var p)
+                ? p.ToMetadataReference(o.Properties.Aliases, o.Properties.EmbedInteropTypes)
+                : (MetadataReference)MetadataReference.CreateFromFile(Path.GetFullPath(o.Reference, slozka), o.Properties));
+            var preklad = CSharpCompilation.Create(arg.CompilationName ?? Path.GetFileName(slozka), stromy, odkazy, arg.CompilationOptions);
+            preklady[preklad.AssemblyName!] = preklad;
+            foreach (var c in preklad.GetDiagnostics().Where(c => c.Severity == DiagnosticSeverity.Error).Take(200))
+                chyby.Add(new JsonObject
+                {
+                    ["soubor"] = c.Location.SourceTree is { } t ? Cesta(koren, t.FilePath) : null,
+                    ["radek"] = c.Location.GetLineSpan().StartLinePosition.Line + 1, ["zprava"] = c.GetMessage(CultureInfo.InvariantCulture),
+                });
         }
 
-        stromy.Add(CSharpSyntaxTree.ParseText(Dovozy, volby, "dovozy.cs"));
-        var knihovny = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(d => Path.GetFileName(d).StartsWith("System.", StringComparison.Ordinal)
-                        || Path.GetFileName(d) is "mscorlib.dll" or "netstandard.dll" or "Microsoft.CSharp.dll")
-            .Where(d => Path.GetFileName(d) is var j && !j.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal))
-            .Select(d => MetadataReference.CreateFromFile(d));
-        var preklad = CSharpCompilation.Create("rozbor", stromy, knihovny,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable,
-                allowUnsafe: true));
-        var chyby = preklad.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        if (chyby.Count > 0)
-        {
-            Console.Error.WriteLine("Zdrojáky starého kódu nejdou přeložit:");
-            foreach (var c in chyby.Take(10)) Console.Error.WriteLine("  " + c);
-            return 1;
-        }
-
-        var koren = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(projekt))!, ".."));
-        var zapisovac = new Zapisovac(preklad, koren);
+        var zapisovac = new Zapisovac(preklady.Values, koren);
         var typy = new JsonObject();
-        foreach (var strom in stromy)
+        foreach (var (strom, preklad) in preklady.Values.SelectMany(p => p.SyntaxTrees.Select(s => (s, p))))
         {
             var model = preklad.GetSemanticModel(strom);
             foreach (var uzel in strom.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
@@ -63,8 +67,8 @@ internal static class Strom
         {
             ["typy"] = typy,
             ["metody"] = zapisovac.Metody,
-            ["zdroje"] = new JsonArray(stromy.Where(s => s.FilePath != "dovozy.cs")
-                .Select(s => (JsonNode)Path.GetRelativePath(koren, s.FilePath).Replace('\\', '/')).ToArray()),
+            ["chyby"] = chyby,
+            ["pridane"] = pridane,
         };
         File.WriteAllText(vystup, vysledek.ToJsonString(new JsonSerializerOptions
         {
@@ -73,17 +77,23 @@ internal static class Strom
         return 0;
     }
 
-    private static void Projekty(string projekt, List<string> seznam)
-    {
-        if (seznam.Contains(projekt)) return;
-        seznam.Add(projekt);
-        foreach (var o in XDocument.Load(projekt).Descendants("ProjectReference"))
-            Projekty(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(projekt)!, ((string)o.Attribute("Include")!).Replace('\\', '/'))), seznam);
-    }
+    public static string Cesta(string koren, string soubor) => Path.GetRelativePath(koren, soubor).Replace('\\', '/');
+
+    // Čísla a texty zapsané v kódu; komentáře ani jména se nepočítají.
+    private static IEnumerable<(string Text, int Radek)> Hodnoty(SyntaxTree strom) =>
+        from t in strom.GetRoot().DescendantTokens()
+        where t.IsKind(SyntaxKind.NumericLiteralToken) || t.IsKind(SyntaxKind.StringLiteralToken) || t.IsKind(SyntaxKind.CharacterLiteralToken)
+              || t.IsKind(SyntaxKind.InterpolatedStringTextToken) || t.IsKind(SyntaxKind.SingleLineRawStringLiteralToken) || t.IsKind(SyntaxKind.MultiLineRawStringLiteralToken)
+        select (t.Value is IConvertible and not (string or char) && decimal.TryParse(Convert.ToString(t.Value, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var d)
+            ? d.ToString("0.############################", CultureInfo.InvariantCulture) : t.ValueText, t.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
 }
 
-internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
+internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string koren)
 {
+    private readonly Dictionary<SyntaxTree, CSharpCompilation> _ceho = preklady.SelectMany(p => p.SyntaxTrees.Select(s => (s, p))).ToDictionary(x => x.s, x => x.p);
+
+    private SemanticModel Model(SyntaxTree strom) => _ceho[strom].GetSemanticModel(strom);
+
     public JsonObject Metody { get; } = new();
 
     public JsonObject Typ(INamedTypeSymbol t)
@@ -160,7 +170,7 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
                 _ => null,
             };
             if (hodnota is null) continue;
-            var op = preklad.GetSemanticModel(odkaz.SyntaxTree).GetOperation(hodnota);
+            var op = Model(odkaz.SyntaxTree).GetOperation(hodnota);
             return op is ISymbolInitializerOperation i ? D(i.Value) : D(op);
         }
 
@@ -180,7 +190,7 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
         var uzel = odkaz.GetSyntax();
         var zaznam = new JsonObject();
         Metody[klic] = zaznam;
-        var model = preklad.GetSemanticModel(uzel.SyntaxTree);
+        var model = Model(uzel.SyntaxTree);
         zaznam["jmeno"] = m.Name;
         zaznam["typ"] = m.ContainingType?.ToDisplayString();
         zaznam["static"] = m.IsStatic;
@@ -190,7 +200,7 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
             ["n"] = p.Name, ["t"] = p.Type.ToDisplayString(), ["ref"] = p.RefKind.ToString(),
             ["vychozi"] = p.HasExplicitDefaultValue ? Konst(p.ExplicitDefaultValue, p.Type) : null,
         }).ToArray());
-        zaznam["soubor"] = Path.GetRelativePath(koren, uzel.SyntaxTree.FilePath).Replace('\\', '/');
+        zaznam["soubor"] = Strom.Cesta(koren, uzel.SyntaxTree.FilePath);
         zaznam["radek"] = uzel.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
         zaznam["zdroj"] = uzel.ToString();
         var op = model.GetOperation(uzel);
@@ -301,19 +311,26 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
                 };
             case IIsPatternOperation p: return new JsonObject { ["k"] = "Je", ["a"] = D(p.Value), ["vzor"] = Vzor(p.Pattern) };
             case ISimpleAssignmentOperation a: return new JsonObject { ["k"] = "Prirad", ["cil"] = D(a.Target), ["a"] = D(a.Value) };
+            case ICompoundAssignmentOperation a when Vlastni(a.OperatorMethod) || Vlastni(a.InConversion.MethodSymbol) || Vlastni(a.OutConversion.MethodSymbol):
+                return Vlastni(a.OperatorMethod) && a.InConversion.IsIdentity && a.OutConversion.IsIdentity
+                    ? new JsonObject { ["k"] = "Prirad", ["cil"] = D(a.Target), ["a"] = Operator(a.OperatorMethod!, a, a.Target, a.Value) }
+                    : Nezname(op);
             case ICompoundAssignmentOperation a:
                 return new JsonObject
                 {
-                    ["k"] = "PriradOp", ["op"] = a.OperatorKind.ToString(), ["cil"] = D(a.Target), ["a"] = D(a.Value),
+                    ["k"] = "PriradOp", ["hlidat"] = a.IsChecked, ["op"] = a.OperatorKind.ToString(), ["cil"] = D(a.Target), ["a"] = D(a.Value),
                     ["tl"] = a.InConversion.IsUserDefined ? "?" : a.OperatorMethod is null ? Spolecny(a) : a.OperatorMethod.ReturnType.ToDisplayString(),
                 };
             case ICoalesceAssignmentOperation a: return new JsonObject { ["k"] = "PriradKdyzNic", ["cil"] = D(a.Target), ["a"] = D(a.Value) };
             case IIncrementOrDecrementOperation i:
                 return new JsonObject { ["k"] = "Krok", ["o"] = i.Kind == OperationKind.Increment ? 1 : -1, ["za"] = i.IsPostfix, ["cil"] = D(i.Target) };
+            case IBinaryOperation b when Vlastni(b.OperatorMethod): return Operator(b.OperatorMethod!, b, b.LeftOperand, b.RightOperand);
+            case IUnaryOperation u when Vlastni(u.OperatorMethod): return Operator(u.OperatorMethod!, u, u.Operand);
+            case IConversionOperation c when Vlastni(c.OperatorMethod): return Operator(c.OperatorMethod!, c, c.Operand);
             case IBinaryOperation b:
-                return new JsonObject { ["k"] = "Bin", ["op"] = b.OperatorKind.ToString(), ["a"] = D(b.LeftOperand), ["b"] = D(b.RightOperand), ["tl"] = b.LeftOperand.Type?.ToDisplayString() };
+                return new JsonObject { ["k"] = "Bin", ["hlidat"] = b.IsChecked, ["op"] = b.OperatorKind.ToString(), ["a"] = D(b.LeftOperand), ["b"] = D(b.RightOperand), ["tl"] = b.LeftOperand.Type?.ToDisplayString() };
             case IUnaryOperation u: return new JsonObject { ["k"] = "Un", ["op"] = u.OperatorKind.ToString(), ["a"] = D(u.Operand) };
-            case IConversionOperation c: return new JsonObject { ["k"] = "Prevod", ["a"] = D(c.Operand), ["z"] = c.Operand.Type?.ToDisplayString() };
+            case IConversionOperation c: return new JsonObject { ["k"] = "Prevod", ["hlidat"] = c.IsChecked, ["a"] = D(c.Operand), ["z"] = c.Operand.Type?.ToDisplayString() };
             case IParenthesizedOperation p: return D(p.Operand)!;
             case ILocalReferenceOperation l: return new JsonObject { ["k"] = "Lok", ["n"] = Lok(l.Local), ["dekl"] = l.IsDeclaration };
             case IParameterReferenceOperation { Parameter.ContainingSymbol: IMethodSymbol c } p when JePrimarni(c):
@@ -376,10 +393,29 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
             case ITupleOperation t: return new JsonObject { ["k"] = "Ntice", ["p"] = Pole(t.Elements) };
             case IDeconstructionAssignmentOperation d: return new JsonObject { ["k"] = "Rozloz", ["cil"] = D(d.Target), ["a"] = D(d.Value) };
             case ITypeOfOperation or INameOfOperation: return new JsonObject { ["k"] = "Text", ["zdroj"] = op.Syntax.ToString() };
-            default:
-                var zdroj = op.Syntax.ToString();
-                return new JsonObject { ["k"] = "Nezname", ["druh"] = op.Kind.ToString(), ["zdroj"] = zdroj.Length > 120 ? zdroj[..120] + "…" : zdroj };
+            case IAwaitOperation w: return new JsonObject { ["k"] = "Pockej", ["a"] = D(w.Operation) };
+            default: return Nezname(op);
         }
+    }
+
+    private static JsonObject Nezname(IOperation op)
+    {
+        var zdroj = op.Syntax.ToString();
+        return new JsonObject { ["k"] = "Nezname", ["druh"] = op.Kind.ToString(), ["zdroj"] = zdroj.Length > 120 ? zdroj[..120] + "…" : zdroj };
+    }
+
+    // Operátor nebo převod napsaný v kódu (Penize + Penize) je obyčejné volání statické metody.
+    private static bool Vlastni(IMethodSymbol? m) => m is not null && (m.DeclaringSyntaxReferences.Length > 0 || m.ContainingType.IsRecord && m.IsImplicitlyDeclared);
+
+    private JsonObject Operator(IMethodSymbol m, IOperation op, params IOperation[] arg)
+    {
+        if (m.IsImplicitlyDeclared) return Nezname(op);      // rovnost záznamů, kterou píše překladač
+        Metoda(m.OriginalDefinition);
+        return new JsonObject
+        {
+            ["k"] = "Volani", ["m"] = Klic(m), ["vlastni"] = true, ["n"] = m.Name, ["typ"] = m.ContainingType.ToDisplayString(), ["o"] = null,
+            ["arg"] = Pole(arg), ["ref"] = new JsonArray(arg.Select(_ => (JsonNode)"None").ToArray()), ["t"] = m.ReturnType.ToDisplayString(),
+        };
     }
 
     // Typ, ve kterém se počítá „a op= b“ (int *= decimal se počítá v decimal a převádí zpět).

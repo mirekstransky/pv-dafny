@@ -15,10 +15,11 @@ KOREN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOREN))
 
 from pvlib import Chyba                                             # noqa: E402
-from pvlib.extrakce import prikaz, strojova, vykladac               # noqa: E402
+from pvlib.extrakce import preklad, prikaz, strojova, vykladac               # noqa: E402
 from pvlib.retezec import najdi                                     # noqa: E402
 
 VZORKY = KOREN / "testy" / "strojova" / "Vzorky"
+NASTAVENI = KOREN / "testy" / "strojova" / "NastaveniAdapter"
 DATA = KOREN / "testy" / "strojova" / "data"
 
 
@@ -26,10 +27,38 @@ def rozeber(*vypocty, jmeno="90-vzorek"):
     return strojova.rozeber(KOREN, najdi("dotnet"), VZORKY, "Vzorky.Adapter", DATA, jmeno, list(vypocty), hotove=True)
 
 
+class NastaveniProjektu(unittest.TestCase):
+    """Výsledek závisí i na tom, co v kódu není: na nastavení projektu a na jazyku počítače."""
+    @classmethod
+    def setUpClass(cls):
+        preklad.sestav(KOREN, najdi("dotnet"), NASTAVENI)
+
+    def rozeber(self, vypocet, **navic):
+        return strojova.rozeber(KOREN, najdi("dotnet"), NASTAVENI, "NastaveniAdapter.Adapter", DATA, "91-nastaveni", [vypocet], hotove=True, **navic)
+
+    def test_cislo_s_desetinnou_carkou(self):
+        """Dřív tichá chyba: „1,25“ se bez určené kultury četlo jako 125 a porovnání hlásilo nula rozdílů."""
+        r = self.rozeber("XPojistne=Pojistne")
+        self.assertIn("| 30 | 1,25 |", r.specifikace())
+        self.assertEqual(r.nalezy[0]["druh"], "kultura")
+        self.assertIn("s kulturou neutrální", r.nalezy[0]["text"])
+        self.assertIn("| 30 | 125 |", self.rozeber("XPojistne=Pojistne", kultura="").specifikace())
+
+    def test_podmineny_preklad(self):
+        self.assertIn("větší z(50; vkladKc · 0,015)", self.rozeber("XPoplatek=Poplatek").specifikace())
+
+    def test_preteceni(self):
+        """Celé číslo, které se nevejde do svého typu, se spočítá jako ve starém kódu a ohlásí se."""
+        for v in ("XHalere=Halere", "XUzke=Uzke"):
+            r = self.rozeber(v)
+            self.assertIn("přeteče", next(n["text"] for n in r.nalezy if n["druh"] == "preteceni"))
+            self.assertGreater(len(r.vypocty[0].rozdily_presnosti), 100)
+
+
 class StrojovaExtrakce(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        strojova.sestav(KOREN, najdi("dotnet"), VZORKY)
+        preklad.sestav(KOREN, najdi("dotnet"), VZORKY)
 
     def test_model_souhlasi_se_starym_kodem(self):
         for v in ("Splatka", "Zhodnoceni@1", "DobaSplaceni", "Prirazka", "Souhrn", "Zpetne", "Uver@1", "PrvniRok", "Stara", "Novejsi", "BonusCelkem"):

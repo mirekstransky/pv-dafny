@@ -9,14 +9,12 @@
 """
 from __future__ import annotations
 
-import json
 import re
-import subprocess
 from fractions import Fraction
 from pathlib import Path
 
 from .. import Chyba
-from . import nalezy, prepis, vyrazy as V, zapis
+from . import nalezy, preklad, prepis, vyrazy as V, zapis
 from .aritmetika import Nejiste
 from .most import Most
 from .vykladac import NemajiSpolecne, Nepodporovano, Vykladac, je_rada
@@ -39,6 +37,7 @@ class Vyp:
         self.model, self.rada, self.priklady, self.pady, self.pady_nalez = None, False, [], [], []
         self.nepokryte, self.rozdily_presnosti, self.pocet_presne, self.nejvic = [], [], 0, Fraction(0)
         self.delka_slovy, self.vlastnosti, self.zaporny = "", [], None
+        self.kultura = preklad.KULTURA, "", None, None         # (kultura, zkoušená jiná, první rozdíl, proč se s jinou nespustí)
 
 
 def rozloz(vypocty: list[str]) -> list[Vyp]:
@@ -49,15 +48,6 @@ def rozloz(vypocty: list[str]) -> list[Vyp]:
         if not m: raise Chyba(f"Výpočet „{t}“: čekám Jmeno=MetodaAdapteru, u řady případně Jmeno=MetodaAdapteru@1.")
         ven.append(Vyp(m[1], m[2], int(m[3] or 0)))
     return ven
-
-
-def sestav(koren: Path, dotnet: str, adapter: Path) -> tuple[Path, Path]:
-    """Sestaví rozbor a adaptér, vrátí jejich knihovny."""
-    rozbor = koren / "dotnet" / "Pv.Rozbor"
-    for projekt in (rozbor, adapter):
-        beh = subprocess.run([dotnet, "build", str(projekt), "-c", "Release", "-v", "quiet"], capture_output=True, text=True)
-        if beh.returncode: raise Chyba(f"Sestavení {projekt.name} selhalo:\n{(beh.stdout + beh.stderr)[-3000:]}")
-    return rozbor / "bin/Release/net8.0/Pv.Rozbor.dll", adapter / f"bin/Release/net8.0/{adapter.name}.dll"
 
 
 def _ma_byt(h):
@@ -118,6 +108,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         for s in stroj.pokryto: s.clear()
         stroj.znamenka.clear()
         stroj.pulky.clear()
+        stroj.preteklo.clear()
         kroku = stroj.kroky[0]
         druh, ma = stroj.spocti_vse(x)
         kroku = stroj.kroky[0] - kroku
@@ -130,7 +121,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         if druh == "spadne": pady.setdefault((ma[0], ma[1]), (x, h))
         kryje = frozenset((j, c) for j, s in enumerate(stroj.pokryto) for c in s)
         for j, c in kryje: celkem[j].add(c)
-        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "znamenka": frozenset(stroj.znamenka), "pulky": frozenset(stroj.pulky), "druh": druh, "kroku": kroku})
+        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "znamenka": frozenset(stroj.znamenka), "pulky": frozenset(stroj.pulky), "druh": druh, "kroku": kroku, "preteklo": frozenset(stroj.preteklo)})
 
     for (puvod, x), h in zip(vstupy, stare): zkus(puvod, x, h)
     # větve, které náhoda nevyvolala, se zkusí najít cíleně
@@ -186,6 +177,9 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         v.rozpocet, v.obory = rozpocet // len(skupina), ob
         v.rovnosti = {j for z in zaznamy for j, s in z["znamenka"] if s == 0}, {j for z in zaznamy for j, _ in z["znamenka"]}
         v.pulky = set().union(*[z["pulky"] for z in zaznamy])
+        v.preteceni = {}                                        # místo → vstup, při kterém se číslo nevešlo a výsledek to změnilo
+        for z in sorted(moje, key=lambda z: z["ok"]):
+            for misto in sorted(z["preteklo"]): v.preteceni.setdefault(misto, z)
         ven.append(moje)
     return ven, pady
 
@@ -230,6 +224,7 @@ def _popis_padu(v: Vyp, pady: dict):
             z = v.zapis
             if e.op in ("/", "%"): veta = f"výpočet skončí chybou (dělení nulou), když {z.x(e.a[1])} = 0"
             elif e.op == "slovnikPrvek": veta = f"výpočet skončí chybou, když {z.x(e.a[0], 9)} nemá klíč {z.x(e.a[1])}"
+            elif duvod == "přetečení": veta = f"výpočet skončí chybou (přetečení), když {zapis.nevejde(z, e)}"
             elif e.op == "prvek": veta = f"výpočet skončí chybou, když index {z.x(e.a[1])} leží mimo řadu {z.x(e.a[0], 9)}"
             else: veta = f"výpočet skončí chybou ({duvod})"
         if veta not in v.pady: v.pady.append(veta)
@@ -437,36 +432,33 @@ class Vysledek:
 
 
 def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jmeno: str, zadani: list[str],
-            build: Path | None = None, hotove: bool = False, prepisy: dict[str, str] | None = None) -> Vysledek:
+            build: Path | None = None, hotove: bool = False, prepisy: dict[str, str] | None = None, kultura: str = preklad.KULTURA) -> Vysledek:
     """Rozbor, výklad a porovnání se starým kódem. Při jakékoli nejistotě vyhodí Chyba.
 
     `prepisy`: soubory starého kódu, ve kterých AI zapsala nesrozumitelné místo jinak. Čte se
     z nich jen model; porovnává se vždycky s původním kódem.
     """
     vypocty = rozloz(zadani)
-    if hotove: dll, adapter_dll = koren / "dotnet/Pv.Rozbor/bin/Release/net8.0/Pv.Rozbor.dll", adapter / f"bin/Release/net8.0/{adapter.name}.dll"
-    else: dll, adapter_dll = sestav(koren, dotnet, adapter)
+    dll, adapter_dll = preklad.knihovny(koren, adapter) if hotove else preklad.sestav(koren, dotnet, adapter)
     build = build or koren / "build"
     build.mkdir(parents=True, exist_ok=True)
-    soubor = build / f"rozbor-{jmeno}.json"
-    projekt = prepis.projekt_s_prepisem(koren, adapter, prepisy or {}, build / f"prepis-{jmeno}")
-    beh = subprocess.run([dotnet, str(dll), "strom", str(projekt), str(soubor)], capture_output=True, text=True, encoding="utf-8")
-    if beh.returncode: raise Chyba("Rozbor kódu selhal:\n" + (beh.stdout + beh.stderr)[-3000:])
-    strom = json.loads(soubor.read_text(encoding="utf-8"))
+    zadani_rozboru = preklad.zadani(koren, dotnet, adapter, build, jmeno, prepisy)
+    strom = preklad.strom(dotnet, dll, zadani_rozboru, build / f"rozbor-{jmeno}.json")
+    prepsane = {rel: f"extrakce/{jmeno}-prepis/{rel}" for rel in prepisy or {}}       # řádky pak platí pro přepsaný soubor
+    for m in (*strom["metody"].values(), *strom["chyby"], *strom["pridane"]): m["soubor"] = prepsane.get(m["soubor"], m["soubor"])
+    _over_prepis(strom, set(prepsane.values()))
 
     skupiny, pouzite = _vyloz(vypocty, strom, trida)
-    most = Most(dotnet, dll, adapter_dll, trida, data)
+    for c in strom["chyby"]:
+        if c["soubor"] in {strom["metody"][k]["soubor"] for k in pouzite}:
+            raise Chyba(f"{c['soubor']}:{c['radek']}: rozbor kódu narazil na chybu překladu: {c['zprava']}\n  Model by nemusel být spolehlivý, proto nic nezapisuji.")
+    most = _spust_stary_kod(dotnet, dll, adapter_dll, trida, data, kultura)
     try:
         souhrny = []
         for skupina in skupiny:
             zaznamy, pady = _porovnej(skupina, most, data, ROZPOCET // len(skupiny), bool(prepisy))
             souhrny += [(z, pady) for z in zaznamy]
-        predpona = _predpona(koren, adapter)
-        for m in strom["metody"].values(): m["soubor"] = predpona + m["soubor"] if m["soubor"] else None
-        prepsane = {rel: f"extrakce/{jmeno}-prepis/{rel}" for rel in prepisy or {}}       # řádky pak platí pro přepsaný soubor
-        for m in strom["metody"].values(): m["soubor"] = prepsane.get(m["soubor"], m["soubor"])
-        for v in vypocty:
-            for z in v.model.zdroje.values(): z["soubor"] = predpona + z["soubor"] if z["soubor"] else None
+        _jina_kultura(vypocty, souhrny, kultura, lambda k: Most(dotnet, dll, adapter_dll, trida, data, k))
         zpet = {b: a for a, b in prepsane.items()}
         zdroje_kodu = sorted({zpet.get(s, s) for k in pouzite if (s := strom["metody"][k]["soubor"])}, key=lambda s: ("Adapter" in s, s))
         for v in vypocty:
@@ -504,6 +496,8 @@ def _vyloz(vypocty: list[Vyp], strom: dict, trida: str) -> tuple[list[list[Vyp]]
             raise Nepodporovano(f"zápis, na kterém výklad ztroskotal ({type(e).__name__})", *vykladac.misto) from e
         for v, m in zip(skupina, modely): v.model, v.rada = m, je_rada(m.typ_vysledku)
         pouzite.update(vykladac.pouzite)
+        hlidat = any(u.get("hlidat") and (u.get("t") or u.get("tl")) in V.CELE for u, _ in nalezy._radky(strom, vykladac.pouzite))
+        for m in modely: m.hlidat = hlidat
     try:
         zkus(vypocty)
         return [vypocty], pouzite
@@ -515,10 +509,42 @@ def _vyloz(vypocty: list[Vyp], strom: dict, trida: str) -> tuple[list[list[Vyp]]
     return [[v] for v in vypocty], pouzite
 
 
-def _predpona(koren: Path, adapter: Path) -> str:
-    try: rel = adapter.resolve().parent.relative_to(koren.resolve()).as_posix()
-    except ValueError: return ""
-    return "" if rel == "." else rel + "/"
+def _over_prepis(strom: dict, prepsane: set[str]):
+    """Přepis od AI se musí dát přeložit a nesmí přidat číslo ani text, který v původním souboru není."""
+    for c in strom["chyby"]:
+        if c["soubor"] in prepsane: raise Nerozumi(f"{c['soubor']}:{c['radek']}: přepsaný kód nejde přeložit: {c['zprava']}")
+    if strom["pridane"]:
+        raise Nerozumi("Přepis smí kód jen zapsat jinak. Tyhle hodnoty ale v původním souboru nejsou: "
+                       + ", ".join(f"{p['hodnota']} ({p['soubor']}:{p['radek']})" for p in strom["pridane"][:5]))
+
+
+def _spust_stary_kod(dotnet, dll, adapter_dll, trida, data, kultura) -> Most:
+    most = Most(dotnet, dll, adapter_dll, trida, data, kultura)
+    try: most.over()
+    except Chyba as e:
+        most.zavri()
+        jina = "" if kultura else "cs-CZ"
+        zkouska = Most(dotnet, dll, adapter_dll, trida, data, jina)
+        try: zkouska.over()
+        except Chyba: raise e from None
+        finally: zkouska.zavri()
+        raise Chyba(f"{e}\n  S kulturou „{preklad.nazev_kultury(jina)}“ se starý kód spustí. Jakou má produkční server? Zadej ji přepínačem --kultura "
+                    f"(cs-CZ má desetinnou čárku, en-US tečku{', neutrální se zapíše jako --kultura neutralni' if not jina else ''}).") from None
+    return most
+
+
+def _jina_kultura(vypocty: list[Vyp], souhrny: list, kultura: str, spust):
+    """Tytéž vstupy ještě jednou s jinou kulturou. Když vyjde něco jiného, výsledek závisí na nastavení serveru."""
+    jina = "" if kultura else "cs-CZ"
+    most = spust(jina)
+    try:
+        most.over()
+        for v, (zaznamy, _) in zip(vypocty, souhrny):
+            ted = [_ma_byt(h) for h in most.volej(v.metoda, [z["vstup"] for z in zaznamy])]
+            v.kultura = kultura, jina, next(((z["vstup"], z["h"], h) for z, h in zip(zaznamy, ted) if z["h"] != h), None), None
+    except Chyba as e:
+        for v in vypocty: v.kultura = kultura, jina, None, str(e).splitlines()[-1].strip()
+    finally: most.zavri()
 
 
 def _delka(v: Vyp) -> str:

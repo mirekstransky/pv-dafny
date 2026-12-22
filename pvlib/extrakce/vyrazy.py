@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from fractions import Fraction
 
-CELE = {"int", "long", "short", "byte", "uint", "sbyte", "ushort"}
+MEZE = {"int": (-2 ** 31, 2 ** 31 - 1), "long": (-2 ** 63, 2 ** 63 - 1), "short": (-2 ** 15, 2 ** 15 - 1), "byte": (0, 255),
+        "uint": (0, 2 ** 32 - 1), "sbyte": (-128, 127), "ushort": (0, 2 ** 16 - 1)}      # co se do celočíselného typu vejde
+CELE = set(MEZE)
 NECELE = {"decimal", "double", "float"}
 CISLA = CELE | NECELE
 
@@ -66,9 +68,10 @@ def bin_(op, a, b, t):
     """Aritmetika: + - * / %. U celých čísel je / dělení s oříznutím k nule."""
     if t in CISLA and _oba(a, b) and t != "double" and t != "float":
         x, y = a.a[0], b.a[0]
-        if op == "+": return konst(x + y, t)
-        if op == "-": return konst(x - y, t)
-        if op == "*": return konst(x * y, t)
+        if op in "+-*":
+            h = x + y if op == "+" else x - y if op == "-" else x * y
+            if t in CELE and not MEZE[t][0] <= h <= MEZE[t][1]: return E(op, (a, b), t)       # přetečení ať je vidět
+            return konst(h, t)
         if op == "/" and y != 0: return konst(_deleni(x, y) if t in CELE else Fraction(x) / y, t)
     if t in CISLA:
         if op == "+" and je_konst(a) and a.a[0] == 0: return b

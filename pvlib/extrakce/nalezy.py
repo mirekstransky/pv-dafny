@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from . import vyrazy as V
+from .preklad import nazev_kultury
 from .vyrazy import CELE
 from .vzorky import _projdi_vse, atomy, linearni_atom
-from .zapis import REZIM, _zaokrouhleni, cislo, mist_slovy
+from .zapis import REZIM, _zaokrouhleni, cislo, mist_slovy, nevejde
 
 
-DULEZITOST = ["nevyzkousene", "dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske",
+DULEZITOST = ["kultura", "preteceni", "nevyzkousene", "dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske", "text-kultura",
               "mezivysledek", "celociselne", "useknuti", "nepouzity", "bez-kontroly"]
 
 
@@ -24,6 +25,11 @@ def _radky(strom, pouzite):
                 fronta += [x for x in u.values() if isinstance(x, (dict, list))]
 
 
+def _ukaz(h) -> str:
+    if h is None: return "odmítnutí"
+    return "; ".join(cislo(x) for x in h[:3]) + (" …" if len(h) > 3 else "")
+
+
 def najdi(vypocty, strom, pouzite: set) -> list[dict]:
     ven: list[dict] = []
 
@@ -33,6 +39,26 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
 
     vse = [(v, e) for v in vypocty for e in _projdi_vse(v.model)]
     for v in vypocty: v.potrebne = _potrebne_vetve(v)
+    # 0. nastavení počítače
+    for v in vypocty:
+        ted, jina, rozdil, nejde = v.kultura
+        a, b = nazev_kultury(ted), nazev_kultury(jina)
+        if rozdil:
+            x, h1, h2 = rozdil
+            pridej("kultura", v.jmeno, f"Výsledek závisí na jazykovém nastavení počítače. Pro {', '.join(f'{n} = {t}' for (n, _), t in zip(v.model.vstupy, x))} "
+                   f"vyjde s kulturou {a} {_ukaz(h1)}, s kulturou {b} {_ukaz(h2)}. Specifikace platí pro {a}; ověř, jakou má produkční server. "
+                   "Nejčastější příčina: kód čte čísla z textu bez určení kultury, takže „1,25“ je jednou 1,25 a jindy 125.")
+        elif nejde: pridej("kultura", "", f"Starý kód se spustí jen s některým jazykovým nastavením počítače: s kulturou {b} skončí chybou ({nejde}). "
+                           f"Specifikace platí pro kulturu {a}; ověř, jakou má produkční server.")
+    for v in vypocty:
+        for misto, z in sorted(v.preteceni.items()):
+            pridej("preteceni", "", f"Celé číslo přeteče: {nevejde(v.zapis, v.stroj.mista[misto])}. Starý kód to nepozná a počítá dál s nesmyslnou hodnotou"
+                   + ("" if z["ok"] else ", takže se jeho výsledek od téhle specifikace liší") + f". Příklad: {', '.join(f'{n} = {t}' for (n, _), t in zip(v.model.vstupy, z['vstup']))}.")
+    for u, m in _radky(strom, pouzite):
+        if u["k"] == "Volani" and u["typ"] == "string" and u["n"] in ("StartsWith", "EndsWith", "Compare", "CompareTo", "IndexOf") and u["o"] is not None \
+                and u["arg"] and u["arg"][0].get("t") == "string" and not any("StringComparison" in str(a.get("t")) for a in u["arg"]):
+            pridej("text-kultura", f"{m['soubor']}, řádek {u.get('r')}", f"`{u['n']}` porovnává text podle jazykového nastavení počítače, protože není uvedeno `StringComparison`. "
+                   "V češtině je „ch“ jedno písmeno: „chata“ tak nezačíná na „c“.")
     # 1. aritmetika
     mista: dict = {}
     for u, m in _radky(strom, pouzite):
@@ -48,7 +74,7 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
         if e.op == "/" and e.t in CELE:
             z = v.zapis
             pridej("celociselne", "", f"Celočíselné dělení `{z.x(e)}`: zbytek se zahodí.")
-        if e.op == "prevod" and e.t in CELE and e.a[0].op != "zaokr":
+        if e.op == "prevod" and e.t in CELE and e.a[0].t not in CELE and e.a[0].op != "zaokr":
             pridej("useknuti", "", f"Převod na celé číslo `{v.zapis.x(e)}` desetinnou část usekne, nezaokrouhlí.")
     # 2. zaokrouhlení
     videna = {}
@@ -158,7 +184,7 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
         if v.rozdily_presnosti:
             vz = v.rozdily_presnosti[0]
             pridej("presnost", "", f"Výpočet `{v.jmeno}`: na {len(v.rozdily_presnosti)} z {v.pocet_presne} porovnaných platných vstupů vrátí starý kód jinou hodnotu "
-                                   f"než přesný výpočet podle téhož vzorce (nejvíc o {cislo(v.nejvic)}). Způsobuje to přesnost čísel v C#, ne vzorec. "
+                                   f"než přesný výpočet podle téhož vzorce (nejvíc o {cislo(v.nejvic)}). Způsobuje to {'rozsah celých čísel' if v.preteceni else 'přesnost čísel'} v C#, ne vzorec. "
                                    f"Příklad: {', '.join(f'{n} = {h}' for (n, _), h in zip(v.model.vstupy, vz[0]))}: kód {vz[1]}, přesně {vz[2]}.")
     return sorted(ven, key=lambda n: DULEZITOST.index(n["druh"]))
 

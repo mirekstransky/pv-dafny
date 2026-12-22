@@ -1,16 +1,24 @@
 // Strojový rozbor starého kódu v C# (docs/strojova-extrakce.md). Žádná AI.
 //
-//   Pv.Rozbor strom <projekt adaptéru .csproj> <výstup.json>
-//       přečte zdrojáky adaptéru a projektů, na které odkazuje, a zapíše jejich
-//       významový strom (typy, konstanty a převody určuje překladač C#)
-//   Pv.Rozbor most <adaptér.dll> <plné jméno třídy> <složka s daty>
-//       na vstupu čte po řádcích dotazy v JSON a vrací, co starý kód spočítal
+//   Pv.Rozbor strom <zadání.json> <výstup.json>
+//       přečte zdrojáky adaptéru a projektů, na které odkazuje, se stejnými volbami
+//       překladače jako při sestavení, a zapíše jejich významový strom
+//   Pv.Rozbor most <adaptér.dll> <plné jméno třídy> <složka s daty> <kultura>
+//       spustí starý kód s danou kulturou (desetinná čárka, řazení textů); na vstupu čte po řádcích dotazy v JSON a vrací, co starý kód spočítal
 //       ("volej"), nebo jaká data načetl ("data")
+using System.Globalization;
 using System.Text;
 
 Console.OutputEncoding = new UTF8Encoding(false);
 Console.InputEncoding = new UTF8Encoding(false);
 if (args.Length == 3 && args[0] == "strom") return Strom.Zapis(args[1], args[2]);
-if (args.Length == 4 && args[0] == "most") return new Most(args[1], args[2], args[3]).Spust();
-Console.Error.WriteLine("Použití: Pv.Rozbor strom <projekt.csproj> <výstup.json> | most <dll> <třída> <data>");
+if (args.Length == 5 && args[0] == "most")
+{
+    var kultura = CultureInfo.GetCultureInfo(args[4], predefinedOnly: args[4] != "");
+    CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = kultura;
+    try { return new Most(args[1], args[2], args[3]).Spust(); }
+    catch (Exception e) { Console.Error.WriteLine($"{e.GetBaseException().GetType().Name}: {e.GetBaseException().Message}"); return 1; }
+}
+
+Console.Error.WriteLine("Použití: Pv.Rozbor strom <zadání.json> <výstup.json> | most <dll> <třída> <data> <kultura>");
 return 2;

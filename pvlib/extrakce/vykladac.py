@@ -8,6 +8,7 @@ Nepodporovano s řádkem kódu; nikdy se nic tiše nepřeskočí.
 from __future__ import annotations
 
 import copy
+import math
 from fractions import Fraction
 
 from . import vyrazy as V
@@ -80,6 +81,7 @@ class Model:
         self.vstupy, self.odmitnuti, self.vysledky = [], [], []
         self.rozsah = Rozsah("vypocet", "výpočet")
         self.funkce, self.zdroje, self.tabulky = [], {}, {}
+        self.hlidat = False                    # hlídá starý kód přetečení celých čísel (checked)?
 
 
 class Tok:
@@ -1262,11 +1264,12 @@ class Vykladac:
         cil, zdroj = t.rstrip("?"), a.t.rstrip("?")
         if cil == zdroj: return a
         if cil in V.CISLA and zdroj in V.CISLA:
-            if cil in CELE and zdroj in CELE: return a
-            if V.je_konst(a):
-                if cil in CELE: return konst(int(a.a[0]), "int")
-                return konst(Fraction(a.a[0]), cil)
-            return E("prevod", (a,), cil if cil not in CELE else "int")
+            if cil in CELE:
+                (od, do), (zod, zdo) = V.MEZE[cil], V.MEZE.get(zdroj, (-math.inf, math.inf))
+                if V.je_konst(a) and od <= int(a.a[0]) <= do: return konst(int(a.a[0]), cil)
+                if od <= zod and zdo <= do: return a
+                return E("prevod", (a,), cil)
+            return konst(Fraction(a.a[0]), cil) if V.je_konst(a) else E("prevod", (a,), cil)
         if cil in V.CISLA and (zdroj in self.typy or z in self.typy) or t in self.typy and zdroj in CELE: return a
         if t in ("object", "System.IFormattable") or a.op in ("obj", "zive", "lambda", "text", "data", "clen", "prvek", "slovnikPrvek"): return a
         if (je_rada(t) or t == "System.Collections.IEnumerable") and (je_rada(a.t) or je_slovnik(a.t)): return a

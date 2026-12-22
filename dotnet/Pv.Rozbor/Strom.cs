@@ -393,6 +393,7 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
             case ITupleOperation t: return new JsonObject { ["k"] = "Ntice", ["p"] = Pole(t.Elements) };
             case IDeconstructionAssignmentOperation d: return new JsonObject { ["k"] = "Rozloz", ["cil"] = D(d.Target), ["a"] = D(d.Value) };
             case ITypeOfOperation or INameOfOperation: return new JsonObject { ["k"] = "Text", ["zdroj"] = op.Syntax.ToString() };
+            case IWithOperation w: return new JsonObject { ["k"] = "SeZmenou", ["a"] = D(w.Operand), ["naplneni"] = Pole(w.Initializer.Initializers) };
             case IAwaitOperation w: return new JsonObject { ["k"] = "Pockej", ["a"] = D(w.Operation) };
             default: return Nezname(op);
         }

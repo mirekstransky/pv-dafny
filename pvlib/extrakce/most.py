@@ -46,6 +46,11 @@ class Most:
         """Větve původního kódu, které se zatím vykonaly (jen u knihoven přeložených s počítadlem)."""
         return self._dotaz({"co": "pokryti"})["h"]
 
+    def trida(self, typ: str, jmeno: str) -> str | None:
+        """Třída objektu, který běžící starý kód drží v poli (když je pole typu rozhraní)."""
+        try: return self._dotaz({"co": "trida", "typ": typ, "jmeno": jmeno})["h"]
+        except Chyba: return None
+
     def data(self, jmeno, arg):
         klic = (jmeno, tuple(str(x) for x in arg))
         if klic not in self._pamet:

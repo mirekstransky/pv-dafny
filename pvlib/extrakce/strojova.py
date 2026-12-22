@@ -265,6 +265,25 @@ def _ukaz(h):
     return "; ".join(zapis.cislo(x) for x in h[:6]) + (" …" if len(h) > 6 else "")
 
 
+def _cesta_k(v: Vyp, e):
+    """Za jakých podmínek se výpočet k místu dostane. NE = nezjištěno (místo je ve smyčce nebo ve funkci)."""
+    def uvnitr(x, cesta):
+        """Podmínky větví, uvnitř kterých e leží."""
+        if x is e: return [cesta]
+        if x.op == "kdyz":
+            return uvnitr(x.a[0], cesta) + uvnitr(x.a[1], V.a_(cesta, x.a[0])) + uvnitr(x.a[2], V.a_(cesta, V.ne(x.a[0])))
+        if x.op in ("a", "nebo"):                  # další část se vyhodnotí, jen když nerozhodly předchozí
+            ven = []
+            for y in x.a:
+                ven += uvnitr(y, cesta)
+                cesta = V.a_(cesta, y if x.op == "a" else V.ne(y))
+            return ven
+        return [c for y in V.deti(x) for c in uvnitr(y, cesta)]
+    cesty = [c for d in v.model.rozsah.definice for c in uvnitr(d.vyraz, d.cesta)] + [c for u in v.model.odmitnuti for c in uvnitr(u.podm, V.ANO)]
+    cesty += uvnitr(v.model.vysledek, V.ANO)
+    return V.nebo(*cesty) if cesty else V.NE
+
+
 def _popis_padu(v: Vyp, pady: dict):
     for (duvod, misto), (x, _) in pady.items():
         if misto is None: veta = f"výpočet skončí chybou: {duvod}"
@@ -276,6 +295,8 @@ def _popis_padu(v: Vyp, pady: dict):
             elif duvod == "přetečení": veta = f"výpočet skončí chybou (přetečení), když {zapis.nevejde(z, e)}"
             elif e.op == "prvek": veta = f"výpočet skončí chybou, když index {z.x(e.a[1])} leží mimo řadu {z.x(e.a[0], 9)}"
             else: veta = f"výpočet skončí chybou ({duvod})"
+        cesta = V.NE if misto is None else _cesta_k(v, v.stroj.mista[misto])
+        if cesta not in (V.ANO, V.NE): veta += f" (a zároveň {v.zapis.x(cesta, 1)})"
         if veta not in v.pady: v.pady.append(veta)
         popis = ", ".join(f"{n} = {t}" for (n, _), t in zip(v.model.vstupy, x))
         v.pady_nalez.append(f"Kód tu vstup neodmítne kontrolou, ale spadne za běhu: {veta}. Příklad: {popis}.")
@@ -500,12 +521,12 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
     for m in (*strom["metody"].values(), *strom["chyby"], *strom["pridane"]): m["soubor"] = prepsane.get(m["soubor"], m["soubor"])
     _over_prepis(strom, set(prepsane.values()))
 
-    skupiny, pouzite = _vyloz(vypocty, strom, trida)
-    for c in strom["chyby"]:
-        if c["soubor"] in {strom["metody"][k]["soubor"] for k in pouzite}:
-            raise Chyba(f"{c['soubor']}:{c['radek']}: rozbor kódu narazil na chybu překladu: {c['zprava']}\n  Model by nemusel být spolehlivý, proto nic nezapisuji.")
     most = _spust_stary_kod(dotnet, dll, adapter_dll, trida, data, kultura)
     try:
+        skupiny, pouzite = _vyloz(vypocty, strom, trida, most.trida)
+        for c in strom["chyby"]:
+            if c["soubor"] in {strom["metody"][k]["soubor"] for k in pouzite}:
+                raise Chyba(f"{c['soubor']}:{c['radek']}: rozbor kódu narazil na chybu překladu: {c['zprava']}\n  Model by nemusel být spolehlivý, proto nic nezapisuji.")
         souhrny = []
         for skupina in skupiny:
             zaznamy, pady = _porovnej(skupina, most, data, ROZPOCET // len(skupiny), bool(prepisy))
@@ -543,12 +564,12 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
         most.zavri()
 
 
-def _vyloz(vypocty: list[Vyp], strom: dict, trida: str) -> tuple[list[list[Vyp]], set[str]]:
+def _vyloz(vypocty: list[Vyp], strom: dict, trida: str, za_behu=None) -> tuple[list[list[Vyp]], set[str]]:
     """Doplní výpočtům modely. Různé výstupy téhož výpočtu tvoří skupinu se společným modelem."""
     pouzite: set[str] = set()
 
     def zkus(skupina):
-        vykladac = Vykladac(strom)
+        vykladac = Vykladac(strom, za_behu)
         try: modely = vykladac.vyloz_spolecne(trida, [v.metoda for v in skupina])
         except (KeyError, IndexError, AttributeError, TypeError, ValueError, NotImplementedError, RecursionError) as e:
             raise Nepodporovano(f"zápis, na kterém výklad ztroskotal ({type(e).__name__})", *vykladac.misto) from e
@@ -595,7 +616,7 @@ def _precti(vysledek, souhrny: list, most: Most, data: Path) -> dict:
     """Přečte hotový text samostatnou čtečkou (cteni.py) a spočítá z něj tytéž vstupy. Rozdíl = text neříká, co dělá kód."""
     vypocty, zdroje, kratka = vysledek.vypocty, {}, {}
     for v in vypocty:
-        for jm in v.model.zdroje: kratka.setdefault(jm.split(".")[-1], set()).add((jm, v))
+        for jm, z in v.model.zdroje.items(): kratka.setdefault(z["kratke"], set()).add((jm, v))
     for kratke, plna in kratka.items():
         if len({jm for jm, _ in plna}) > 1: return {v.jmeno: f"dva zdroje dat se v textu jmenují stejně: {kratke}" for v in vypocty}
         jm, v = min(plna, key=lambda p: p[0])
@@ -702,7 +723,7 @@ def _klice_dat(v: Vyp, most: Most) -> dict:
 def _znacky(spec) -> list[str]:
     ven = []
     for v in spec.vypocty:
-        ven += [f.jmeno for f in v.zapis.volane] + list(v.zapis.jmena.podle.values()) + [jm.split(".")[-1] for jm in v.model.zdroje] + list(v.model.tabulky.values())
+        ven += [f.jmeno for f in v.zapis.volane] + list(v.zapis.jmena.podle.values()) + [z["kratke"] for z in v.model.zdroje.values()] + list(v.model.tabulky.values())
     return list(dict.fromkeys(ven))
 
 

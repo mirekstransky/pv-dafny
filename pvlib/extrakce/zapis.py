@@ -76,11 +76,26 @@ class Jmena:
         jmeno = "prvni_krok" if jmeno == "$poprve" else re.sub(r"\W", "", jmeno)       # <sazba>P a podobná vnitřní jména
         self.pouzita.setdefault(jmeno, []).append(o)
 
-    def uzavri(self):
+    def uzavri(self, obsazena=()):
+        """`obsazena`: jména vstupů; proměnná, která se v kódu jmenuje stejně, dostane číslo."""
+        dana = set(obsazena)
         for jm, seznam in self.pouzita.items():
-            for i, o in enumerate(seznam): self.podle[id(o)] = jm if len(seznam) == 1 else f"{jm}_{i + 1}"
+            poradi = 0
+            for o in seznam:
+                nove = jm
+                while len(seznam) > 1 and nove == jm or nove in dana:
+                    poradi += 1
+                    nove = f"{jm}_{poradi}"
+                self.podle[id(o)] = nove
+                dana.add(nove)
 
     def __getitem__(self, o): return self.podle.get(id(o), getattr(o, "jmeno", "?"))
+
+
+def _volne(jmeno: str, obsazena) -> str:
+    """Jméno indexu, které na tom místě ještě nic neznamená."""
+    if jmeno not in obsazena: return jmeno
+    return next(x for x in ("i", "j", "k", "l", "m", "n", *(f"i{c}" for c in range(1, 100))) if x not in obsazena)
 
 
 class Zapis:
@@ -93,15 +108,23 @@ class Zapis:
         self.volane: list = []
         self.po_prvcich: set[int] = set()          # hodnoty počítané ve smyčce, které se pak čtou jako řada
         for e in koreny: self._potrebuj(e)
-        self._pojmenuj(rozsah, set(n for n, _ in model.vstupy))
-        self.jmena.uzavri()
+        self._pojmenuj_vse()
 
     def dopln(self, dalsi: set):
         self.potreba |= dalsi
         self.jmena, self.ix = Jmena(), {}
         self.__dict__.pop("_uvnitr", None)
-        self._pojmenuj(self.rozsah, set())
-        self.jmena.uzavri()
+        self._pojmenuj_vse()
+
+    def _pojmenuj_vse(self):
+        r = self.rozsah
+        self.obsazena = {n for n, _ in self.model.vstupy} if r.druh != "funkce" else set(getattr(r, "parametry", ()))
+        self.obsazena |= {z["kratke"] for z in self.model.zdroje.values()} | set(self.model.tabulky.values()) | {f.jmeno for f in self.volane}
+        self._pojmenuj(r, self.obsazena)
+        self.jmena.uzavri(self.obsazena)
+        self.vsechna = self.obsazena | set(self.jmena.podle.values())
+        self._vlastni, self.venkovni = set(), set()
+        self.aktivni: list = []                # indexy, které právě platí („pro každé i“ uvnitř „pro každé j“)
 
     # co je pro výsledek potřeba
     def _potrebuj(self, koren):
@@ -131,11 +154,11 @@ class Zapis:
             if id(d) in self.potreba: self.jmena.pridej(d, d.jmeno)
         for q in r.smycky:
             if id(q) not in self.potreba: continue
-            self.ix[id(q)] = q.jmeno_ix if q.jmeno_ix != "$i" else "i"
+            self.ix[id(q)] = _volne(q.jmeno_ix if q.jmeno_ix != "$i" else "i", obsazena)
             if q.dokud is not None: self.jmena.pridej(q, f"konec_{self.ix[id(q)]}")
             for s in q.stavy:
                 if id(s) in self.potreba and s.druh != "mocnina": self.jmena.pridej(s, s.jmeno)
-            self._pojmenuj(q.telo, obsazena)
+            self._pojmenuj(q.telo, obsazena | {self.ix[id(q)]})
 
     # -- výrazy ---------------------------------------------------------------------
 
@@ -145,6 +168,17 @@ class Zapis:
 
     def _x(self, e):
         """(text, síla vazby): 1 podmínka, 2 porovnání, 3 součet, 4 součin, 5 mocnina, 9 atom."""
+        q = e.a[1].a[0] if e.op == "agreg" and e.a[1].op == "mapa" else e.a[0] if e.op in ("existuje", "mapa", "vyber", "nejaky") else None
+        if q is None or id(q) in self.aktivni: return self._bez_indexu(e)
+        if id(q) not in self.ix or id(q) in self._vlastni:         # smyčka, která v postupu není: jméno indexu se zvolí tady
+            self._vlastni.add(id(q))
+            venku = {self.ix[i] for i in self.aktivni} | self.venkovni
+            self.ix[id(q)] = _volne("i" if q.jmeno_ix in ("$i", "?") else q.jmeno_ix, self.vsechna | venku)
+        self.aktivni.append(id(q))
+        try: return self._bez_indexu(e)
+        finally: self.aktivni.pop()
+
+    def _bez_indexu(self, e):
         o, a = e.op, e.a
         if e in self.model.tabulky: return self.model.tabulky[e], 9
         if o == "konst":
@@ -196,11 +230,11 @@ class Zapis:
             if n == "mocnina": return f"{self.x(r[0], 9)}^{self.x(r[1], 9)}", 5
             jm = {"min": "menší z", "max": "větší z", "abs": "absolutní hodnota", "sgn": "znaménko", "exp": "exp", "log": "ln", "sqrt": "odmocnina",
                   "velka": "velkými písmeny", "mala": "malými písmeny", "orez": "bez krajních mezer", "delkaTextu": "délka", "vyrez": "část textu",
-                  "cisloDne": "pořadové číslo dne", "dniVMesici": "počet dní v měsíci", "naCislo": "číslo", "cesta": "cesta", "zacina": "začíná na", "konci": "končí na", "obsahuje": "obsahuje"}[n]
+                  "cisloDne": "pořadové číslo dne", "dniVMesici": "počet dní v měsíci", "rokDne": "rok dne", "mesicDne": "měsíc dne", "denDne": "den dne", "naCislo": "číslo", "cesta": "cesta", "zacina": "začíná na", "konci": "končí na", "obsahuje": "obsahuje"}[n]
             return f"{jm}({'; '.join(self.x(y) for y in r)})", 9
         if o == "volani": return f"{a[0].jmeno}({'; '.join(self.x(y) for y in a[1:])})", 9
         if o == "data":
-            jm = a[0].split(".")[-1]
+            jm = self.model.zdroje[a[0]]["kratke"]
             return jm + (f"({'; '.join(self.x(y) for y in a[1:])})" if len(a) > 1 else ""), 9
         if o == "dataSelhala": return f"zdroj dat {self.x(a[0])} nemá záznam", 2
         if o == "clen" and a[0].op == "prvek" and a[0].a[0].op == "dvojice_":
@@ -389,7 +423,13 @@ class Zapis:
                                 + "; zapisuje se postupně a čtou se už zapsané hodnoty"])
                 krokove.append(self.rovnice(f"{jm}[{self.x(s.zapis_na.a[1])}]", s.zapis_na.a[2], odsazeni + "    "))
             elif s.druh == "pripojovani":
-                misto = self.x(V.bin_("-", V.E("prom", (q,), "int"), q.od, "int"))
+                posun = V.bin_("-", V.E("prom", (q,), "int"), q.od, "int")
+                if s.zacatek.op == "radaPrvku":         # co v seznamu bylo už před smyčkou
+                    zacatky += [[f"{odsazeni}{jm}[{i}] = {self.x(y)}"] for i, y in enumerate(s.zacatek.a)]
+                    misto = self.x(V.bin_("+", posun, V.konst(len(s.zacatek.a), "int"), "int"))
+                else:
+                    zacatky.append([f"{odsazeni}{jm} je na začátku {self.x(s.zacatek)}; další hodnoty se přidávají na konec"])
+                    misto = self.x(V.bin_("+", V.E("delka", (s.zacatek,), "int"), posun, "int"))
                 krokove.append(self.rovnice(f"{jm}[{misto}]", s.clen, odsazeni + "    "))
             else:
                 zacatky.append([f"{odsazeni}{jm}[{self.x(q.od)}] = {self.x(s.zacatek)}"])
@@ -512,7 +552,7 @@ class Specifikace:
         if not zdroje and not soubory: return []
         ven = ["### Data, která výpočet načítá", ""]
         for jm, z in zdroje.items():
-            kratke = jm.split(".")[-1]
+            kratke = z["kratke"]
             par = f"({'; '.join(z['parametry'])})" if z["parametry"] else ""
             ven += [f"`{kratke}{par}`{self._vyznam(kratke)} – v kódu `{jm}`" + (f", {z['soubor']}, řádek {z['radek']}" if z["soubor"] else "") + "."
                     + (f" Kód, který data načítá, čte {', '.join(f'`{s}`' for s in z['ze'])}." if z.get("ze") else " Odkud se data plní, z kódu třídy vidět není: doplň."), ""]
@@ -638,8 +678,12 @@ class Specifikace:
         t += [p["co_se_pocita"].strip(), ""] if p.get("co_se_pocita") else \
              [f"Výpočt{'y' if len(self.vypocty) > 1 else ''}: ".replace("Výpočt:", "Výpočet:") + ", ".join(f"`{v.jmeno}`" for v in self.vypocty) + ".", ""]
         t += ["## Vzorec", "", "Značky jsou jména z kódu. Prázdný součet je 0, prázdný součin 1. Řady se indexují od nuly.",
-              "„Celá část“ znamená useknutí směrem k nule.", ""] + self.vzorec()
-        t += ["## Vstupy a jejich rozsahy", ""] + self.vstupy()
+              "„Celá část“ znamená useknutí směrem k nule."]
+        vzorec, vstupy = self.vzorec(), self.vstupy()
+        if re.search(r"číslo dne\(|(rok|měsíc|den) dne\(", "\n".join(vzorec + vstupy)):
+            t += ["Pořadové číslo dne je počet dní od 1. 1. roku 1 (ten má číslo 1); „rok dne“, „měsíc dne“", "a „den dne“ jsou naopak části data, které to číslo má."]
+        t += ["", *vzorec]
+        t += ["## Vstupy a jejich rozsahy", ""] + vstupy
         t += ["## Zaokrouhlení", ""] + self.zaokrouhleni()
         t += ["## Co musí vždy platit", ""]
         vl = [f"- {x}" for v in self.vypocty for x in v.vlastnosti]

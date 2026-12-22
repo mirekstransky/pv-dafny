@@ -35,6 +35,7 @@ internal sealed class Most
                     "data" => Data(d),
                     "ahoj" => new JsonObject(),
                     "pokryti" => Zasahy(),
+                    "trida" => Trida(d),
                     _ => throw new InvalidOperationException("neznámý dotaz"),
                 };
             }
@@ -66,10 +67,13 @@ internal sealed class Most
         var vysledky = new JsonArray();
         foreach (var vstup in davka)
         {
-            var argumenty = vstup!.AsArray().Select((v, i) => Hodnota((string)v!, p[i].ParameterType)).ToArray();
             try
             {
-                vysledky.Add(Ven(m.Invoke(null, argumenty), 0));
+                vysledky.Add(Ven(Hotove(m.Invoke(null, Argumenty(p, vstup!.AsArray()))), 0));
+            }
+            catch (ArgumentOutOfRangeException e) when (p.Any(x => JeDatum(x.ParameterType)))      // datum, které neexistuje
+            {
+                vysledky.Add(new JsonObject { ["vyjimka"] = e.GetType().Name, ["zprava"] = e.Message });
             }
             catch (TargetInvocationException e)
             {
@@ -80,8 +84,48 @@ internal sealed class Most
         return new JsonObject { ["h"] = vysledky };
     }
 
+    private static bool JeDatum(Type t) => t == typeof(DateTime) || t == typeof(DateOnly);
+
+    // Datum se zadává třemi čísly (rok, měsíc, den), všechno ostatní jedním údajem.
+    private static object[] Argumenty(ParameterInfo[] parametry, JsonArray vstup)
+    {
+        var ven = new List<object>();
+        var i = 0;
+        foreach (var t in parametry.Select(p => p.ParameterType))
+        {
+            if (!JeDatum(t)) { ven.Add(Hodnota((string)vstup[i++]!, t)); continue; }
+            var (rok, mesic, den) = (int.Parse((string)vstup[i]!), int.Parse((string)vstup[i + 1]!), int.Parse((string)vstup[i + 2]!));
+            i += 3;
+            ven.Add(t == typeof(DateTime) ? new DateTime(rok, mesic, den) : new DateOnly(rok, mesic, den));
+        }
+
+        return ven.ToArray();
+    }
+
+    // Metoda může vracet úlohu (async); zajímá nás až její výsledek.
+    private static object? Hotove(object? h)
+    {
+        if (h?.GetType() is { IsGenericType: true } v && v.GetGenericTypeDefinition() == typeof(ValueTask<>)) h = v.GetMethod("AsTask")!.Invoke(h, null);
+        if (h is not Task u) return h;
+        u.GetAwaiter().GetResult();
+        return u.GetType().GetProperty("Result")?.GetValue(u);
+    }
+
     private static object Hodnota(string s, Type t) =>
-        t == typeof(string) ? s : t == typeof(bool) ? s == "true" : Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
+        t.IsEnum ? Enum.ToObject(t, long.Parse(s, CultureInfo.InvariantCulture)) : t == typeof(string) ? s : t == typeof(bool) ? s == "true" : Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
+
+    // Která třída je za běhu v poli objektu (pole je typu rozhraní nebo předka).
+    private JsonNode Trida(JsonNode d)
+    {
+        var typ = _knihovna.GetType((string)d["typ"]!)
+                  ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType((string)d["typ"]!)).FirstOrDefault(t => t != null)
+                  ?? throw new InvalidOperationException($"typ {d["typ"]} jsem nenašel");
+        var jmeno = (string)d["jmeno"]!;
+        var f = typ.GetField(jmeno, Vse);
+        var v = f is null ? typ.GetProperty(jmeno, Vse) : null;
+        var h = f is not null ? f.GetValue(f.IsStatic ? null : Najdi(typ)) : v?.GetValue(v.GetMethod!.IsStatic ? null : Najdi(typ));
+        return new JsonObject { ["h"] = h?.GetType().FullName?.Replace('+', '.') };
+    }
 
     // Data: metoda (se jménem a argumenty) nebo pole objektu, který po inicializaci drží adaptér.
     private JsonNode Data(JsonNode d)
@@ -104,7 +148,7 @@ internal sealed class Most
         var hodnoty = m.GetParameters().Select((p, i) => Hodnota((string)arg[i]!, p.ParameterType)).ToArray();
         try
         {
-            return new JsonObject { ["h"] = Ven(m.Invoke(m.IsStatic ? null : Najdi(typ), hodnoty), 0) };
+            return new JsonObject { ["h"] = Ven(Hotove(m.Invoke(m.IsStatic ? null : Najdi(typ), hodnoty)), 0) };
         }
         catch (TargetInvocationException e)
         {
@@ -156,6 +200,9 @@ internal sealed class Most
             return bez ? new JsonObject { ["slovnik"] = o, ["bezVelikosti"] = true } : new JsonObject { ["slovnik"] = o };
         }
 
+        if (h is Array { Rank: 2 } tabulka)
+            return new JsonArray(Enumerable.Range(0, tabulka.GetLength(0)).Select(i => (JsonNode)new JsonArray(
+                Enumerable.Range(0, tabulka.GetLength(1)).Select(j => Ven(tabulka.GetValue(i, j), hloubka + 1)).ToArray())).ToArray());
         if (h is IEnumerable rada) return new JsonArray(rada.Cast<object?>().Select(x => Ven(x, hloubka + 1)).ToArray());
         var zaznam = new JsonObject();
         foreach (var p in h.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public).Where(p => p.GetIndexParameters().Length == 0))

@@ -93,9 +93,16 @@ class Tok:
         return Tok(dict(self.env), {k: dict(v) for k, v in self.heap.items()}, self.cesta if cesta is None else cesta)
 
 
+_UKOLY = "System.Threading.Tasks.Task", "System.Threading.Tasks.ValueTask"
+
+
 def holy_typ(t):
+    """Typ bez otazníku; úloha (Task<decimal>) se bere jako její výsledek, tabulka [,] jako řada řad."""
     if t is None: return "?"
-    t = t.strip()
+    t = t.strip().replace("[,]", "[][]")
+    if t in _UKOLY: return "void"
+    for u in _UKOLY:
+        if t.startswith(u + "<"): return holy_typ(t[len(u) + 1:-1])
     if t.endswith("?") and t[:-1] not in V.CISLA | {"bool"}: t = t[:-1]
     return t
 
@@ -147,8 +154,12 @@ def _otisk(x, halda, objekty):
 
 
 class Vykladac:
-    def __init__(self, strom):
+    def __init__(self, strom, za_behu=None):
+        self.za_behu = za_behu                 # (typ, pole) → třída, kterou běžící starý kód v poli opravdu má
+        self.toky: list = []                   # stavy před rozpracovanými smyčkami
         self.typy, self.metody = strom["typy"], strom["metody"]
+        for m in self.metody.values():
+            if str(m["vraci"]).startswith(_UKOLY): m["vraci"] = holy_typ(m["vraci"])
         self.model = Model()
         self.model.typy = self.typy
         self.funkce: dict[str, Funkce | None] = {}
@@ -172,10 +183,11 @@ class Vykladac:
         Když společný výpočet nemají, vyhodí NemajiSpolecne."""
         vysledky, odmitnuti = [], None
         for poradi, metoda in enumerate(metody):
-            drive = len(self.model.rozsah.smycky)
+            vlastni = lambda: sum(getattr(q, "pres", None) is None for q in self.model.rozsah.smycky)     # bez výběrů z hotové řady
+            drive = vlastni()
             h, typ, odm, vstupy = self._vyloz_metodu(trida, metoda)
             if poradi == 0: odmitnuti, self.model.vstupy = odm, vstupy
-            elif vstupy != self.model.vstupy or [u.podm for u in odm] != [u.podm for u in odmitnuti] or len(self.model.rozsah.smycky) != drive \
+            elif vstupy != self.model.vstupy or [u.podm for u in odm] != [u.podm for u in odmitnuti] or vlastni() != drive \
                     or not self._zopakovano: raise NemajiSpolecne()
             vysledky.append((h, typ))
         self.model.odmitnuti = odmitnuti
@@ -195,13 +207,20 @@ class Vykladac:
         if klic is None: raise Nepodporovano(f"adaptér {trida} nemá metodu {metoda}")
         m = self.metody[klic]
         env, vstupy, self._zopakovano = {}, [], 0
-        for p in m["param"]:
-            t = holy_typ(p["t"])
-            e = E("vstup", (p["n"],), t)
-            env["par:" + p["n"]] = e
-            vstupy.append((p["n"], t))
         self.rozsah, self.udalosti = self.model.rozsah, []
         tok = Tok(env, self._prepisovana_pole(klic), ANO)
+        self.soubor = m["soubor"]
+        for p in m["param"]:
+            t = holy_typ(p["t"])
+            if self.typy.get(t, {}).get("druh") == "Enum": t = "int"
+            if t in DATA:                                  # datum se zadává třemi čísly
+                casti = [p["n"] + c for c in ("Rok", "Mesic", "Den")]
+                vstupy += [(c, "int") for c in casti]
+                env["par:" + p["n"]] = self._datum(*[E("vstup", (c,), "int") for c in casti], t, tok, m["radek"])
+                continue
+            if t not in V.CISLA | {"bool", "string"}: raise Nepodporovano(f"vstup {p['n']} typu {t}; adaptér má brát jen čísla, texty, ano/ne a data", m["radek"], m["soubor"])
+            env["par:" + p["n"]] = E("vstup", (p["n"],), t)
+            vstupy.append((p["n"], t))
         self.pouzite.add(klic)
         h, konec = self._telo(m, tok)
         return self._hodnota_ven(h, konec), holy_typ(m["vraci"]), [u for u in self.udalosti if u.druh == "odmitni"], vstupy
@@ -402,6 +421,7 @@ class Vykladac:
             t = holy_typ(p["t"])
             e = E("par", (f, p["n"]), t)
             f.parametry.append((p["n"], t))
+            f.rozsah.parametry = [n for n, _ in f.parametry]
             env["par:" + p["n"]] = e
         zaloha = (self.rozsah, self.udalosti, dict(self.model.zdroje), self.ramce)
         self.rozsah, self.udalosti, self.ramce = f.rozsah, [], []
@@ -417,6 +437,8 @@ class Vykladac:
         if not cista:
             self.model.zdroje = zdroje
             return None
+        if any(g is not None and g.jmeno == f.jmeno for g in self.funkce.values()):      # stejně pojmenovaná metoda jiné třídy
+            f.jmeno = f"{f.jmeno}_{str(m['typ']).split('.')[-1]}"
         f.vysledek = h
         self.funkce[klic] = f
         return f
@@ -452,7 +474,7 @@ class Vykladac:
             if x.t not in V.CISLA | {"string", "bool"}:
                 raise Nepodporovano(f"načítání dat {m['jmeno']} má jiný argument než číslo nebo text", radek, self.soubor)
         jmeno = f"{m['typ']}.{m['jmeno']}"
-        self.model.zdroje.setdefault(jmeno, {"druh": "metoda", "typ": m["typ"], "jmeno": m["jmeno"], "klic": klic,
+        self.model.zdroje.setdefault(jmeno, {"kratke": self._jedinecne(m["jmeno"], m["typ"]), "druh": "metoda", "typ": m["typ"], "jmeno": m["jmeno"], "klic": klic,
                                              "parametry": [p["n"] for p in m["param"]], "vraci": holy_typ(m["vraci"]),
                                              "soubor": m["soubor"], "radek": m["radek"]})
         e = E("data", (jmeno, *argumenty), holy_typ(m["vraci"]))
@@ -470,23 +492,39 @@ class Vykladac:
             klic = (typ, jmeno)
             if klic not in self.pocatky:
                 tok = Tok({}, {}, ANO)
+                puvodni = self.rozsah, self.toky              # počáteční hodnota nevzniká ve smyčce, ze které se čte
+                self.rozsah, self.toky = Rozsah("vypocet", "počáteční hodnota"), []
                 try: z = self._zmraz(self.v(clen["pocatek"], tok), tok)
-                except (Nepodporovano, _NeniCista): z = None      # hodnotu dodá běžící kód
+                except (Nepodporovano, _NeniCista, _SeznamZaznamu): z = None      # hodnotu dodá běžící kód
+                finally: self.rozsah, self.toky = puvodni
                 self.pocatky[klic] = z
-                if z is not None and z.op in ("radaPrvku", "slovnik"): self.model.tabulky[z] = jmeno
+                if z is not None and z.op in ("radaPrvku", "slovnik") and z not in self.model.tabulky: self.model.tabulky[z] = self._jedinecne(jmeno, typ)
             if self.pocatky[klic] is not None: return self.pocatky[klic]
-        if t in self.typy: return self._zive(t)
+        if t in self.typy: return self._zive(t, typ, jmeno)
         plne = f"{typ}.{jmeno}"
-        self.model.zdroje.setdefault(plne, {"druh": "pole", "typ": typ, "jmeno": jmeno, "parametry": [], "vraci": t,
+        self.model.zdroje.setdefault(plne, {"kratke": self._jedinecne(jmeno, typ), "druh": "pole", "typ": typ, "jmeno": jmeno, "parametry": [], "vraci": t,
                                             "soubor": None, "radek": None})
         return E("data", (plne,), t)
 
-    def _zive(self, t):
-        """Objekt, který drží běžící starý kód. Za rozhraním se hledá třída, která ho plní; musí být jediná."""
-        if self.typy[t]["druh"] == "Interface":
-            tridy = [n for n, d in self.typy.items() if t in d.get("rozhrani", []) and d["druh"] != "Interface"]
-            if len(tridy) == 1: t = tridy[0]
+    def _jedinecne(self, jmeno: str, typ: str) -> str:
+        """Jméno dat nebo tabulky ve specifikaci; když ho už má jiná třída, přidá se jméno třídy."""
+        obsazena = {z["kratke"] for z in self.model.zdroje.values()} | set(self.model.tabulky.values())
+        return jmeno if jmeno not in obsazena else f"{jmeno}_{typ.split('.')[-1]}"
+
+    def _zive(self, t, typ=None, jmeno=None):
+        """Objekt, který drží běžící starý kód. Když ho může plnit víc tříd, zeptá se běžícího kódu, která to je."""
+        tridy = [n for n, d in self.typy.items() if d["druh"] != "Interface" and (t in d.get("rozhrani", []) or n != t and self._je_potomek(n, t))]
+        if self.typy[t]["druh"] == "Interface" and len(tridy) == 1: t = tridy[0]
+        elif tridy and self.za_behu is not None and typ is not None:
+            skutecna = self.za_behu(typ, jmeno)
+            if skutecna in self.typy: t = skutecna
         return E("zive", (t,), t)
+
+    def _je_potomek(self, t, predek) -> bool:
+        while t in self.typy:
+            t = self.typy[t].get("predek")
+            if t == predek: return True
+        return False
 
     def _zmraz(self, h, tok):
         if h.op == "obj":
@@ -494,6 +532,7 @@ class Vykladac:
             if "$" in o: return self._zmraz(o["$"], tok)
             return E("zaznam", (o["$typ"], tuple(sorted((k, self._zmraz(v, tok)) for k, v in o.items() if k != "$typ"))), o["$typ"])
         h = _vypsane_pripojeni(h)
+        if h.op == "dvojice": return E("dvojice", (h.a[0], self._zmraz(h.a[1], tok)), h.t)
         if h.op in ("radaPrvku", "slovnik"):
             return E(h.op, [self._zmraz(x, tok) if isinstance(x, E) else x for x in h.a], h.t)
         return h
@@ -712,6 +751,8 @@ class Vykladac:
             if u.get("opacne"): raise Nepodporovano("smyčka until", r, self.soubor)
             menene.append(("env", "$poprve"))
             tok.env["$poprve"] = ANO
+        dny: dict = {}                         # proměnná s datem, které smyčka posouvá → skrytá proměnná s číslem dne
+        sloty: dict = {}                       # proměnná s objektem, který se v každém kroku vymění za jiný → objekt, do kterého se členy kopírují
         while True:
             smycka = Smycka(rodic, Rozsah("smycka", f"smyčka {cislo}", rodic), r)
             smycka.cesta = self._plna_cesta(tok)
@@ -730,9 +771,11 @@ class Vykladac:
                 e = E("sek", (s, ix), puvodni.t)
                 if druh == "env": zac.env[kde[0]] = e
                 else: zac.heap[kde[0]][kde[1]] = e
+            for n, skryta in dny.items(): zac.env[n] = _ze_dne(zac.env[skryta], tok.env[n].t)
             pred = dict(zac.env)
             udalosti, self.udalosti, self.rozsah = self.udalosti, [], smycka.telo
             ramce, self.ramce = self.ramce, []
+            self.toky.append(tok)
             try:
                 if u["k"] == "ProKazdy":
                     i = zac.env["$i"]
@@ -749,10 +792,37 @@ class Vykladac:
                         for p in u["krok"]: self.v(p["a"], po, prikaz=True) if p["k"] == "Vyraz" else self._prikaz(p, po)
                     if u["k"] == "ProKazdy": po.env["$i"] = bin_("+", po.env["$i"], konst(1, "int"), "int")
                     if ("env", "$poprve") in stavy: po.env["$poprve"] = NE
+            except _SeznamZaznamu as e:
+                if e.o not in tok.heap or any(e.o in t.heap for t in self.toky[:-1]): raise
+                self._po_clenech(tok, e.o, e.typ, r)
+                menene, typy_promennych = [x for x in menene if x[0] == "env"], typy_promennych
+                continue
             finally:
+                self.toky.pop()
                 self.udalosti, self.rozsah, self.ramce = udalosti, rodic, ramce
             if po is None: po = zac
             nove = []
+            for n, skryta in dny.items():
+                po.env[skryta], po.env[n] = _cislo_dne(po.env[n]), tok.env[n]
+            nova_data = [n for n, x in po.env.items() if n not in dny and n in tok.env and tok.env[n] is not None and tok.env[n].op == "datum"
+                         and x is not None and x is not tok.env[n] and _datum_vetvi(x) is not None]
+            if nova_data:
+                for n in nova_data:
+                    dny[n] = n.replace("@", "Den@", 1)
+                    tok.env[dny[n]] = _cislo_dne(tok.env[n])
+                continue
+            for n, slot in sloty.items():
+                if po.env[n].op == "obj" and po.env[n].a[0] == slot: continue
+                cleny = self._cleny_vetvi(po.env[n], po)
+                if cleny is None or cleny["$typ"] != tok.heap[slot]["$typ"]: raise Nepodporovano(f"proměnná {n.split('@')[0]} s objektem, který smyčka mění", r, self.soubor)
+                po.heap[slot], po.env[n] = cleny, tok.env[n]
+            vymenene = [n for n, x in po.env.items() if n not in sloty and n in tok.env and tok.env[n] is not None and x is not None and x is not tok.env[n]
+                        and tok.env[n].op in ("obj", "zaznam") and self._cleny_hodnoty(tok.env[n], tok) is not None and self._cleny_vetvi(x, po) is not None]
+            if vymenene:
+                for n in vymenene:
+                    tok.env[n] = self._objekt(self._cleny_hodnoty(tok.env[n], tok), tok)
+                    sloty[n] = tok.env[n].a[0]
+                continue
             for n, x in po.env.items():
                 if n in tok.env and ("env", n) not in stavy and x is not pred.get(n) and x is not tok.env[n]:
                     nove.append(("env", n))
@@ -777,6 +847,7 @@ class Vykladac:
             h = V.nahrad(smycka.uzavrene[s], {smycka.ix: konec}) if s in smycka.uzavrene else E("sek", (s, konec), s.t)
             if druh == "env": tok.env[kde[0]] = h
             else: tok.heap[kde[0]][kde[1]] = h
+        for n, skryta in dny.items(): tok.env[n] = _ze_dne(tok.env.pop(skryta), tok.env[n].t)
         for o in odmitnuti:
             if o.podm is NE: continue
             self._odmitni(tok, E("existuje", (smycka, o.podm), "bool"), o.text, o.radek)
@@ -790,6 +861,47 @@ class Vykladac:
         tok.env.pop("$i", None)
         tok.env.pop("$poprve", None)
         return tok
+
+    def _cleny_vetvi(self, h, tok) -> dict | None:
+        """Členy objektu, i když ho vybírá podmínka (v každé větvi jiný objekt téže třídy)."""
+        if h.op != "kdyz": return self._cleny_hodnoty(h, tok)
+        x, y = self._cleny_vetvi(h.a[1], tok), self._cleny_vetvi(h.a[2], tok)
+        if x is None or y is None or x["$typ"] != y["$typ"] or set(x) != set(y): return None
+        return {n: x[n] if not isinstance(x[n], E) else _spoj(h.a[0], x[n], y[n]) for n in x}
+
+    def _po_clenech(self, tok, o, typ, r):
+        """Seznam objektů → samostatná řada pro každý člen."""
+        obsah = _vypsane_pripojeni(tok.heap[o]["$"])
+        if obsah.op != "radaPrvku": raise Nepodporovano("seznam objektů, do kterého se přidává ve smyčce", r, self.soubor)
+        polozky = [self._cleny_vetvi(x, tok) for x in obsah.a]
+        if any(p is None or p["$typ"] != typ for p in polozky): raise Nepodporovano("seznam s objekty různých tříd", r, self.soubor)
+        pole = {"$typ": f"System.Collections.Generic.List<{typ}>", "$n": konst(len(polozky), "int")}
+        predek = typ
+        while predek in self.typy:
+            for n, c in self.typy[predek]["pole"].items():
+                if c["static"] or c.get("getter") or c["konst"] or n in pole: continue
+                t = holy_typ(c["t"])
+                if self.typy.get(t, {}).get("druh") == "Enum": t = "int"
+                if t not in V.CISLA | {"bool", "string"}: raise Nepodporovano(f"seznam objektů, které obsahují další objekty ({n})", r, self.soubor)
+                pole[n] = E("radaPrvku", [p[n] for p in polozky], t + "[]")
+            predek = self.typy[predek].get("predek")
+        tok.heap[o] = pole
+
+    def _pridej_objekt(self, o, x, tok, r):
+        """seznam.Add(objekt)."""
+        pole, cleny = tok.heap[o.a[0]], self._cleny_vetvi(x, tok)
+        if cleny is None: raise Nepodporovano("přidání objektu, jehož hodnoty nejsou známé", r, self.soubor)
+        if "$n" not in pole:
+            if tok.cesta is ANO and self.rozsah.druh != "smycka": return False       # vypsaný seznam, stačí obyčejná řada
+            if self.toky and any(o.a[0] in t.heap for t in self.toky): raise _SeznamZaznamu(o.a[0], cleny["$typ"])
+            self._po_clenech(tok, o.a[0], cleny["$typ"], r)
+            pole = tok.heap[o.a[0]]
+        for n in pole:
+            if n in ("$typ", "$n"): continue
+            if n not in cleny: raise Nepodporovano("seznam s objekty různých tříd", r, self.soubor)
+            pole[n] = E("pripoj", (pole[n], cleny[n]), pole[n].t)
+        pole["$n"] = bin_("+", pole["$n"], konst(1, "int"), "int")
+        return True
 
     def _dotek(self, po, zac):
         """Zpracuje break/continue/return/throw uvnitř těla smyčky."""
@@ -971,11 +1083,16 @@ class Vykladac:
                 if self.rozsah.druh == "funkce" or self._ve_funkci(): raise _NeniCista()
                 raise Nepodporovano("odkaz na objekt, který není znám", r, self.soubor)
             return h
+        if k == "Hotovo": return u["h"]
+        if k == "Pockej": return self.v(u["a"], tok)               # await: na pořadí výpočtu nic nemění
+        if k == "SeZmenou": return self._se_zmenou(self.v(u["a"], tok), u, tok, r)
         if k == "Clen": return self._clen(u, tok)
         if k == "Prvek":
-            if u.get("dalsi"): raise Nepodporovano("vícerozměrné pole", r, self.soubor)
             rada, i = self._rada(self.v(u["o"], tok), tok, r), self.v(u["i"], tok)
-            return self._prvek(rada, i, holy_typ(u["t"]))
+            t = holy_typ(u["t"])
+            if len(u.get("dalsi") or []) > 1: raise Nepodporovano("pole s víc než dvěma rozměry", r, self.soubor)
+            if u.get("dalsi"): rada, i = self._prvek(rada, i, t + "[]"), self.v(u["dalsi"][0], tok)
+            return self._prvek(rada, i, t)
         if k == "Index": return self._index(u, tok)
         if k == "Bin": return self._bin(u, tok)
         if k == "Un":
@@ -1020,6 +1137,29 @@ class Vykladac:
         if k in ("Funkce", "OdkazMetoda"): return E("lambda", (_Lambda(u, tok, self),), "funkce")
         raise Nepodporovano(f"výraz „{u.get('zdroj', k)}“ ({u.get('druh', k)}) výklad nezná", r, self.soubor)
 
+    def _se_zmenou(self, a, u, tok, r):
+        """záznam with { Člen = … }: kopie s jinými hodnotami."""
+        if a.op == "kdyz": return kdyz(a.a[0], self._se_zmenou(a.a[1], u, tok, r), self._se_zmenou(a.a[2], u, tok, r))
+        pole = self._cleny_hodnoty(a, tok)
+        if pole is None: raise Nepodporovano("kopie záznamu, jehož hodnoty nejsou známé", r, self.soubor)
+        e = self._objekt(pole, tok)
+        self._napln(e, u["naplneni"], tok)
+        return e
+
+    def _cleny_hodnoty(self, a, tok) -> dict | None:
+        """Členy jednoho objektu nebo záznamu jako nový slovník; None, když hodnoty neznáme."""
+        if a.op == "obj" and "$" not in tok.heap[a.a[0]] and "$n" not in tok.heap[a.a[0]]: return dict(tok.heap[a.a[0]])
+        if a.op == "zaznam": return {"$typ": a.a[0], **dict(a.a[1])}
+        return None
+
+    def _napln(self, e, prirazeni, tok):
+        for x in prirazeni or []:
+            z = tok.env.get("novy")
+            tok.env["novy"] = e
+            self.v(x, tok) if x["k"] != "Vyraz" else self.v(x["a"], tok)
+            if z is None: tok.env.pop("novy", None)
+            else: tok.env["novy"] = z
+
     def _ve_funkci(self):
         r = self.rozsah
         while r is not None:
@@ -1042,8 +1182,14 @@ class Vykladac:
                 return self._pole_zive(typ, n, r, tok)
             pevne = {("decimal", "Zero"): konst(0, "decimal"), ("decimal", "One"): konst(1, "decimal"), ("string", "Empty"): konst("", "string")}
             if (typ, n) in pevne: return pevne[(typ, n)]
+            if typ in DATA and n in ("Now", "Today", "UtcNow"): raise Nepodporovano("výpočet závisí na dnešním datu; předej ho metodě jako vstup", r, self.soubor)
+            if typ == "System.Threading.CancellationToken" or typ in _UKOLY: return NIC
             raise Nepodporovano(f"{typ}.{n}", r, self.soubor)
         o = self.v(u["o"], tok)
+        if n == "Result" and typ.startswith(_UKOLY): return o
+        if n == "Length" and str(u["o"].get("t")).rstrip("?").endswith("[,]"):
+            o = self._rada(o, tok, r)
+            return bin_("*", self._delka(o), self._delka(self._prvek(o, konst(0, "int"), prvek_typ(o.t))), "int")
         return self._clen_objektu(o, n, typ, holy_typ(u["t"]), tok, r)
 
     def _clen_objektu(self, o, n, typ, t, tok, r):
@@ -1058,8 +1204,9 @@ class Vykladac:
             if n in obj: return obj[n]
             if n in ("Length", "Count") and "$" in obj: return self._auto("pocet", self._delka(obj["$"]), tok, r) if obj["$"].op == "vybrane" else self._delka(obj["$"])
             if n == "Count" and "$n" in obj: return obj["$n"]
+            if n in self.typy.get(obj["$typ"], {}).get("pole", {}): typ = obj["$typ"]          # vlastnost z rozhraní nebo předka
             c = self._clen_typu(typ, n, r)
-            if c.get("getter"): return self._zavolej(c["getter"], o, [], tok, r)
+            if c.get("getter"): return self._zavolej(self._skutecna(c["getter"], o, tok, r), o, [], tok, r)
             if c["konst"]: return self.v(c["konst"], tok)
             raise Nepodporovano(f"člen {n} objektu nemá hodnotu", r, self.soubor)
         if o.op == "odkaz":
@@ -1068,15 +1215,22 @@ class Vykladac:
             c = self._clen_typu(typ, n, r)
             if c.get("getter"): return self._zavolej(c["getter"], o, [], tok, r)
         if o.op == "zive":
-            if typ in self.typy and self.typy[typ]["druh"] == "Interface" and n in self.typy.get(o.a[0], {}).get("pole", {}): typ = o.a[0]
+            if n in self.typy.get(o.a[0], {}).get("pole", {}): typ = o.a[0]
             c = self._clen_typu(typ, n, r)
             if c.get("getter"): return self._zavolej(c["getter"], o, [], tok, r)
             return self._pole_zive(typ, n, r, tok)
-        if o.op == "zaznam": return dict(o.a[1])[n]
+        if o.op == "zaznam":
+            if n in dict(o.a[1]): return dict(o.a[1])[n]
+            c = self._clen_typu(o.a[0] if n in self.typy.get(o.a[0], {}).get("pole", {}) else typ, n, r)
+            if c.get("getter"): return self._zavolej(self._skutecna(c["getter"], o, tok, r), o, [], tok, r)
+            if c["konst"]: return self.v(c["konst"], tok)
+            raise Nepodporovano(f"člen {n} záznamu nemá hodnotu", r, self.soubor)
         if o.op == "ntice" and n.startswith("Item"): return o.a[int(n[4:]) - 1]
         if o.op == "datum":
             if n in ("Year", "Month", "Day"): return o.a[("Year", "Month", "Day").index(n)]
             if n == "Date": return o
+            if n == "DayNumber": return bin_("-", _cislo_dne(o), konst(1, "int"), "int")
+            if n == "DayOfWeek": return bin_("%", _cislo_dne(o), konst(7, "int"), "int")          # 1. 1. 0001 bylo pondělí
             if n == "DayOfYear": return bin_("+", bin_("-", _cislo_dne(o), _cislo_dne(E("datum", (o.a[0], konst(1, "int"), konst(1, "int")), o.t)), "int"), konst(1, "int"), "int")
         if o.op == "dny":
             if n == "Days": return o.a[0]
@@ -1140,18 +1294,28 @@ class Vykladac:
         o, i, r = self.v(u["o"], tok), self.v(u["i"], tok), u.get("r")
         if o.op == "obj": o = tok.heap[o.a[0]].get("$", o)
         if je_slovnik(o.t):
-            e = E("slovnikPrvek", (o, i), holy_typ(u["t"]))
-            self._odmitni(tok, ne(E("slovnikMa", (o, i), "bool")), "klíč není v tabulce", r)
-            return e
+            self._odmitni(tok, ne(self._slovnik_ma(o, i)), "klíč není v tabulce", r)
+            return self._ze_slovniku(o, i, holy_typ(u["t"]))
         return self._prvek(self._rada(o, tok, r), i, holy_typ(u["t"]))
+
+    def _ze_slovniku(self, s, klic, t):
+        if s.op == "slovnik" and s.a and len(s.a) <= 40 and any(d.a[1].op in ("zaznam", "obj", "lambda") for d in s.a):
+            self.model.tabulky.pop(s, None)
+            h = s.a[-1].a[1]                              # tabulka objektů: každý klíč vybírá jiný objekt
+            for d in reversed(s.a[:-1]): h = kdyz(cmp_("==", klic, d.a[0]), d.a[1], h)
+            return h
+        return E("slovnikPrvek", (s, klic), t)
 
     def _nove_pole(self, u, tok):
         if u["prvky"] is not None:
-            obsah = E("radaPrvku", [self.v(x, tok) for x in u["prvky"]], holy_typ(u.get("t") or "?[]"))
+            prvky = [self.v(x, tok) for x in u["prvky"]]
+            if any(x["k"] == "NovePole" and x["n"] is None for x in u["prvky"]): prvky = [tok.heap[x.a[0]]["$"] for x in prvky]     # řádky tabulky { { … }, { … } }
+            obsah = E("radaPrvku", prvky, holy_typ(u.get("t") or "?[]"))
         else:
-            if len(u["n"]) != 1: raise Nepodporovano("vícerozměrné pole", u.get("r"), self.soubor)
+            if len(u["n"]) > 2: raise Nepodporovano("pole s víc než dvěma rozměry", u.get("r"), self.soubor)
             t = holy_typ(u["t"])
-            obsah = E("novaRada", (self.v(u["n"][0], tok), self._vychozi(prvek_typ(t))), t)
+            prvek = self._vychozi(prvek_typ(t)) if len(u["n"]) == 1 else E("novaRada", (self.v(u["n"][1], tok), self._vychozi(prvek_typ(prvek_typ(t)))), prvek_typ(t))
+            obsah = E("novaRada", (self.v(u["n"][0], tok), prvek), t)
         return self._objekt({"$": obsah, "$typ": obsah.t}, tok)
 
     def _objekt(self, pole, tok):
@@ -1176,6 +1340,7 @@ class Vykladac:
 
     def _novy(self, u, tok):
         t, r = holy_typ(u["typ"]), u.get("r")
+        if str(u["typ"]).startswith(_UKOLY) and len(u["arg"]) == 1: return self.v(u["arg"][0], tok)
         if t in self.typy:
             if self.je_io(u["m"]) if u["m"] in self.metody else False:
                 raise Nepodporovano(f"objekt {t} při každém výpočtu znovu načítá data", r, self.soubor)
@@ -1202,12 +1367,7 @@ class Vykladac:
             return self._datum(*[self.v(x, tok) for x in u["arg"]], t, tok, r)
         elif "Exception" in t: return E("text", (_zprava(u),), "string")
         else: raise Nepodporovano(f"objekt typu {t}", r, self.soubor)
-        for x in u["naplneni"] or []:
-            z = tok.env.get("novy")
-            tok.env["novy"] = e
-            self.v(x, tok) if x["k"] != "Vyraz" else self.v(x["a"], tok)
-            if z is None: tok.env.pop("novy", None)
-            else: tok.env["novy"] = z
+        self._napln(e, u["naplneni"], tok)
         return e
 
     def _datum(self, rok, mesic, den, t, tok, r):
@@ -1377,6 +1537,9 @@ class Vykladac:
                 if o.op == "par": raise _NeniCista()
                 raise Nepodporovano("výpočet mění načtená data", r, self.soubor)
             obj = tok.heap[o.a[0]]
+            if cil.get("dalsi"):
+                radek = E("prvek", (obj["$"], i), prvek_typ(obj["$"].t)) if obj["$"].op != "novaRada" else obj["$"].a[1]
+                h = _nastav(radek, self.v(cil["dalsi"][0], tok), h)
             if je_slovnik(obj["$"].t):
                 obj["$"] = self._do_slovniku(obj["$"], i, h, r)
             else:
@@ -1396,8 +1559,8 @@ class Vykladac:
         if u["m"].startswith("lokalni:") or u["vlastni"]:
             if u["m"] not in self.metody: raise Nepodporovano(f"metoda {n} nemá zdrojový kód", r, self.soubor)
             tento = self.v(u["o"], tok) if u["o"] is not None else tok.env.get("tento")
+            if tento is not None and tento.op == "kdyz" and u["o"] is not None: return self._volani_vetvene(u, tento, tok, r)
             u = dict(u, m=self._skutecna(u["m"], tento, tok, r))
-            if tento is not None and tento.op == "kdyz": raise Nepodporovano(f"volání {n} na objektu vybraném podmínkou", r, self.soubor)
             vystupni = [(i, a) for i, (a, z) in enumerate(zip(u["arg"], u["ref"])) if z in ("Out", "Ref")]
             arg = [NIC if u["ref"][i] == "Out" else self.v(a, tok) for i, a in enumerate(u["arg"])]
             if u["m"].startswith("lokalni:"):
@@ -1417,9 +1580,30 @@ class Vykladac:
             return h
         return self._knihovni(u, tok, r, n, typ)
 
+    def _volani_vetvene(self, u, tento, tok, r):
+        """Volání na objektu, který vybrala podmínka: v každé větvi se zavolá metoda té třídy."""
+        if _je_nic(tento) is not NE:
+            self._odmitni(tok, _je_nic(tento), f"volání {u['n']} na hodnotě, která chybí (null)", r)
+            tento = _bez_nic(tento)
+        if tento.op != "kdyz": return self._volani(dict(u, o={"k": "Hotovo", "h": tento}), tok)
+        c = tento.a[0]
+        arg = [{"k": "Hotovo", "h": self.v(a, tok), "t": a.get("t")} if z not in ("Out", "Ref") else a for a, z in zip(u["arg"], u["ref"])]
+        t1, t2 = tok.kopie(a_(tok.cesta, c)), tok.kopie(a_(tok.cesta, ne(c)))
+        x = self._volani(dict(u, o={"k": "Hotovo", "h": tento.a[1]}, arg=arg), t1)
+        y = self._volani(dict(u, o={"k": "Hotovo", "h": tento.a[2]}, arg=arg), t2)
+        s = self._sluc(c, t1, t2)
+        tok.env, tok.heap = s.env, s.heap
+        return kdyz(c, x, y)
+
     def _skutecna(self, klic, tento, tok, r):
         """Metoda, která se opravdu zavolá (rozhraní, předefinovaná metoda předka)."""
-        if tento is not None and tento.op == "obj": return self.typy.get(tok.heap[tento.a[0]]["$typ"], {}).get("plni", {}).get(klic, klic)
+        trida = None if tento is None else tok.heap[tento.a[0]]["$typ"] if tento.op == "obj" else tento.a[0] if tento.op in ("zaznam", "zive") else None
+        if trida is not None and (tento.op != "zive" or self.typy.get(trida, {}).get("druh") != "Interface"):
+            plni = self.typy.get(trida, {}).get("plni", {})
+            for _ in range(10):                      # rozhraní → abstraktní metoda předka → její předefinování
+                if plni.get(klic, klic) == klic: break
+                klic = plni[klic]
+            return klic
         jine = sorted({t["plni"][klic] for t in self.typy.values() if klic in t.get("plni", {})})
         if not jine: return klic
         moznosti = ([klic] if self.metody[klic]["telo"] is not None else []) + [k for k in jine if k != klic]
@@ -1434,6 +1618,16 @@ class Vykladac:
         if typ == "System.IO.File" and n in ("ReadAllLines", "ReadLines"):
             if len(arg) > 1: raise Nepodporovano("čtení souboru s určeným kódováním", r, self.soubor)
             return E("soubor", (a(0),), "string[]")
+        if typ.startswith(_UKOLY) or typ.startswith("System.Runtime.CompilerServices.") and "TaskAwaiter" in typ:
+            if n in ("ConfigureAwait", "GetAwaiter", "GetResult", "AsTask", "Preserve"): return self.v(u["o"], tok)
+            if n == "FromResult": return a(0)
+            if n == "Run" and len(arg) >= 1:
+                f = a(0)
+                if f.op == "lambda": return f.a[0].zavolej([], tok, r)
+        if typ == "System.Threading.CancellationToken" and n == "ThrowIfCancellationRequested": return NIC
+        if typ == "System.Array" and n == "GetLength" and V.je_konst(a(0)):
+            o = self._rada(self.v(u["o"], tok), tok, r)
+            return self._delka(o) if a(0).a[0] == 0 else self._delka(self._prvek(o, konst(0, "int"), prvek_typ(o.t)))
         if typ in ("double", "decimal", "int") and n == "Parse" and all(x["k"] == "Konst" or _bez_prevodu(x).get("n") == "InvariantCulture" for x in arg[1:]) \
                 and (typ == "int" or len(arg) > 1):
             return E("fce", ("naCislo", a(0)), typ)
@@ -1441,6 +1635,20 @@ class Vykladac:
             if u["o"] is None and n == "DaysInMonth": return E("fce", ("dniVMesici", a(0), a(1)), "int")
             if u["o"] is None and n == "IsLeapYear": return cmp_("==", E("fce", ("dniVMesici", a(0), konst(2, "int")), "int"), konst(29, "int"))
             o = self.v(u["o"], tok) if u["o"] is not None else None
+            if o is None and n in ("FromDateTime", "Compare", "Equals", "FromDayNumber"):
+                x = [a(i) for i in range(len(arg))]
+                if n == "FromDateTime": return E("datum", x[0].a, t)
+                if n == "FromDayNumber": return _ze_dne(bin_("+", x[0], konst(1, "int"), "int"), t)
+                rozdil = bin_("-", _cislo_dne(x[0]), _cislo_dne(x[1]), "int")
+                return E("fce", ("sgn", rozdil), "int") if n == "Compare" else cmp_("==", _cislo_dne(x[0]), _cislo_dne(x[1]))
+            if o is not None and o.op == "datum" and n == "AddDays":
+                k = a(0)
+                if k.t in NECELE and k.op == "prevod" and k.a[0].t in CELE: k = k.a[0]
+                if V.je_konst(k) and k.t in NECELE and k.a[0].denominator == 1: k = konst(int(k.a[0]), "int")
+                if k.t not in CELE: raise Nepodporovano("AddDays s necelým počtem dní", r, self.soubor)
+                return _ze_dne(bin_("+", _cislo_dne(o), k, "int"), o.t)
+            if o is not None and o.op == "datum" and n in ("Equals", "ToDateTime") and len(arg) == 1:
+                return cmp_("==", _cislo_dne(o), _cislo_dne(a(0))) if n == "Equals" else E("datum", o.a, t)
             if o is not None and o.op == "datum" and n in ("AddMonths", "AddYears"):
                 k = a(0)
                 if k.t not in CELE: raise Nepodporovano(f"{n} s necelým počtem", r, self.soubor)
@@ -1465,6 +1673,10 @@ class Vykladac:
                 x, y = a(0), a(1)
                 if V._oba(x, y): return x if (x.a[0] <= y.a[0]) == (n == "Min") else y
                 return E("fce", (n.lower(), x, y), t)
+            if n == "Clamp" and len(arg) == 3:
+                x, dole, nahore = a(0), a(1), a(2)
+                self._odmitni(tok, cmp_(">", dole, nahore), "meze jsou prohozené", r)
+                return E("fce", ("min", E("fce", ("max", x, dole), t), nahore), t)
             if n == "Abs": return E("fce", ("abs", a(0)), t)
             if n == "Sign": return E("fce", ("sgn", a(0)), "int")
             if n == "Pow": return E("fce", ("mocnina", a(0), a(1)), "double")
@@ -1501,13 +1713,16 @@ class Vykladac:
         if u["o"] is not None:
             o = self.v(u["o"], tok)
             obsah = tok.heap[o.a[0]].get("$") if o.op == "obj" else o
+            if n == "Add" and o.op == "obj" and "$n" in tok.heap[o.a[0]]:
+                self._pridej_objekt(o, a(0), tok, r)
+                return NIC
             if obsah is not None and je_slovnik(obsah.t):
                 if n == "ContainsKey": return self._slovnik_ma(obsah, a(0))
                 if n == "TryGetValue":
                     klic, tv = a(0), prvek_typ(obsah.t)
                     ma = self._slovnik_ma(obsah, klic)
-                    self._uloz(arg[1], kdyz(ma, E("slovnikPrvek", (obsah, klic), tv), self._vychozi(tv)) if tv in V.CISLA | {"bool"}
-                               else E("slovnikPrvek", (obsah, klic), tv), tok, r)
+                    h = self._ze_slovniku(obsah, klic, tv)
+                    self._uloz(arg[1], kdyz(ma, h, self._vychozi(tv)) if tv in V.CISLA | {"bool"} or h.op != "slovnikPrvek" else h, tok, r)
                     return ma
                 if n == "Add" and o.op == "obj":
                     tok.heap[o.a[0]]["$"] = self._do_slovniku(obsah, a(0), a(1), r)
@@ -1515,6 +1730,7 @@ class Vykladac:
             if obsah is not None and je_rada(obsah.t):
                 if n == "Add" and o.op == "obj":
                     x = a(0)
+                    if self._cleny_vetvi(x, tok) is not None and self._pridej_objekt(o, x, tok, r): return NIC
                     tok.heap[o.a[0]]["$"] = E("radaPrvku", (*obsah.a, x), obsah.t) if obsah.op == "radaPrvku" and tok.cesta is ANO and self.rozsah.druh != "smycka" \
                         else E("pripoj", (obsah, x), obsah.t)
                     return NIC
@@ -1686,6 +1902,11 @@ class Vykladac:
             if "Default" not in n: self._odmitni(tok, neni, "v datech není hledaný záznam", r)
             if n == "Single" or n == "SingleOrDefault": self._odmitni(tok, cmp_(">", self._delka(rada), konst(1, "int")), "v datech je víc hledaných záznamů", r)
             return kdyz(neni, self._vychozi(pt), prvni) if "Default" in n else prvni
+        if n == "Average" and (fce is None or fce.op == "lambda"):
+            soucet = self._linq(dict(u, n="Sum", t=t), tok, r, "Sum", t)
+            pocet = self._delka(rada)
+            self._odmitni(tok, cmp_("==", pocet, konst(0, "int")), "průměr prázdné řady", r)
+            return bin_("/", self._prevod(soucet, t, soucet.t, r), self._prevod(pocet, t, "int", r), t)
         if n in ("Select", "Sum", "Max", "Min") and (fce is None or fce.op == "lambda"):
             if fce is not None:
                 smycka, h = self._pres_prvky(rada, fce, tok, r)
@@ -1779,11 +2000,36 @@ def _definice_v(vyrazy) -> set:
     return ven
 
 
-def _cislo_dne(d): return E("fce", ("cisloDne", *d.a), "int")
+def _cislo_dne(d):
+    if d.op == "kdyz":
+        x, y = _cislo_dne(d.a[1]), _cislo_dne(d.a[2])
+        return kdyz(d.a[0], x, y)
+    r, m, n = d.a
+    if r.op == m.op == n.op == "fce" and (r.a[0], m.a[0], n.a[0]) == ("rokDne", "mesicDne", "denDne") and r.a[1] is m.a[1] is n.a[1]: return r.a[1]
+    return E("fce", ("cisloDne", *d.a), "int")
+
+
+def _datum_vetvi(h):
+    """Datum, i když ho vybírá podmínka: části data, každá se svou podmínkou."""
+    if h.op == "datum": return h
+    if h.op != "kdyz": return None
+    x, y = _datum_vetvi(h.a[1]), _datum_vetvi(h.a[2])
+    return None if x is None or y is None else E("datum", tuple(kdyz(h.a[0], p, q) for p, q in zip(x.a, y.a)), x.t)
+
+
+def _ze_dne(n, t):
+    """Datum podle pořadového čísla dne."""
+    if n.op == "+" and n.a[0].op == "fce" and n.a[0].a[0] == "cisloDne" and n.a[1] is konst(0, "int"): return E("datum", n.a[0].a[1:], t)
+    return E("datum", tuple(E("fce", (f, n), "int") for f in ("rokDne", "mesicDne", "denDne")), t)
 
 
 class _NeniCista(Exception):
     pass
+
+
+class _SeznamZaznamu(Exception):
+    """Ve smyčce se do seznamu přidávají objekty: seznam se musí vést po členech a smyčka vyložit znovu."""
+    def __init__(self, o, typ): self.o, self.typ = o, typ
 
 
 class _Lambda:

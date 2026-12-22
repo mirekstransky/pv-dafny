@@ -371,6 +371,27 @@ internal sealed class Rozdil(Dictionary<string, PopisVypoctu> vypocty, Umrtnostn
 {
     private const int Ukazek = 5;
 
+    // Datum dostává adaptér ze tří čísel (rok, měsíc, den); null = takové datum neexistuje, vstup se odmítá.
+    private static object[]? ArgumentyStare(ParameterInfo[] parametry, List<object> hodnoty)
+    {
+        var ven = new List<object>();
+        var i = 0;
+        foreach (var t in parametry.Select(p => p.ParameterType))
+        {
+            if (t == typeof(DateTime) || t == typeof(DateOnly))
+            {
+                var (rok, mesic, den) = (Convert.ToInt32(hodnoty[i]), Convert.ToInt32(hodnoty[i + 1]), Convert.ToInt32(hodnoty[i + 2]));
+                i += 3;
+                if (rok is < 1 or > 9999 || mesic is < 1 or > 12 || den < 1 || den > DateTime.DaysInMonth(rok, mesic)) return null;
+                ven.Add(t == typeof(DateTime) ? new DateTime(rok, mesic, den) : new DateOnly(rok, mesic, den));
+            }
+            else if (t.IsEnum) ven.Add(Enum.ToObject(t, Convert.ToInt32(hodnoty[i++], CultureInfo.InvariantCulture)));
+            else ven.Add(Convert.ChangeType(hodnoty[i++], t, CultureInfo.InvariantCulture));
+        }
+
+        return ven.ToArray();
+    }
+
     // Starý kód běží s kulturou produkčního serveru: na ní závisí, jestli je „1,25“ jedna celá dvacet pět, nebo sto dvacet pět.
     private static T VKulture<T>(CultureInfo kultura, Func<T> co)
     {
@@ -431,9 +452,8 @@ internal sealed class Rozdil(Dictionary<string, PopisVypoctu> vypocty, Umrtnostn
                 }).ToArray();
                 var a = Zavolej(nova, argumentyNove, jenArgument: true);
                 var parametryStare = stara.GetParameters();
-                var argumentyStare = poradi.Select((jm, i) =>
-                    Convert.ChangeType(hodnoty[jm], parametryStare[i].ParameterType, CultureInfo.InvariantCulture)).ToArray();
-                var b = VKulture(kultura, () => Zavolej(stara, argumentyStare, jenArgument: false));
+                var argumentyStare = ArgumentyStare(parametryStare, poradi.Select(jm => hodnoty[jm]).ToList());
+                var b = argumentyStare is null ? null : VKulture(kultura, () => Zavolej(stara, argumentyStare, jenArgument: false));
                 var uvnitr = oblast != null && (bool)oblast.Invoke(null, argumentyNove)!;
                 if (uvnitr) vOblasti++;
 

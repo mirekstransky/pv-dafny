@@ -159,7 +159,7 @@ class _Kod:
             if n == "sgn": return f"(porovnej({arg[0]}, 0 * {arg[0]}))" if a[1].t in V.NECELE else f"(({arg[0]} > 0) - ({arg[0]} < 0))"
             if n in ("cesta", "rozdel"): return f"{n}({', '.join(arg)})"
             if n == "naCislo": return f"na_cislo({arg[0]}, {t!r})"
-            if n in ("cisloDne", "dniVMesici"): return f"{n}({', '.join(arg)})"
+            if n in ("cisloDne", "dniVMesici", "rokDne", "mesicDne", "denDne"): return f"{n}({', '.join(arg)})"
             if n in ("mocnina", "exp", "log", "sqrt"): return f"fce({n!r}, {', '.join(arg)})"
             if n == "velka": return f"{arg[0]}.upper()"
             if n == "mala": return f"{arg[0]}.lower()"
@@ -352,6 +352,16 @@ def dni_v_mesici(rok, mesic):
     except (ValueError, IndexError): raise Selhani("neplatné datum") from None
 
 
+def _datum_dne(n: int) -> datetime.date:
+    try: return datetime.date.fromordinal(n)
+    except (ValueError, OverflowError): raise Selhani("neplatné datum") from None
+
+
+def rok_dne(n): return _datum_dne(n).year
+def mesic_dne(n): return _datum_dne(n).month
+def den_dne(n): return _datum_dne(n).day
+
+
 class BezVelikosti(dict):
     """Slovník, který nerozlišuje velikost písmen (StringComparer.OrdinalIgnoreCase)."""
     def __contains__(self, k): return super().__contains__(k.upper())
@@ -513,7 +523,7 @@ class Vypocet:
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
                   "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "cele": cele, "na_cele": na_cele, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
                   "agreguj": agreguj, "cisloDne": cislo_dne, "soubor": soubor, "na_cislo": na_cislo,
-                  "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici}
+                  "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici, "rokDne": rok_dne, "mesicDne": mesic_dne, "denDne": den_dne}
         for n in ("plus", "minus", "krat", "mocni", "preved", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
         if pokryti:

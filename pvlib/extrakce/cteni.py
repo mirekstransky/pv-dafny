@@ -40,7 +40,7 @@ VZTAHY = {"<", "≤", ">", "≥", "=", "≠"}
 SPOJKY = {"a", "nebo", "pak", "jinak", "pro", "z", "platí", "kde", "doplněná"}
 FUNKCE = {("menší", "z"): "min", ("větší", "z"): "max", ("absolutní", "hodnota"): "abs", ("znaménko",): "sgn", ("exp",): "exp", ("ln",): "ln",
           ("odmocnina",): "sqrt", ("velkými", "písmeny"): "velka", ("malými", "písmeny"): "mala", ("bez", "krajních", "mezer"): "orez", ("délka",): "delka",
-          ("část", "textu"): "vyrez", ("pořadové", "číslo", "dne"): "cisloDne", ("počet", "dní", "v", "měsíci"): "dniVMesici", ("začíná", "na"): "zacina",
+          ("část", "textu"): "vyrez", ("pořadové", "číslo", "dne"): "cisloDne", ("počet", "dní", "v", "měsíci"): "dniVMesici", ("rok", "dne"): "rokDne", ("měsíc", "dne"): "mesicDne", ("den", "dne"): "denDne", ("začíná", "na"): "zacina",
           ("končí", "na"): "konci", ("obsahuje",): "obsahuje", ("celá", "část"): "cela", ("součet",): "soucet", ("největší", "hodnota"): "nejvetsi",
           ("nejmenší", "hodnota"): "nejmensi", ("číslo",): "naCislo"}
 SMERY = {"polovina k sudé číslici": decimal.ROUND_HALF_EVEN, "polovina směrem od nuly": decimal.ROUND_HALF_UP, "useknutím k nule": decimal.ROUND_DOWN,
@@ -432,10 +432,10 @@ class Postup:
             q = Smycka(m[4], m[5] and _vyraz(m[5]), m[6] and _vyraz(m[6]), m[7] and _vyraz(m[7]))
             b.soucty[m[1]] = (m[2] and _vyraz(m[2]), "+" if m[3] == "součet" else "·", q, _vyraz(m[8]))
             return
-        m = re.fullmatch(rf"({_JMENO}) je na začátku (.+); (co se níže nezapíše, zůstane|zapisuje se postupně a čtou se už zapsané hodnoty)", r)
+        m = re.fullmatch(rf"({_JMENO}) je na začátku (.+); (co se níže nezapíše, zůstane|zapisuje se postupně a čtou se už zapsané hodnoty|další hodnoty se přidávají na konec)", r)
         if m:
             z = re.fullmatch(r"řada délky (.+), samé (.+)", m[2])
-            b.rady[m[1]] = (("rada_ze", _vyraz(z[1]), _vyraz(z[2])) if z else _vyraz(m[2]), m[3].startswith("zapisuje"))
+            b.rady[m[1]] = (("rada_ze", _vyraz(z[1]), _vyraz(z[2])) if z else _vyraz(m[2]), {"z": "postupně", "d": "přidává"}.get(m[3][0]))
             return
         m = re.fullmatch(rf"({_JMENO}) v roce rok = člen číslo (.+) \(počítáno od 0\) řady: (.+)", r)
         if m: self.vysledky[m[1]] = ("rada", _vyraz(m[2]), _vyraz(m[3])); return
@@ -585,7 +585,7 @@ class Pocitac:
             if p.pamet[klic] is Neprectu: raise Neprectu(f"{jm} závisí samo na sobě")
             return p.pamet[klic]
         b = p.blok
-        if jm in b.rady and b.rady[jm][1]: return self.postupna(jm, p)
+        if jm in b.rady and b.rady[jm][1] == "postupně": return self.postupna(jm, p)
         p.pamet[klic] = Neprectu
         try:
             if jm in b.hodnoty: ven = self.hodnota(b.hodnoty[jm], p)
@@ -594,7 +594,7 @@ class Pocitac:
                 ven = self.cele(self.h(q.od, p))
                 for i, _ in self.meze(p, q): ven = i + 1
             elif jm in b.soucty: ven = self.soucet(jm, p)
-            elif jm in b.kroky and b.kroky[jm][1] is not None and jm not in b.zacatky: ven = self.rada(jm, p)
+            elif jm in b.kroky and b.kroky[jm][1] is not None: ven = self.rada(jm, p)
             else: raise Neprectu(f"{jm} bez indexu nemá hodnotu")
         except BaseException:
             del p.pamet[klic]
@@ -617,9 +617,13 @@ class Pocitac:
         """Řada zapsaná po prvcích ve smyčce."""
         q, index, h = p.blok.kroky[jm]
         ven = list(self.h(p.blok.rady[jm][0], p)) if jm in p.blok.rady else []
+        for kde, x in p.blok.zacatky.get(jm, ()):
+            if self.cele(self.h(kde, p)) != len(ven): raise Neprectu(f"{jm}: prvky nejdou po řadě")
+            ven.append(self.hodnota(x, p))
+        pridava = jm not in p.blok.rady or p.blok.rady[jm][1] == "přidává"
         for _, k in self.meze(p, q):
             i = self.cele(self.h(index, k))
-            if jm not in p.blok.rady:
+            if pridava:
                 if i != len(ven): raise Neprectu(f"{jm}: prvky nejdou po řadě")
                 ven.append(self.hodnota(h, k))
             elif 0 <= i < len(ven): ven[i] = self.hodnota(h, k)
@@ -820,6 +824,10 @@ class Pocitac:
         if n == "cisloDne":
             try: return datetime.date(*x).toordinal()
             except ValueError: raise Odmitnout("neplatné datum") from None
+        if n in ("rokDne", "mesicDne", "denDne"):
+            try: d = datetime.date.fromordinal(x[0])
+            except (ValueError, OverflowError): raise Odmitnout("neplatné datum") from None
+            return {"rokDne": d.year, "mesicDne": d.month, "denDne": d.day}[n]
         if n == "dniVMesici":
             try: return calendar.monthrange(*x)[1]
             except (ValueError, IndexError): raise Odmitnout("neplatné datum") from None
@@ -990,6 +998,10 @@ class Text:
 
     @staticmethod
     def _kdy_skonci(t: str):
+        m = re.fullmatch(r"(.+) \(a zároveň (.+)\)", t)
+        if m:
+            jadro, cesta = Text._kdy_skonci(m[1]), _vyraz(m[2])
+            return lambda p: p.h(cesta, p.koren) and jadro(p)
         m = re.fullmatch(r"(.+) je menší než (−?[\d ]+) nebo větší než (−?[\d ]+) \(nevejde se do typu \w+\)", t)
         if m:
             x, od, do = _vyraz(m[1]), cislo(m[2]), cislo(m[3])
@@ -1044,7 +1056,7 @@ class Text:
         if druh == "rok" and co[0][0] != "prvek": raise Neprectu("výsledek v roce")
         rada, index = (co[0][1], co[0][2]) if druh == "rok" else (co[1], co[0])
         i = p.cele(p.h(index, m))
-        if rada[0] == "jmeno" and rada[1] in p.koren.blok.zacatky:
+        if rada[0] == "jmeno" and rada[1] in p.koren.blok.zacatky and rada[1] in p.koren.blok.kroky:
             try: return p.clen(rada[1], p.koren, i)
             except Odmitnout as e:
                 if str(e) == "index mimo řadu": raise KonecRady() from None

@@ -4,11 +4,13 @@ public static class Adapter
 {
     private static Sluzba? _s;
     private static clsStara? _stara;
+    private static Moderni? _moderni;
 
     public static void Inicializuj(string slozka)
     {
         _s = new Sluzba(new Sazebnik(slozka));
         _stara = new clsStara(slozka);
+        _moderni = new Moderni(new SazebnikZeSouboru(new Sazebnik(slozka)));
     }
 
     public static decimal Splatka(decimal castkaKc, int zpusob, bool kurak, int doba) =>
@@ -31,6 +33,11 @@ public static class Adapter
     public static decimal Novejsi(string tarif, int vek, decimal castkaKc, int den) => _stara!.Novejsi(tarif, vek, castkaKc, den);
     public static decimal BonusCelkem(string odpovedi, int roky, decimal vkladKc) => new Bonusy().Spocti(odpovedi, roky, vkladKc).Celkem;
     public static decimal[] BonusPoLetech(string odpovedi, int roky, decimal vkladKc) => new Bonusy().Spocti(odpovedi, roky, vkladKc).PoLetech;
+    public static decimal Pojistne(string kod, int vek, decimal castkaKc) => (decimal)_moderni!.PojistneAsync(kod, vek, castkaKc).GetAwaiter().GetResult();
+    public static decimal Alikvotni(DateTime od, DateOnly konec, decimal rocniKc) => _moderni!.Alikvotni(od, konec, rocniKc);
+    public static decimal Tarifni(string kod, int vek, int trida, decimal zakladKc) => _moderni!.Tarifni(kod, vek, trida, zakladKc);
+    public static decimal[] SporeniZustatky(decimal vkladKc, int mesicu, decimal urokProcent) => _moderni!.Sporeni(vkladKc, mesicu, urokProcent).Select(p => p.Zustatek).ToArray();
+    public static decimal[] SporeniUroky(decimal vkladKc, int mesicu, decimal urokProcent) => _moderni!.Sporeni(vkladKc, mesicu, urokProcent).Select(p => p.Urok).ToArray();
     public static decimal Vzacna(decimal castkaKc, int vek, int doba) => Resitelne.Vzacna(castkaKc, vek, doba);
     public static decimal Mrtva(decimal castkaKc, int vek) => Resitelne.Mrtva(castkaKc, vek);
     public static decimal Pamatuje(decimal x) => _stara!.Pamatuje(x);

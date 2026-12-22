@@ -385,7 +385,7 @@ class Beh:
         if n in ("min", "max"): return (min if n == "min" else max)(*x)
         if n == "abs": return abs(x[0])
         if n == "sgn": return (x[0] > 0) - (x[0] < 0)
-        if n in ("cesta", "rozdel", "vyrez", "cisloDne", "dniVMesici"): return z[n](*x)
+        if n in ("cesta", "rozdel", "vyrez", "cisloDne", "dniVMesici", "rokDne", "mesicDne", "denDne"): return z[n](*x)
         if n == "naCislo": return z["na_cislo"](x[0], t)
         if n in ("mocnina", "exp", "log", "sqrt"):
             if n != "mocnina" or Fraction(x[1]).denominator != 1: self.uplne = False

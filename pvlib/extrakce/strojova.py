@@ -21,7 +21,7 @@ from .aritmetika import Nejiste
 from .most import Most
 from .vykladac import Nepodporovano, Vykladac, je_rada
 from .vypocet import DataChyba, Vypocet
-from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, losuj, obory, prahy
+from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, losuj, obory, prahy
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
@@ -86,6 +86,11 @@ def _porovnej(v: Vyp, most: Most, data: Path, rozpocet: int = ROZPOCET):
     v.unese = unese
     vstupy = vstupy[:pocet]
     stare = [_ma_byt(h) for h in most.volej(v.metoda, vstupy)]
+    platne = [x for x, h in zip(vstupy, stare) if h is not None]
+    if platne and len(platne) * 2 < len(vstupy):        # platných je málo: část vzorku se nahradí obměnami platných
+        dil = pocet // 2
+        vstupy = vstupy[:pocet - dil] + kolem(ob, platne, nahoda, dil)
+        stare = [_ma_byt(h) for h in most.volej(v.metoda, vstupy)]
     zaklady = _ruzne([x for x, h in zip(vstupy, stare) if h is not None], m)
     if not zaklady: raise Chyba(f"{v.jmeno}: mezi {len(vstupy)} zkoušenými vstupy nebyl žádný platný; rozsahy vstupů se z kódu nepodařilo odhadnout.")
     kraje = hranice(m, ob, zaklady)
@@ -98,6 +103,7 @@ def _porovnej(v: Vyp, most: Most, data: Path, rozpocet: int = ROZPOCET):
     def zkus(puvod, x, h):
         for s in stroj.pokryto: s.clear()
         stroj.znamenka.clear()
+        stroj.pulky.clear()
         druh, ma = stroj.spocti(x)
         if (ma if druh == "hodnota" else None) != h:
             popis = ", ".join(f"{n} = {t}" for (n, _), t in zip(m.vstupy, x))
@@ -108,7 +114,7 @@ def _porovnej(v: Vyp, most: Most, data: Path, rozpocet: int = ROZPOCET):
         kryje = frozenset((j, c) for j, s in enumerate(stroj.pokryto) for c in s)
         znamenka = frozenset(stroj.znamenka)
         for j, c in kryje: celkem[j].add(c)
-        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "znamenka": znamenka, "druh": druh, "ok": True})
+        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "znamenka": znamenka, "pulky": frozenset(stroj.pulky), "druh": druh, "ok": True})
 
     for (puvod, x), h in zip(vstupy, stare): zkus(puvod, x, h)
     # větve, které náhoda nevyvolala, se zkusí najít cíleně
@@ -128,13 +134,12 @@ def _porovnej(v: Vyp, most: Most, data: Path, rozpocet: int = ROZPOCET):
     na_jednu, zbyva = max(60, min(400, unese // 10)), max(300, min(20_000, unese))
     for j in range(len(stroj.vztahy)):
         if zbyva <= 0: break
-        if (j, 0) in znama or not {(j, 1), (j, -1)} & znama: continue
+        if not {(j, 0), (j, 1), (j, -1)} & znama: continue
         okolni = [z["vstup"] for z in zaznamy if z["h"] is not None and any(k == j for k, _ in z["znamenka"])]
-        with stroj.jen_potrebne(): x = dohledej(stroj, "rovnost", j, ob, okolni[:: max(1, len(okolni) // 30)][:30], na_jednu)
-        zbyva -= na_jednu
-        if x is None: continue
-        zkus(None, x, _ma_byt(most.volej(v.metoda, [x])[0]))
-        znama |= zaznamy[-1]["znamenka"]
+        if not okolni: continue
+        with stroj.jen_potrebne(): blizke = k_rovnosti(stroj, j, ob, okolni[:: max(1, len(okolni) // 20)][:20], na_jednu)
+        zbyva -= na_jednu + len(blizke)
+        for x, h in zip(blizke, most.volej(v.metoda, blizke)): zkus(None, x, _ma_byt(h))
     for j, s in enumerate(celkem):
         for c in (True, False):
             if c not in s: v.nepokryte.append((stroj.vetve[j], c))
@@ -313,6 +318,21 @@ def _hlidej_pravidla(v: Vyp, vybrane: list[dict], platne: list[dict], odmitnute:
             if nalez is not None and all(nalez["vstup"] != y["vstup"] for y in vybrane): vybrane.append(nalez)
 
 
+def _soubory_v_kodu(strom: dict, zdroj: str) -> list[str]:
+    """Jména datových souborů napsaná v kódu třídy, která data načítá (jen nápověda pro člověka)."""
+    trida, ven = "M:" + zdroj.rsplit(".", 1)[0] + ".", []
+    for k in sorted(strom["metody"]):
+        if not k.startswith(trida) or "." in k[len(trida):].split("(")[0]: continue
+        fronta = [strom["metody"][k]["telo"]]
+        while fronta:
+            u = fronta.pop(0)
+            if isinstance(u, list): fronta += u
+            elif isinstance(u, dict):
+                if u.get("k") == "Konst" and isinstance(u.get("v"), str) and re.fullmatch(r"[^\n;|`]*\.(csv|txt|xml|json|dat|tab|xlsx?)", u["v"], re.I): ven.append(u["v"])
+                fronta += [x for x in u.values() if isinstance(x, (dict, list))]
+    return list(dict.fromkeys(ven))
+
+
 def _ukazka_souboru(cesta: Path) -> list[str]:
     try: radky = cesta.read_bytes().decode("utf-8-sig").splitlines()
     except (OSError, UnicodeDecodeError): return []
@@ -412,6 +432,7 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
             klice = _klice_dat(v, most)
             for jm, z in v.model.zdroje.items():
                 most.zdroje = v.model.zdroje
+                z["ze"] = _soubory_v_kodu(strom, jm)
                 z["ukazka"] = _ukazka_dat(z, jm, v.model, most, klice.get(jm, []), data)
             v.soubory = {}
             for e in _projdi_vse(v.model):

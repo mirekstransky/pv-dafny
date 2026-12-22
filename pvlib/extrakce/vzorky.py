@@ -70,8 +70,22 @@ def atomy(podm):
     return ven
 
 
+def _cisla_vetvi(e) -> list | None:
+    """Čísla, mezi kterými hodnota podle podmínek vybírá; None, když to nejsou jen čísla."""
+    while e.op == "def" or e.op == "prevod" and e.a[0].op in ("def", "kdyz"): e = e.a[0].vyraz if e.op == "def" else e.a[0]
+    if V.je_konst(e) and e.t in V.CISLA: return [e]
+    if e.op != "kdyz": return None
+    x, y = _cisla_vetvi(e.a[1]), _cisla_vetvi(e.a[2])
+    return None if x is None or y is None else x + [z for z in y if z not in x]
+
+
 def _rozvin_tabulky(at):
-    """hodnota ≥ Tabulka[i] → jedno porovnání pro každé číslo pevné tabulky."""
+    """hodnota ≥ Tabulka[i] nebo hodnota ≥ (5, když …; jinak 6) → jedno porovnání pro každé číslo."""
+    for strana in (1, 2):
+        listy = _cisla_vetvi(at.a[strana])
+        if listy and len(listy) > 1:
+            ven = [E("cmp", (at.a[0], *(y if i == strana else at.a[i] for i in (1, 2))), "bool") for y in listy[:25]]
+            return [z for x in ven for z in _rozvin_tabulky(x)]
     tab = next((x for x in _uzly(at) if x.op == "prvek" and x.a[0].op == "radaPrvku" and x.a[0].a and all(V.je_konst(y) for y in x.a[0].a)), None)
     if tab is None: return [at]
     ven = [V.nahrad(at, {tab: y}) for y in tab.a[0].a[:25]]
@@ -471,6 +485,66 @@ def dohledej(vypocet, vetev, vysledek, obory: list[Obor], zaklady: list[list[str
                 if lepsi is None: break
                 d, x = lepsi
     return None
+
+
+def k_rovnosti(vypocet, porovnani: int, obory: list[Obor], zaklady: list[list[str]], pokusu: int) -> list[list[str]]:
+    """Vstupy, při kterých jsou si obě strany porovnání rovny, nebo co nejblíž z obou stran."""
+    nej: dict = {}
+
+    def zmer(x):
+        nonlocal pokusu
+        pokusu -= 1
+        ds = vypocet.vzdalenosti(x, "rovnost", porovnani)
+        for d in ds:
+            s = (d > 0) - (d < 0)
+            if abs(d) != float("inf") and (s not in nej or abs(d) < nej[s][0]): nej[s] = (abs(d), x)
+        return ds
+
+    def posuny(x, d):
+        for j, o in enumerate(obory):
+            if o.t in V.CISLA:
+                h, horni = Fraction(x[j]), o.nahore if o.nahore_z_kodu else o.nahore * 30
+                skoky = [Fraction(math.floor(Fraction(abs(y)) / o.krok + k)) * o.krok for y in d[:4] if abs(y) < 1e12 for k in (0, 1)]
+                skoky += [k * o.krok for k in (1, 10, 100, 10_000)] + [(o.nahore - o.dole) / 7]
+                moznosti = [_zapis(o, h + z * s) for s in skoky for z in (1, -1) if o.dole <= h + z * s <= horni] + [_zapis(o, k) for k in o.vycet]
+            else: moznosti = o.hodnoty
+            for m in dict.fromkeys(moznosti):
+                if m != x[j]: yield [*x[:j], m, *x[j + 1:]]
+    poradi = sorted((abs(zmer(x)[0]), i) for i, x in enumerate(zaklady))
+    for _, i in poradi[:3]:
+        x = zaklady[i]
+        d = zmer(x)
+        while pokusu > 0 and 0 not in nej:
+            lepsi = None
+            for y in posuny(x, d):
+                if pokusu <= 0: break
+                d2 = zmer(y)
+                if abs(d2[0]) < abs((lepsi[0] if lepsi else d)[0]): lepsi = (d2, y)
+                if d2[0] == 0: break
+            if lepsi is None: break
+            d, x = lepsi
+    # nejbližší sousedé z obou stran a tatáž hranice s jiným textem nebo přepínačem (kde se projeví)
+    ven = [nej[s][1] for s in (0, -1, 1) if s in nej]
+    stred = ven[0] if ven else None
+    if stred is not None:
+        for y in posuny(stred, [0.0]):
+            if pokusu <= 0: break
+            zmer(y)
+        ven += [nej[s][1] for s in (0, -1, 1) if s in nej]
+        ven += [[*stred[:j], m, *stred[j + 1:]] for j, o in enumerate(obory) if o.t not in V.CISLA for m in (getattr(o, "zname", None) or o.hodnoty) if m != stred[j]]
+    return [list(t) for t in dict.fromkeys(tuple(x) for x in ven)]
+
+
+def kolem(obory: list[Obor], platne: list[list[str]], nahoda: Nahoda, pocet: int) -> list[list[str]]:
+    """Vstupy vzniklé z platných změnou jednoho až tří údajů (když je platných málo)."""
+    jine, ven = losuj(obory, nahoda, pocet), []
+    for x in jine:
+        y = list(nahoda.vyber(platne))
+        for _ in range(nahoda.cele(1, 3)):
+            j = nahoda.cele(0, len(obory) - 1)
+            y[j] = x[j]
+        ven.append(y)
+    return ven
 
 
 def prahy(model) -> list[tuple]:

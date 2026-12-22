@@ -498,7 +498,8 @@ class Specifikace:
         for jm, z in zdroje.items():
             kratke = jm.split(".")[-1]
             par = f"({'; '.join(z['parametry'])})" if z["parametry"] else ""
-            ven += [f"`{kratke}{par}`{self._vyznam(kratke)} – v kódu `{jm}`" + (f", {z['soubor']}, řádek {z['radek']}" if z["soubor"] else "") + ".", ""]
+            ven += [f"`{kratke}{par}`{self._vyznam(kratke)} – v kódu `{jm}`" + (f", {z['soubor']}, řádek {z['radek']}" if z["soubor"] else "") + "."
+                    + (f" Kód, který data načítá, čte {', '.join(f'`{s}`' for s in z['ze'])}." if z.get("ze") else " Odkud se data plní, z kódu třídy vidět není: doplň."), ""]
             ven += z.get("ukazka", [])
         for jm, t in soubory.items(): ven += [f"Soubor `{jm}`, který výpočet čte po řádcích.", ""] + t
         return ven

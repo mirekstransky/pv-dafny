@@ -6,6 +6,7 @@ import datetime
 import os
 import re
 from contextlib import contextmanager
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
@@ -127,7 +128,8 @@ class _Kod:
             return f"({self.g(a[1])} if {c} else {self.g(a[2])})"
         if o == "zaokr":
             if e not in self.zaokrouhleni: self.zaokrouhleni.append(e)
-            return f"zaokr({self.g(a[0])}, {a[1]}, Z[{self.zaokrouhleni.index(e)}], {t!r})"
+            i = self.zaokrouhleni.index(e)
+            return f"zaokr({self.g(a[0])}, {a[1]}, Z[{i}], {t!r}{f', {i}' if self.pokryti else ''})"
         if o == "prevod":
             z = a[0].t
             if t in CELE: return f"na_cele({self.g(a[0])}, {z!r})"
@@ -363,6 +365,7 @@ class Vypocet:
         self.rezimy = [e.a[2] for e in kod.zaokrouhleni]     # dá se přepnout a zkusit, co by udělal jiný směr
         self.vztahy, self.cela = kod.vztahy, kod.cela
         self.znamenka: set = set()          # (porovnání, −1/0/1), kterých běh dosáhl
+        self.pulky: set = set()             # zaokrouhlení, u kterých hodnota ležela přesně v půli
         self.vynucene: dict[int, bool] = {} # větev → výsledek podmínky, který se má předstírat
         self.vetve, self.pokryto = kod.vetve, [set() for _ in kod.vetve]
         pamet: dict = {}
@@ -426,7 +429,8 @@ class Vypocet:
             s = (x > y) - (x < y)
             self.znamenka.add((j, s))
             if self.cil is not None and self.cil == ("rovnost", j):
-                d = abs(float(x) - float(y))
+                d = float(x) - float(y)
+                if s and not d: d = s * 1e-12        # rozdíl pod rozlišením float
                 if d not in self.dalky and len(self.dalky) < 400: self.dalky.append(d)
             op = self.vztahy[j]
             return s < 0 if op == "<" else s <= 0 if op == "<=" else s > 0 if op == ">" else s >= 0 if op == ">=" else s == 0 if op == "==" else s != 0
@@ -476,6 +480,14 @@ class Vypocet:
                   "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici}
         for n in ("plus", "minus", "krat", "mocni", "preved", "na_cele", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
+        if pokryti:
+            def zaokr_sledovane(x, mist, zpusob, t, i, _z=A.zaokr):
+                h = _z(x, mist, zpusob, t)
+                if i not in self.pulky:
+                    d = x - h if isinstance(x, Decimal) and isinstance(h, Decimal) else Fraction(x) - Fraction(h)
+                    if d and abs(Fraction(d)) * 2 * 10 ** mist == 1: self.pulky.add(i)
+                return h
+            jmenny["zaokr"] = zaokr_sledovane
         self.cisla = jmenny["K"]
         exec(compile(self.zdroj, f"<model {rezim}>", "exec"), jmenny)
         self._f = jmenny["vypocet"]
@@ -516,12 +528,12 @@ class Vypocet:
 
     def vzdalenosti(self, vstupy: list[str], vetev, vysledek) -> list[float]:
         """Jak daleko byla podmínka větve pokaždé, když na ni výpočet narazil, od žádaného výsledku (vzestupně).
-        Pro vetev = "rovnost" jak daleko od sebe byly obě strany porovnání číslo `vysledek`."""
+        Pro vetev = "rovnost" rozdíl obou stran porovnání číslo `vysledek` (se znaménkem, od nejmenšího)."""
         self.cil, self.dalky = (vetev, vysledek), []
         try:
             druh, _ = self.spocti(vstupy)
             staci = druh == "hodnota" or vetev == "rovnost" and druh == "odmitnuto"
-            return sorted(self.dalky) if staci and self.dalky else [float("inf")]
+            return sorted(self.dalky, key=abs) if staci and self.dalky else [float("inf")]
         finally: self.cil = None
 
     def spocti(self, vstupy: list[str]):

@@ -505,7 +505,7 @@ class Vykladac:
     def _definuj(self, n, h, tok, radek):
         """Složitější hodnota přiřazená do proměnné nebo pole dostane jméno (definici)."""
         if h.op in ("vyber", "mapa") or h.op == "prvek" and h.a[0].op == "vyber" \
-                or h.op in ("+", "-", "*", "/", "%", "kdyz", "zaokr", "fce", "neg", "prevod", "volani", "agreg") and h.t in V.CISLA \
+                or h.op in ("+", "-", "*", "/", "%", "kdyz", "zaokr", "fce", "neg", "prevod", "volani", "agreg") and (h.t in V.CISLA or h.t == "string" and h.op == "kdyz") \
                 and not (h.t in CELE and h.op in "+-" and V.je_konst(h.a[1])):   # i + 1 jméno nepotřebuje
             d = Definice(n.split("@")[0], h, self.rozsah, radek)
             d.cesta, d.soubor = self._plna_cesta(tok), self.soubor
@@ -537,7 +537,7 @@ class Vykladac:
         spojena = lambda e, n: e.op == "def" and getattr(e.a[0], "spojena", False) and e.a[0].jmeno == n and e.a[0].poradi > zacatek
         for n, h in t.env.items():
             x, y = t1.env.get(n), t2.env.get(n)
-            if h is None or h.op != "kdyz" or h.t not in V.CISLA or x is None or y is None or x is y or n.startswith(("par:", "$")): continue
+            if h is None or h.op != "kdyz" or h.t not in V.CISLA | {"string"} or x is None or y is None or x is y or n.startswith(("par:", "$")): continue
             rozvin = lambda e: e.a[0].vyraz if spojena(e, n.split("@")[0]) else e
             self._priprav(n, kdyz(c, rozvin(x), rozvin(y)), t, radek)
             if t.env[n].op == "def": t.env[n].a[0].spojena = True
@@ -545,7 +545,7 @@ class Vykladac:
             a, b = t1.heap.get(o), t2.heap.get(o)
             if a is None or b is None: continue
             for n, h in pole.items():
-                if not isinstance(h, E) or h.op != "kdyz" or h.t not in V.CISLA or a[n] is b[n]: continue
+                if not isinstance(h, E) or h.op != "kdyz" or h.t not in V.CISLA | {"string"} or a[n] is b[n]: continue
                 rozvin = lambda e: e.a[0].vyraz if spojena(e, n) else e
                 pole[n] = self._definuj(n, kdyz(c, rozvin(a[n]), rozvin(b[n])), t, radek)
                 if pole[n].op == "def": pole[n].a[0].spojena = True

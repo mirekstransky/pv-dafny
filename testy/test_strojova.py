@@ -15,7 +15,7 @@ KOREN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOREN))
 
 from pvlib import Chyba                                             # noqa: E402
-from pvlib.extrakce import preklad, prikaz, resic, strojova, vykladac, zapis               # noqa: E402
+from pvlib.extrakce import mereni, preklad, prikaz, resic, strojova, vykladac, zapis               # noqa: E402
 from pvlib.retezec import najdi                                     # noqa: E402
 
 VZORKY = KOREN / "testy" / "strojova" / "Vzorky"
@@ -53,6 +53,22 @@ class NastaveniProjektu(unittest.TestCase):
             r = self.rozeber(v)
             self.assertIn("přeteče", next(n["text"] for n in r.nalezy if n["druh"] == "preteceni"))
             self.assertGreater(len(r.vypocty[0].rozdily_presnosti), 100)
+
+
+class Mereni(unittest.TestCase):
+    """Příkaz `zmer`: cizí kód jen přečte a souhrn neprozradí jména ani kód."""
+    def test_souhrn_ma_jen_pocty(self):
+        pred = {c: c.stat().st_mtime_ns for c in VZORKY.rglob("*") if c.is_file()}
+        self.assertEqual(mereni.prikaz_zmer(KOREN, [str(VZORKY.parent)]), 0)
+        self.assertEqual(pred, {c: c.stat().st_mtime_ns for c in VZORKY.rglob("*") if c.is_file()})
+        metody = mereni._tabulka(KOREN / "build" / "mereni" / "methods.csv")
+        souhrn = (KOREN / "build" / "mereni" / "souhrn.md").read_text(encoding="utf-8")
+        self.assertGreater(len(metody), 5)
+        self.assertIn("| počítají v decimal |", souhrn)
+        for m in metody: self.assertNotIn(m["name"], souhrn)
+
+    def test_slozka_ktera_neni(self):
+        with self.assertRaises(Chyba): mereni.prikaz_zmer(KOREN, ["/tahle/slozka/neni"])
 
 
 class StrojovaExtrakce(unittest.TestCase):

@@ -70,6 +70,7 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
 {
     private SemanticModel _model = null!;
     private string? _metoda;
+    private int? _uvnitr;                 // větev, ve které zrovna jsme
 
     public int Pocet { get; private set; }
 
@@ -92,10 +93,19 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
             _ => null,
         };
         if (m is null) return base.Visit(uzel);
-        var puvodni = _metoda;
-        _metoda = Zapisovac.Klic(m);
+        var (puvodni, uvnitr) = (_metoda, _uvnitr);
+        (_metoda, _uvnitr) = (Zapisovac.Klic(m), null);
         var ven = base.Visit(uzel);
-        _metoda = puvodni;
+        (_metoda, _uvnitr) = (puvodni, uvnitr);
+        return ven;
+    }
+
+    private T Uvnitr<T>(int cislo, T uzel) where T : SyntaxNode
+    {
+        var puvodni = _uvnitr;
+        _uvnitr = cislo;
+        var ven = (T)Visit(uzel)!;
+        _uvnitr = puvodni;
         return ven;
     }
 
@@ -109,12 +119,14 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
 
     // -- větve ----------------------------------------------------------------------------
 
-    private int Bod(SyntaxNode kde, string popis)
+    // „strana“: kterou větev podmínky bod znamená; spolu s místem v souboru se podle ní najde táž větev ve výkladu
+    private int Bod(SyntaxNode kde, string popis, bool strana = true)
     {
         body.Add(new JsonObject
         {
             ["projekt"] = projekt, ["cislo"] = Pocet, ["soubor"] = Strom.Cesta(koren, kde.SyntaxTree.FilePath),
             ["radek"] = kde.GetLocation().GetLineSpan().StartLinePosition.Line + 1, ["popis"] = popis, ["metoda"] = _metoda,
+            ["poz"] = kde.SpanStart, ["strana"] = strana, ["uvnitr"] = _uvnitr,
         });
         return Pocet++;
     }
@@ -126,7 +138,7 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
         return InvocationExpression(ParseExpression($"global::{trida}.Z"), ArgumentList(SeparatedList(arg)));
     }
 
-    private StatementSyntax Telo(StatementSyntax puvodni, int cislo) => Block(ExpressionStatement(Zasah(cislo)), (StatementSyntax)Visit(puvodni)!);
+    private StatementSyntax Telo(StatementSyntax puvodni, int cislo) => Block(ExpressionStatement(Zasah(cislo)), Uvnitr(cislo, puvodni));
 
     private static string Kratce(SyntaxNode n)
     {
@@ -136,7 +148,7 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
 
     public override SyntaxNode? VisitIfStatement(IfStatementSyntax n)
     {
-        int ano = Bod(n, $"platí {Kratce(n.Condition)}"), ne = Bod(n, $"neplatí {Kratce(n.Condition)}");
+        int ano = Bod(n, $"platí {Kratce(n.Condition)}"), ne = Bod(n, $"neplatí {Kratce(n.Condition)}", false);
         var jinak = n.Else is null ? Block(ExpressionStatement(Zasah(ne))) : Telo(n.Else.Statement, ne);
         return n.WithCondition((ExpressionSyntax)Visit(n.Condition)!).WithStatement(Telo(n.Statement, ano)).WithElse(ElseClause(jinak));
     }
@@ -162,14 +174,14 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
     public override SyntaxNode? VisitSwitchSection(SwitchSectionSyntax n)
     {
         var cislo = Bod(n, Kratce(n.Labels[0]).TrimEnd(':'));
-        var s = (SwitchSectionSyntax)base.VisitSwitchSection(n)!;
-        return s.WithStatements(s.Statements.Insert(0, ExpressionStatement(Zasah(cislo))));
+        var telo = n.Statements.Select(p => Uvnitr(cislo, p));
+        return n.WithLabels(List(n.Labels.Select(l => (SwitchLabelSyntax)Visit(l)!))).WithStatements(List(telo.Prepend(ExpressionStatement(Zasah(cislo)))));
     }
 
     public override SyntaxNode? VisitSwitchExpressionArm(SwitchExpressionArmSyntax n)
     {
         var cislo = Bod(n, $"větev {Kratce(n.Pattern)}");
-        var s = (SwitchExpressionArmSyntax)base.VisitSwitchExpressionArm(n)!;
+        var s = n.WithPattern((PatternSyntax)Visit(n.Pattern)!).WithWhenClause((WhenClauseSyntax?)Visit(n.WhenClause)).WithExpression(Uvnitr(cislo, n.Expression));
         ExpressionSyntax kdyz = s.WhenClause is null ? Zasah(cislo)
             : BinaryExpression(SyntaxKind.LogicalAndExpression, ParenthesizedExpression(s.WhenClause.Condition), Zasah(cislo));
         return s.WithWhenClause(WhenClause(Token(SyntaxKind.WhenKeyword).WithTrailingTrivia(Space).WithLeadingTrivia(Space), kdyz)
@@ -181,8 +193,8 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
         // proměnná zavedená v podmínce (x is int y, out var y) by se za voláním počítadla ztratila
         if (n.Condition.DescendantNodesAndSelf().Any(x => x is SingleVariableDesignationSyntax)) return base.VisitConditionalExpression(n);
         var ano = Bod(n, $"platí {Kratce(n.Condition)}");
-        Bod(n, $"neplatí {Kratce(n.Condition)}");
-        var s = (ConditionalExpressionSyntax)base.VisitConditionalExpression(n)!;
-        return s.WithCondition(Zasah(ano, s.Condition).WithTrailingTrivia(Space));
+        var ne = Bod(n, $"neplatí {Kratce(n.Condition)}", false);
+        return n.WithCondition(Zasah(ano, (ExpressionSyntax)Visit(n.Condition)!).WithTrailingTrivia(Space))
+            .WithWhenTrue(Uvnitr(ano, n.WhenTrue)).WithWhenFalse(Uvnitr(ne, n.WhenFalse));
     }
 }

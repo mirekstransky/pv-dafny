@@ -14,6 +14,8 @@ Rozpočet je v krocích řešiče, ne v čase, aby vyšlo pokaždé totéž.
 """
 from __future__ import annotations
 
+import itertools
+import math
 import os
 import re
 import shutil
@@ -25,6 +27,7 @@ from .. import Chyba
 from . import vyrazy as V
 from .aritmetika import Selhani, celedel
 from .vypocet import DataChyba, _malicke
+from .vykladac import Funkce, Rozsah, Smycka, Stav
 from .vyrazy import CELE, NECELE
 
 KROKU = 400_000                 # rozpočet řešiče na jednu otázku
@@ -44,6 +47,23 @@ def najdi_z3() -> str:
                 if nalez: return str(nalez[0])
     raise Chyba("Nenašel jsem řešič Z3 4.12.1. Je součástí Dafny (složka z3/bin vedle programu dafny).\n"
                 "  Když je jinde, zadej jeho cestu do proměnné prostředí PV_Z3.")
+
+
+KROK_SMYCKY = 1000              # od tohohle čísla výš jsou neznámé pořadím kroku smyčky, ne vstupem
+TEXTU_SPLNI = 8                 # pro kolik kombinací textů se hledá vstup, který podmínku splní
+TEXTU_DUKAZ = 200               # nejvíc různých textů, pro které se důkaz zkouší
+
+
+def vsude(e):
+    """Výraz a všechno, z čeho se počítá, i přes pojmenované hodnoty."""
+    fronta, videno = [e], set()
+    while fronta:
+        x = fronta.pop()
+        if x.id in videno: continue
+        videno.add(x.id)
+        yield x
+        if x.op == "def": fronta.append(x.a[0].vyraz)
+        fronta += V.deti(x)
 
 
 class Vynech(Exception):
@@ -84,7 +104,7 @@ def _aspon(casti) -> str:
 class Beh:
     """Jeden průchod modelem podél vzoru. Pamatuje si, kde a za jaké podmínky se co vyhodnotilo."""
 
-    def __init__(self, model, zlomky, vstup: list[str]):
+    def __init__(self, model, zlomky, vstup: list[str], jen=None):
         self.model, self.zlomky, self.vstup = model, zlomky._jmenny, vstup
         self.radky: dict[str, tuple[str, str, tuple]] = {}       # jméno → (druh, výraz, na čem závisí)
         self.nutne: list[str] = []                               # co se zafixovalo podle vzoru
@@ -105,11 +125,37 @@ class Beh:
             else: raise Nezvladnu(t)
             self.vstupy.append((i, n, t, h))
         self.odmitnuti = []
+        if jen is not None:                                      # stačí podmínky (musí platit všechny), zbytek výpočtu ne
+            self.podminka = self._soucasne(jen, ctx)
+            return
         for u in model.odmitnuti:
             c = self.bool_(self.h(u.podm, ctx))
             self.odmitnuti.append(c)
             self.cesta = (*self.cesta, self._ne(c))           # další podmínka se zkouší, jen když předchozí neplatí
         self.vysledky = [self.h(e, ctx) for e, _ in model.vysledky]
+
+    def _soucasne(self, podminky: list, ctx: dict) -> str:
+        """Podmínky, které platí najednou. Tu, kterou řešiči zapsat nejde, vynechá: nedosažitelnost se tím dokazuje jen hůř."""
+        smycky = {id(x.a[0]): x.a[0] for p in podminky for x in vsude(p) if x.op == "prom"}
+        for i, q in enumerate(sorted(smycky.values(), key=lambda q: q.poradi)):       # pořadí kroku smyčky je další neznámá
+            krok = ctx[id(q)] = T(f"x{KROK_SMYCKY + i}", "Int", 0)
+            self.vstupy.append((KROK_SMYCKY + i, krok.s, "int", "0"))
+            konec = q.konec.a[1] if q.konec is not None and q.konec.op == "mez" else q.konec          # mez(od, x) = větší z nich
+            for mez, vztah in ((q.od, "<="), (konec, ">")):
+                if mez is not None and (m := self._zkus(mez, ctx)) is not None: self.nutne.append(f"({vztah} {self.s(m, 'Int')} {krok.s})")
+        casti = [self._zkus(p, ctx) for p in podminky]
+        return _spolu(*(self.s(c) for c in casti if c is not None))
+
+    def _zkus(self, e, ctx):
+        """Hodnota, nebo None, když ji řešiči nejde zapsat úplně přesně."""
+        nutne, self.uplne = len(self.nutne), True
+        try: h = self.h(e, ctx)
+        except (Nezvladnu, Vynech, RecursionError, TypeError, KeyError, AttributeError, IndexError, ValueError): h = None
+        if self.uplne and h is not None: return h
+        del self.nutne[nutne:]
+        self.pamet.clear()
+        self.uplne = True
+        return None
 
     # -- stavební kameny ---------------------------------------------------------------
 
@@ -636,6 +682,7 @@ class Resic:
     def __init__(self, z3: str, model, zlomky, obory):
         self.z3, self.model, self.zlomky, self.obory = z3, model, zlomky, obory
         self.behy: dict = {}
+        self.dokazane: dict[int, bool] = {}   # podmínka → dokázáno, že ji nesplní žádný vstup
         self.nevi = 0                     # kolikrát odpověď nenašel
 
     def beh(self, vzor: list[str]) -> Beh | None:
@@ -644,6 +691,54 @@ class Resic:
             try: self.behy[k] = Beh(self.model, self.zlomky, vzor)
             except (Nezvladnu, Vynech, RecursionError, TypeError, KeyError, AttributeError, IndexError, ValueError): self.behy[k] = None
         return self.behy[k]
+
+    @staticmethod
+    def uzavri(podm):
+        """Počítadla smyček vyjádří pořadím kroku."""
+        for _ in range(5):
+            nova = podm
+            for q in {id(x.a[0]): x.a[0] for x in vsude(podm) if x.op == "prom"}.values(): nova = V.nahrad(nova, getattr(q, "vzavrene", {}))
+            if nova is podm: break
+            podm = nova
+        return podm
+
+    def splni(self, podm, vzory: list[list[str]]):
+        """Vstupy, které by podmínku mohly splnit (řešiči se nevěří, volající je musí vyzkoušet)."""
+        casti = list(podm.a) if podm.op == "a" else [podm]
+        texty = [i for i, (_, t) in enumerate(self.model.vstupy) if t == "string"]
+        for vzor in list({tuple(x[i] for i in texty): x for x in reversed(vzory)}.values())[:TEXTU_SPLNI]:
+            if self.nevi >= NEVI: return
+            try: b = Beh(self.model, self.zlomky, vzor, casti)
+            except (Nezvladnu, ValueError): return
+            if b.podminka == "false": continue
+            for siroke in (False, True):
+                h = self._zeptej(b.otazka(b.podminka, self._meze(b, siroke, None)))
+                if isinstance(h, dict): yield self._vstup(b, h)
+                if h != "ne": break
+
+    def nenastane(self, podm, vzory: list[list[str]]) -> bool:
+        """Dokáže, že podmínka neplatí pro žádný vstup (ani pro neplatný). False = neví, nebo platit může.
+        `vzory` jsou vyzkoušené vstupy: texty se z nich vezmou ve všech kombinacích, čísla jsou neznámá."""
+        if podm.id not in self.dokazane: self.dokazane[podm.id] = self._nenastane(podm, vzory)
+        return self.dokazane[podm.id]
+
+    def _nenastane(self, podm, vzory) -> bool:
+        podm = self.uzavri(podm)
+        casti = [p for p in (podm.a if podm.op == "a" else (podm,)) if not any(x.op in ("par", "stary") for x in vsude(p))]
+        jmena = {x.a[0] for p in casti for x in vsude(p) if x.op == "vstup"}
+        if any(x.op != "def" and any(isinstance(y, (Rozsah, Smycka, Stav, Funkce)) for y in x.a) for p in casti for x in vsude(p)):
+            jmena = {n for n, _ in self.model.vstupy}            # hodnota ze smyčky nebo funkce může záviset na čemkoli
+        texty = [i for i, (n, t) in enumerate(self.model.vstupy) if t == "string" and n in jmena]
+        hodnoty = [list(dict.fromkeys(x[i] for x in vzory)) for i in texty]
+        if math.prod(map(len, hodnoty)) > TEXTU_DUKAZ: return False
+        for kombinace in itertools.product(*hodnoty):            # i ty, které se zrovna nezkusily
+            vzor = list(vzory[0])
+            for i, h in zip(texty, kombinace): vzor[i] = h
+            try: b = Beh(self.model, self.zlomky, vzor, casti)
+            except (Nezvladnu, ValueError): return False         # vstup, který řešič nezná
+            if b.podminka == "false": continue
+            if b.podminka == "true" or self._zeptej(b.otazka(b.podminka, self._meze(b, True, None))) != "ne": return False
+        return True
 
     def _zeptej(self, zadani: str):
         """„ne“ (dokázaně žádný vstup), None (neví), nebo hodnoty vstupů."""
@@ -660,7 +755,9 @@ class Resic:
         """`velke`: vstupy, které kód shora nehlídá, smějí být až milion (částky miliarda)."""
         ven = []
         for i, n, t, h in b.vstupy:
-            if volne is not None and n not in volne:
+            if i >= KROK_SMYCKY:                                 # není to vstup, ale pořadí kroku smyčky
+                ven.append(f"(<= (- 2147483648) x{i} 2147483647)" if siroke else f"(<= 0 x{i} 1000)")
+            elif volne is not None and n not in volne:
                 ven.append((f"x{i}" if h == "true" else f"(not x{i})") if t == "bool" else f"(= x{i} {_lit(_na_celou(self.obory[i], h), 'Int')})")
             elif t in CELE and siroke: ven.append(f"(<= {_lit(V.MEZE[t][0], 'Int')} x{i} {_lit(V.MEZE[t][1], 'Int')})")
             elif t in V.CISLA and not siroke:
@@ -672,7 +769,7 @@ class Resic:
     def _vstup(self, b: Beh, h: dict) -> list[str]:
         ven = list(b.vstup)
         for i, _, t, _ in b.vstupy:
-            if i not in h: continue
+            if i not in h or i >= KROK_SMYCKY: continue
             if t == "bool" or t in CELE: ven[i] = str(h[i])
             else:
                 z, c = "-" if h[i] < 0 else "", abs(h[i])

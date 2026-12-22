@@ -473,10 +473,19 @@ def _dopln_meze(o: Obor):
     if o.nahore < o.dole: o.nahore = o.dole
 
 
+CHUDY = 5                 # hodnota textu s méně platnými vstupy se hledá cíleně
+KRATKY = 3000             # nejvíc kroků smyček v jednom pokusu při cíleném hledání
+CHUDYCH = 12              # nejvíc kolik hodnot jednoho vstupu
+
+
 # -- losování -----------------------------------------------------------------------------
 
-def _zapis(o: Obor, h) -> str:
-    if o.t in CELE: return str(int(h))
+def _zapis(o: Obor, h) -> str: return na_text(h, o.t)
+
+
+def na_text(h, t: str) -> str:
+    """Číslo v zápisu, ve kterém ho dostane starý kód."""
+    if t in CELE: return str(int(h))
     c = Fraction(h) / Fraction(1, 100)
     c = math.floor(c + Fraction(1, 2))
     z = "-" if c < 0 else ""
@@ -615,6 +624,20 @@ def _posuny(obory: list[Obor], x: list[str], d):
         yield from (n[i] for n in navrhy if i < len(n))
 
 
+def _setrvacne(obory: list[Obor], stary: list[str], novy: list[str]):
+    """Když změna jednoho čísla pomohla, zkouší se stejným směrem dvojnásobná, čtyřnásobná…"""
+    j = next(j for j, (a, b) in enumerate(zip(stary, novy)) if a != b)
+    o = obory[j]
+    if o.t not in V.CISLA: return
+    h, krok = Fraction(novy[j]), Fraction(novy[j]) - Fraction(stary[j])
+    horni = o.nahore if o.nahore_z_kodu else o.nahore * 30
+    while True:
+        krok *= 2
+        h += krok
+        if not o.dole <= h <= horni: return
+        yield [*novy[:j], _zapis(o, h), *novy[j + 1:]]
+
+
 def dohledej(vypocet, vetev, vysledek, obory: list[Obor], zaklady: list[list[str]], kroku: int) -> list[str] | None:
     """Cílené hledání vstupu, který vyvolá nevyzkoušenou větev: po jednom vstupu se blíží k její podmínce."""
     # Podmínka se může vyhodnotit víckrát (v každém kroku smyčky). „Těsně vedle“ (rovnost místo ostré nerovnosti)
@@ -638,13 +661,20 @@ def dohledej(vypocet, vetev, vysledek, obory: list[Obor], zaklady: list[list[str
                         lepsi = (d2, y)
                         if metrika(d2) < 0.6 * metrika(d): break      # znatelné přiblížení se bere hned
                 if lepsi is None: break
+                for y in _setrvacne(obory, x, lepsi[1]):
+                    if not meze.dal(): break
+                    d2 = vypocet.vzdalenosti(y, vetev, vysledek)
+                    if d2[0] == 0: return y
+                    if metrika(d2) >= metrika(lepsi[0]): break
+                    lepsi = d2, y
                 d, x = lepsi
     return None
 
 
-def najdi_platne(vypocet, obory: list[Obor], zacatky: list[list[str]], kroku: int, kolik: int = 12) -> list[list[str]]:
-    """Když náhoda platný vstup nenašla: po jednom údaji se vstup posouvá, dokud ho neodmítají čím dál pozdější podmínky a nakonec žádná."""
-    ven, meze = [], _Meze(vypocet, kroku, 40_000)
+def najdi_platne(vypocet, obory: list[Obor], zacatky: list[list[str]], kroku: int, kolik: int = 12, pevny: int | None = None, pokusu: int = 40_000) -> list[list[str]]:
+    """Když náhoda platný vstup nenašla: po jednom údaji se vstup posouvá, dokud ho neodmítají čím dál pozdější podmínky a nakonec žádná.
+    `pevny`: údaj, který se měnit nesmí."""
+    ven, meze = [], _Meze(vypocet, kroku, pokusu)
     zmerene = sorted(((vypocet.jak_daleko(x), i) for i, x in enumerate(zacatky)), key=lambda z: (-z[0][0], z[0][1], z[1]))
     for skore, i in zmerene:
         if len(ven) >= kolik or not meze.dal(): break
@@ -653,6 +683,7 @@ def najdi_platne(vypocet, obory: list[Obor], zacatky: list[list[str]], kroku: in
             if skore[0] == konec: break
             lepsi = None
             for y in _posuny(obory, x, (skore[1],)):
+                if pevny is not None and y[pevny] != x[pevny]: continue
                 if not meze.dal(): break
                 s = vypocet.jak_daleko(y)
                 if (-s[0], s[1]) < (-(lepsi or (skore,))[0][0], (lepsi or (skore,))[0][1]):
@@ -661,6 +692,31 @@ def najdi_platne(vypocet, obory: list[Obor], zacatky: list[list[str]], kroku: in
             if lepsi is None: break
             skore, x = lepsi
         if skore[0] == konec and x not in ven: ven.append(x)
+    return ven
+
+
+def chudi(vypocet, obory: list[Obor], vstupy: list[list[str]], platne: list[list[str]], kroku: int) -> list[list[str]]:
+    """Každá hodnota textového vstupu (druh změny, tarif) má mít aspoň pár platných vstupů: význam ostatních údajů na ní
+    může záviset (nová hodnota je jednou částka, jindy počet let). Kde jich náhoda našla málo, hledá se cíleně."""
+    hodnoty = []
+    for i, (_, t) in enumerate(vypocet.model.vstupy):
+        if t != "string": continue
+        platnych = {}
+        for x in platne: platnych[x[i]] = platnych.get(x[i], 0) + 1
+        ruzne = [h for h in dict.fromkeys(x[i] for x in vstupy) if platnych.get(h, 0) < CHUDY]
+        hodnoty += [(i, h) for h in ruzne[:CHUDYCH]]
+    with vypocet.jen_kratke(KRATKY): return _chudi(vypocet, obory, vstupy, hodnoty, kroku)
+
+
+def _chudi(vypocet, obory, vstupy, hodnoty, kroku):
+    ven, nadejne = [], []
+    for poradi, (i, h) in enumerate(hodnoty):
+        zacatky = [x for x in vstupy if x[i] == h][:60]
+        mery = {vypocet.jak_daleko(x) for x in zacatky}
+        # neznámý kód odmítne vždycky tatáž podmínka, ať jsou čísla jakákoli: hledat nemá cenu
+        if len(mery) > 1: nadejne.append((max(m[0] for m in mery), -poradi, i, zacatky))
+    for zbyva, (_, _, i, zacatky) in zip(range(len(nadejne), 0, -1), sorted(nadejne, reverse=True)):
+        ven += [x for x in najdi_platne(vypocet, obory, zacatky, kroku // zbyva, 6, i, 60_000 // zbyva) if x not in ven]
     return ven
 
 

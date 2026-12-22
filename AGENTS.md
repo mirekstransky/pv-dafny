@@ -17,6 +17,7 @@ se výpočet celé smlouvy ani řetězení metod.
 | „diagnostikuj tiket …“ | jen `docs/oprava-chyby.md`; žádný soubor neměníš |
 | „Program (stroj, žádná AI) převádí starý výpočet … Přepiš to místo jednodušeji“ | jen to zadání; měníš jen složku `extrakce/NN-nazev-prepis/` |
 | „Doplň jen soubor `extrakce/NN-nazev-popis.toml`“ | jen to zadání; měníš jen ten soubor |
+| „Program (stroj, žádná AI) převedl starý výpočet … najdi vstupy“ | jen to zadání; měníš jen `extrakce/NN-nazev-vstupy.csv` |
 
 Zbytek tohoto souboru platí pro první dva řádky.
 

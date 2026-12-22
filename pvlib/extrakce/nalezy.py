@@ -165,10 +165,11 @@ def najdi(vypocty, strom, pouzite: set, pokryti=None) -> list[dict]:
             pridej("nevyzkousene", "", f"Podmínka `{t}`{_ve_funkci(c)} na zkoušených vstupech nikdy {'neplatila' if chybi else 'nepřestala platit'} "
                                        + ("(cíleně se už nehledala, výpočet je na to pomalý)" if (c.id, chybi) in v.nehledane else "a nepomohlo ani cílené hledání")
                                        + ". Větev je buď nedosažitelná, nebo vzácná; model se v ní s kódem neporovnal a příklad pro ni chybí.")
-    if pokryti and pokryti[1] and not any(n["druh"] in ("nevyzkousene", "mrtva-vetev") for n in ven):      # model si myslí, že prošel všechno
-        prvni = pokryti[1][0]
+    nejiste = [b for b in pokryti[1] if not b.get("duvod")] if pokryti else []
+    if nejiste and not any(n["druh"] in ("nevyzkousene", "mrtva-vetev") for n in ven):      # model si myslí, že prošel všechno
+        prvni = nejiste[0]
         pridej("nevyzkousene", f"{prvni['soubor']}, řádek {prvni['radek']}", f"Větev původního kódu ({prvni['popis']}) se při zkoušení ani jednou nespustila"
-               + (f" a s ní další {len(pokryti[1]) - 1}" if len(pokryti[1]) > 1 else "") + "; model o ní neví. Přečti si ji, seznam je výš.")
+               + (f" a s ní další {len(nejiste) - 1}" if len(nejiste) > 1 else "") + "; model o ní neví. Přečti si ji, seznam je výš.")
     # 5. pády místo odmítnutí
     for v in vypocty:
         for t in v.pady_nalez: pridej("pad", "", t)

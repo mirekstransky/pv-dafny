@@ -207,6 +207,8 @@ class Vykladac:
         self.automaticke: dict = {}
         self.misto = None, None                # poslední příkaz, kam se výklad dostal (pro hlášku)
         self.vylozeno: dict = {}               # volání z adaptéru, která už výklad provedl
+        self.drivejsi: list = []               # pro každou rozpracovanou metodu: vstup neodmítla žádná dřívější kontrola volajícího
+        self.body: dict = {}                   # (soubor, místo, strana větve) → podmínky, za kterých se do větve dá dojít
 
     # -- vstup --------------------------------------------------------------
 
@@ -373,11 +375,13 @@ class Vykladac:
         soubor, self.soubor = getattr(self, "soubor", None), m["soubor"]
         cesta = tok.cesta
         self.ramce.append(self._plna_cesta(tok, puvodni))
+        self.drivejsi.append(_neodmitnuto(puvodni))
         tok = tok.kopie(ANO)
         telo = m["telo"]
         if telo is None: raise Nepodporovano(f"metoda {m['jmeno']} nemá tělo", m["radek"], m["soubor"])
         konec = self._prikaz(telo, tok) if telo["k"] in ("Blok",) else self._vyraz_telo(telo, tok)
         self.ramce.pop()
+        self.drivejsi.pop()
         moje, self.udalosti = self.udalosti, puvodni
         drive, navraty = [], []
         for u in moje:
@@ -461,8 +465,9 @@ class Vykladac:
             f.parametry.append((p["n"], t))
             f.rozsah.parametry = [n for n, _ in f.parametry]
             env["par:" + p["n"]] = e
-        zaloha = (self.rozsah, self.udalosti, dict(self.model.zdroje), self.ramce)
-        self.rozsah, self.udalosti, self.ramce = f.rozsah, [], []
+        zaloha = (self.rozsah, self.udalosti, dict(self.model.zdroje), self.ramce, self.drivejsi)
+        body = {k: list(x) for k, x in self.body.items()}
+        self.rozsah, self.udalosti, self.ramce, self.drivejsi = f.rozsah, [], [], []
         self.zasobnik.append(klic)
         try:
             h, po = self._telo(m, Tok(env, {}, ANO))
@@ -471,9 +476,9 @@ class Vykladac:
             cista = False
         finally:
             self.zasobnik.pop()
-            self.rozsah, self.udalosti, zdroje, self.ramce = zaloha
+            self.rozsah, self.udalosti, zdroje, self.ramce, self.drivejsi = zaloha
         if not cista:
-            self.model.zdroje = zdroje
+            self.model.zdroje, self.body = zdroje, body
             return None
         if any(g is not None and g.jmeno == f.jmeno for g in self.funkce.values()):      # stejně pojmenovaná metoda jiné třídy
             f.jmeno = f"{f.jmeno}_{str(m['typ']).split('.')[-1]}"
@@ -630,13 +635,24 @@ class Vykladac:
         if k == "Vyhod":
             self._odmitni(tok, ANO, _zprava(u["a"]), r)
             return None
-        if k == "Kdyz": return self._kdyz(self.v(u["c"], tok), u["a"], u["b"], tok, r)
+        if k == "Kdyz":
+            c = self.v(u["c"], tok)
+            self._bod(u, tok, c)
+            return self._kdyz(c, u["a"], u["b"], tok, r)
         if k in ("Pro", "Dokud", "ProKazdy"): return self._smycka(u, tok)
         if k == "Prepinac": return self._prepinac(u, tok)
         if k in ("Prerus", "Pokracuj"):
             self.udalosti.append(Udalost(k, tok.cesta, heap=tok, radek=r))
             return None
         raise Nepodporovano(f"příkaz „{u.get('zdroj', k)}“ ({u.get('druh', k)}) výklad nezná", r, self.soubor)
+
+    def _bod(self, u, tok, c, strany=(True, False)):
+        """Zapamatuje si, za jaké podmínky se dá dojít do větve starého kódu. Prázdný seznam = výklad ví, že nijak."""
+        if "poz" not in u: return
+        for strana in strany:
+            cile = self.body.setdefault((self.soubor, u["poz"], strana), [])
+            cil = NE if c is NE and strana or c is ANO and not strana else a_(self._plna_cesta(tok), *(x for d in self.drivejsi for x in d), *_neodmitnuto(self.udalosti), c if strana else ne(c))
+            if cil is not NE and cil not in cile: cile.append(cil)
 
     def _priprav(self, n, h, tok, radek, t=None):
         plati = tok.cesta.a if tok.cesta.op == "a" else (tok.cesta,)
@@ -649,7 +665,26 @@ class Vykladac:
                 zaznam = self._definuj(n, zaznam, tok, radek)
                 tok.cesta = puvodni
                 h = kdyz(h.a[0], zaznam, NIC) if i == 1 else kdyz(h.a[0], NIC, zaznam)
+        if h.t in self.typy and self.typy[h.t]["druh"] == "Struct" and h.op in ("obj", "zaznam", "kdyz"): h = self._pojmenuj_cleny(n, h, tok, radek)
         tok.env[n] = self._definuj(n, h, tok, radek)
+
+    def _pojmenuj_cleny(self, n, h, tok, radek):
+        """Vlastní typ pro částku nebo procento (struct) je hodnota jako číslo: její údaje dostanou jméno proměnné."""
+        cleny = self._cleny_vetvi(h, tok)
+        if cleny is None: return h
+        cisla = [k for k, x in cleny.items() if isinstance(x, E) and x.t in V.CISLA]
+        for k in cisla: cleny[k] = self._definuj(n if len(cisla) == 1 else f"{n.split('@')[0]}{k}", cleny[k], tok, radek)
+        return self._objekt(cleny, tok)
+
+    def _pricti_kdyz(self, c, nova, stara, tok):
+        """Krok sčítání, který se provede jen za podmínky: součet + (přírůstek, když c, jinak 0)."""
+        if c is ANO: return nova
+        if nova.t in V.CISLA:
+            y = _prirustek(nova, stara, "+", self.rozsah)
+            return kdyz(c, nova, stara) if y is None or y.t not in V.CISLA else bin_("+", stara, kdyz(c, y, konst(0, y.t)), nova.t)
+        x, y = self._cleny_vetvi(nova, tok), self._cleny_vetvi(stara, tok)
+        if x is None or y is None or x["$typ"] != y["$typ"] or self.typy.get(x["$typ"], {}).get("druh") != "Struct": return kdyz(c, nova, stara)
+        return self._objekt({k: self._pricti_kdyz(c, h, y[k], tok) if isinstance(h, E) else h for k, h in x.items()}, tok)
 
     def _auto(self, n, h, tok, radek):
         """Jméno pro složitou hodnotu, která ho v kódu nemá (výsledek metody, předmět přepínače)."""
@@ -737,13 +772,16 @@ class Vykladac:
                 if z.get("jinak"): jinak = v
                 else: c = nebo(c, a_(self._vzor(z["vzor"], a, tok), self.v(z["kdyz"], tok) if z["kdyz"] else ANO))
             vetve.append((c, v))
+            self._bod(v, tok, NE, (True,))
         puvodni, self.udalosti = self.udalosti, []
 
         def postupne(i, t):
             if t is None: return None
-            if i == len(vetve): return telo(jinak, t) if jinak else t
+            if i == len(vetve):
+                if jinak: self._bod(jinak, t, ANO, (True,))
+                return telo(jinak, t) if jinak else t
             c, v = vetve[i]
-            if v is jinak: c = NE if c is NE else c
+            self._bod(v, t, c, (True,))
             if c is NE: return postupne(i + 1, t)
             if c is ANO: return telo(v, t)
             t1 = telo(v, t.kopie(a_(t.cesta, c)))
@@ -785,10 +823,12 @@ class Vykladac:
     def _smycka(self, u, tok):
         """Smyčka jako posloupnost. Když to nejde (třeba prochází pár vypsaných objektů), rozepíše se po krocích."""
         r, definic, smycek, udalosti = u.get("r"), len(self.rozsah.definice), len(self.rozsah.smycky), len(self.udalosti)
-        zaloha = tok.kopie()
+        self._bod(u, tok, ANO, (True,))
+        zaloha, body = tok.kopie(), {k: list(x) for k, x in self.body.items()}
         try: return self._smycka_obecna(u, tok)
         except Nepodporovano as e:
             del self.rozsah.definice[definic:], self.rozsah.smycky[smycek:], self.udalosti[udalosti:]
+            self.body = body
             try: return self._smycka_po_krocich(u, zaloha, r)
             except Nepodporovano as e2:
                 if getattr(e2, "nejde_rozepsat", False): raise e from None
@@ -904,6 +944,7 @@ class Vykladac:
                 else: zac.heap[kde[0]][kde[1]] = e
             for n, skryta in dny.items(): zac.env[n] = _ze_dne(zac.env[skryta], tok.env[n].t)
             pred = dict(zac.env)
+            self.drivejsi.append([self._plna_cesta(tok), *_neodmitnuto(self.udalosti)])      # co platí před smyčkou, platí i v ní
             udalosti, self.udalosti, self.rozsah = self.udalosti, [], smycka.telo
             ramce, self.ramce = self.ramce, []
             self.toky.append(tok)
@@ -930,6 +971,7 @@ class Vykladac:
                 continue
             finally:
                 self.toky.pop()
+                self.drivejsi.pop()
                 self.udalosti, self.rozsah, self.ramce = udalosti, rodic, ramce
             if po is None: po = zac
             nove = []
@@ -1485,6 +1527,7 @@ class Vykladac:
         if rada.op in ("vybrane", "pripoj", "radaPrvku", "kdyz") and (polozky := self._vypsana(rada, None)) and any(x.op in ("obj", "zaznam", "zive") for _, x in polozky):
             if not V.je_konst(i):
                 if rada.op == "radaPrvku": return E("prvek", (rada, i), t)            # jednotlivé údaje se berou po sloupcích
+                if rada.op == "kdyz" and all(x.op in ("radaPrvku", "kdyz") for x in rada.a[1:]): return kdyz(rada.a[0], self._prvek(rada.a[1], i, t), self._prvek(rada.a[2], i, t))
                 raise Nepodporovano("výběr objektu ze seznamu podle počítaného pořadí", None, self.soubor)
             h = NIC
             for k in range(len(polozky) - 1, -1, -1):          # i-tý z těch, které tam jsou
@@ -1677,6 +1720,7 @@ class Vykladac:
 
     def _ternarni(self, u, tok):
         c = self.v(u["c"], tok)
+        self._bod(u, tok, c)
         if c is ANO: return self.v(u["a"], tok)
         if c is NE: return self.v(u["b"], tok)
         t1, t2 = tok.kopie(a_(tok.cesta, c)), tok.kopie(a_(tok.cesta, ne(c)))
@@ -1713,11 +1757,13 @@ class Vykladac:
     def _prepinac_vyraz(self, u, tok):
         a = self._auto("hodnota", self.v(u["a"], tok), tok, u.get("r"))
         vetve, drive = [], []
+        for v in u["vetve"]: self._bod(v, tok, NE, (True,))
         for v in u["vetve"]:
             t = tok.kopie()
             c = self._vzor(v["vzor"], a, t)
             if v["kdyz"]: c = a_(c, self.v(v["kdyz"], t))
             t.cesta = a_(tok.cesta, *[ne(d) for d in drive], c)
+            self._bod(v, t, ANO, (True,))
             h = self.v(v["h"], t)
             konec = _bez_prevodu(v["h"])["k"] == "Vyhod"     # větev skončí odmítnutím, na její hodnotě nezáleží
             vetve.append((c, h, t, konec))
@@ -2078,6 +2124,7 @@ class Vykladac:
             smycka.ix, smycka.od = E("prom", (smycka,), "int"), konst(0, "int")
             smycka.konec = self._mez(smycka.od, self._delka(rada))
             smycka.pres = rada
+        self.drivejsi.append([self._plna_cesta(tok), *_neodmitnuto(self.udalosti)])
         puvodni, self.rozsah = self.rozsah, smycka.telo
         ud, self.udalosti = self.udalosti, []
         ramce, self.ramce = self.ramce, []
@@ -2091,6 +2138,7 @@ class Vykladac:
             if any(u.druh != "odmitni" for u in vyjimky) or vyjimky and not vsechny: raise Nepodporovano("výjimka uvnitř výrazu LINQ", r, self.soubor)
         finally:
             self.rozsah, self.udalosti, self.ramce = puvodni, ud, ramce
+            self.drivejsi.pop()
         if nova: self.rozsah.smycky.append(smycka)
         for u in vyjimky: self._odmitni(tok, E("nejaky", (smycka, u.podm), "bool"), u.text, u.radek)
         return smycka, h
@@ -2167,7 +2215,7 @@ class Vykladac:
             return ven
         if n == "Aggregate" and len(arg) in (3, 4):
             h, fce = f(1), f(2)
-            for c, x in polozky: h = kdyz(c, volej(fce, c, h, x), h)
+            for c, x in polozky: h = self._pricti_kdyz(c, volej(fce, c, h, x), h, tok)
             return self._zavolej_funkci(f(3), [h], tok, r) if len(arg) == 4 else self._auto("soucet", h, tok, r)
         if n == "Concat": return spolu(polozky + druha())
         if n in ("Append", "Prepend"): return spolu(polozky + [(ANO, f(1))] if n == "Append" else [(ANO, f(1)), *polozky])
@@ -2386,6 +2434,9 @@ def _obsahuje_skok(u) -> bool:
 def _bez_prevodu(u):
     while u["k"] == "Prevod": u = u["a"]
     return u
+
+
+def _neodmitnuto(udalosti: list) -> list: return [ne(u.podm) for u in udalosti if u.druh == "odmitni"]
 
 
 def _hloubka_zaznamu(e) -> int:

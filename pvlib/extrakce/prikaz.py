@@ -1,9 +1,11 @@
 """Příkaz `python pv.py rozeber`: strojová extrakce; AI jen tam, kde stroj nestačí.
 
-Specifikaci píše vždycky stroj. AI se pustí jen na výslovné přání a jen pro dvě věci:
+Specifikaci píše vždycky stroj a vydá ji, jen když se spustila každá větev starého kódu,
+nebo když je jisté (či to potvrdil člověk), že na nespuštěné nezáleží. AI se pustí jen na výslovné přání a jen pro dvě věci:
 
 --ai     Když stroj některému místu kódu nerozumí, AI ho zapíše jednodušeji (viz
-         prepis.py). Model se pak stejně porovná s původním kódem.
+         prepis.py). Model se pak stejně porovná s původním kódem. Když stroj nenajde
+         vstup, který spustí některou větev starého kódu, smí ho navrhnout AI (doplneni.py).
 --popis  AI pojmenuje, co stroj z kódu neví. Dostane hotovou specifikaci a smí vyplnit jen
          extrakce/NN-nazev-popis.toml: název, úvodní odstavec, význam značek, názvy sloupců
          a komentáře k podezřelým místům. Vzorce, rozsahy ani příklady změnit nemůže.
@@ -18,7 +20,7 @@ from pathlib import Path
 
 from .. import Chyba
 from ..retezec import nacti_priklady, najdi, nadpis
-from . import prepis, strojova
+from . import doplneni, prepis, strojova
 from .preklad import KULTURA, nazev_kultury
 
 _JMENO = re.compile(r"\d\d-[a-z0-9]+(-[a-z0-9]+)*")
@@ -76,6 +78,26 @@ Doplň jen soubor {popis}. Nic jiného neměň a nic neopravuj:
 Vzorce, čísla ani rozsahy znovu neopisuj. V textech nepoužívej svislou čáru, nadpisy ani tabulky."""
 
 
+ZADANI_VSTUPY = """Program (stroj, žádná AI) převedl starý výpočet v C# na model a porovnává je na tisících vstupů.
+Tyhle větve starého kódu se mu ale nepodařilo spustit:
+
+{vetve}
+
+Přečti si kód a najdi vstupy, při kterých se spustí. Zapiš je do {soubor}; nic jiného neměň:
+- první řádek (názvy vstupů oddělené středníkem) nech, jak je, a pod něj napiš na každý řádek jeden vstup,
+- čísla s desetinnou čárkou, ano/ne u přepínačů, texty bez uvozovek; volání je v {adapter}/,
+- drž se vstupů, jaké by opravdu mohly přijít (běžné částky, věk a data),
+- výsledky nepiš, spočítá je původní program,
+- pro větev, do které se žádným vstupem dojít nedá, nepiš nic a napiš do odpovědi, proč to nejde.
+
+Ověř to příkazem:
+{prikaz}
+Vypíše, které větve ještě chybí."""
+
+
+def _vypis_vetvi(vetve: list[dict]) -> str: return "\n".join(f"  - {b['soubor']}, řádek {b['radek']}: {b['popis']}" for b in vetve)
+
+
 def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], data: str, trida: str | None, popis_ai: bool, kontrola: bool,
                    smi_ai: bool = False, zkus: bool = False, kultura: str = KULTURA) -> int:
     slozka = Path(adapter).resolve()
@@ -98,7 +120,12 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
     prepisy = prepis.nacti(koren, jmeno, slozka)
     if prepisy: print(f"  Používám uložený přepis: {', '.join(prepisy)}")
 
-    def rozeber(): return strojova.rozeber(koren, najdi("dotnet"), slozka, trida or f"{slozka.name}.Adapter", koren / data, jmeno, zadani, prepisy=prepisy, kultura=kultura)
+    vstupy, vetve = doplneni.soubor_vstupu(koren, jmeno), doplneni.soubor_vetvi(koren, jmeno)
+    if vstupy.is_file(): print(f"  Zkouším i vstupy ze souboru extrakce/{vstupy.name}")
+
+    def rozeber():
+        return strojova.rozeber(koren, najdi("dotnet"), slozka, trida or f"{slozka.name}.Adapter", koren / data, jmeno, zadani, prepisy=prepisy, kultura=kultura,
+                                vlastni=doplneni.nacti_vstupy(vstupy))
     try: v = rozeber()
     except strojova.Nerozumi as e:
         if zkus: raise Chyba(f"{e}\n  Tomuto místu stroj nerozumí.") from None
@@ -112,7 +139,24 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
         try: v = rozeber()
         except strojova.Nerozumi as e2: raise Chyba(f"{e2}\n  Ani po přepisu od AI tomuhle místu stroj nerozumí. Zbývá `python pv.py extrahuj`.") from None
         prepis.uloz(koren, jmeno, prepisy)
+    potvrzene = doplneni.nacti_vetve(vetve)
+    chybi, zbytecne = doplneni.potvrd(v.nespustene, potvrzene)
+    if chybi and smi_ai and not zkus and not kontrola and chybi != [strojova.NEZMERENO]:
+        print(f"\n  Stroj nenašel vstup pro {len(chybi)} větví starého kódu:\n{_vypis_vetvi(chybi)}")
+        if _vstupy_ai(koren, slozka, jmeno, zadani, data, trida, chybi, v, prepisy, kultura):
+            nadpis("Stroj zkouší vstupy od AI na původním kódu")
+            v = rozeber()
+            chybi, zbytecne = doplneni.potvrd(v.nespustene, potvrzene)
     for x in v.vypocty: print(f"  {x.jmeno}: {x.zkouseno} vstupů ({x.platnych} platných), 0 rozdílů")
+    for soubor, radek, co in zbytecne: print(f"  Pozn.: potvrzení větve {soubor}, řádek {radek} ({co}) už není potřeba, smaž ho z extrakce/{vetve.name}.")
+    if chybi:
+        veta = f"Stroj kódu rozumí a na zkoušených vstupech souhlasí, ale {len(chybi)} větví starého kódu se ani jednou nespustilo:\n{_vypis_vetvi(chybi)}\n"
+        if zkus: raise Chyba(veta + "  Bez vstupu, který je spustí, by se specifikace nevydala.")
+        if not kontrola: doplneni.zapis_vetve(vetve, chybi, potvrzene)
+        raise Chyba(veta + "  V těch větvích model s kódem nikdo neporovnal, proto specifikaci nevydávám. Buď:\n"
+                    f"    - přidej vstup, který větev spustí, do extrakce/{vstupy.name} (první řádek: {doplneni.hlavicka_vstupu(v.vypocty[0].model.vstupy).strip()}),\n"
+                    + ("" if smi_ai else "    - nebo spusť znovu s --ai: vstupy zkusí najít AI,\n")
+                    + f"    - nebo do extrakce/{vetve.name} napiš, proč na větvi nezáleží (soubor je připravený).")
     if any(n["druh"] == "kultura" for n in v.nalezy):
         print(f"\n  POZOR: starý kód se chová jinak podle jazykového nastavení počítače. Tahle specifikace platí pro {nazev_kultury(kultura)}.\n"
               "  Ověř, jakou kulturu má produkční server; jinou zadáš přepínačem --kultura. Podrobnosti jsou v poznámkách.")
@@ -162,6 +206,28 @@ def _prepis_ai(koren: Path, slozka: Path, jmeno: str, zadani: list[str], data: s
     zmeny = prijem.zmeny_od_zacatku(kopie)
     if zmeny is None: raise Chyba("Kopii pro AI nejde zkontrolovat (chybí git), přepis nepřebírám.")
     return prepis.prevezmi(koren, kopie, jmeno, slozka, zmeny)
+
+
+def _vstupy_ai(koren: Path, slozka: Path, jmeno: str, zadani: list[str], data: str, trida: str | None, chybi: list[dict], v: strojova.Vysledek, prepisy: dict, kultura: str) -> bool:
+    """AI navrhne vstupy pro větve, které stroj nespustil. Převezme se jen soubor se vstupy; co s nimi vyjde, určí starý kód."""
+    from .. import agenti, prijem
+    soubor = doplneni.soubor_vstupu(koren, jmeno)
+    rel, model_vstupy = soubor.relative_to(koren).as_posix(), v.vypocty[0].model.vstupy
+    adapter = slozka.relative_to(koren).as_posix()
+    prikaz = agenti._agent(ZADANI_VSTUPY.format(vetve=_vypis_vetvi(chybi), soubor=rel, adapter=adapter, prikaz=_zadani_cli(adapter, jmeno, zadani, data, trida, kultura)))
+    kopie = agenti._kopie(koren, f"vstupy-{jmeno}")
+    prepis.uloz(kopie, jmeno, prepisy)
+    (kopie / rel).parent.mkdir(parents=True, exist_ok=True)
+    if not (kopie / rel).is_file(): (kopie / rel).write_text(doplneni.hlavicka_vstupu(model_vstupy), encoding="utf-8", newline="\n")
+    zaklad = prijem.zmeny_od_zacatku(kopie)
+    agenti._pust(koren, kopie, "AI hledá vstupy pro nespuštěné větve", prikaz)
+    zmeny = prijem.zmeny_od_zacatku(kopie)
+    if zmeny is None or set(zmeny) - set(zaklad or {}) - {rel}: raise Chyba("AI měla napsat jen soubor se vstupy, ale změnila i: " + ", ".join(sorted(set(zmeny or {"(nejde zkontrolovat)"}) - {rel})[:5]))
+    if (kopie / rel).is_symlink(): raise Chyba("Soubor se vstupy je odkaz; nepřebírám ho.")
+    if not doplneni.na_vstupy(doplneni.nacti_vstupy(kopie / rel), model_vstupy): return False
+    soubor.parent.mkdir(parents=True, exist_ok=True)
+    soubor.write_text((kopie / rel).read_text(encoding="utf-8-sig"), encoding="utf-8", newline="\n")
+    return True
 
 
 def _popis_ai(koren: Path, v: strojova.Vysledek, cil: Path, pozn: Path, popis: Path) -> dict:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import calendar
 import datetime
+import math
 import os
 import re
 from contextlib import contextmanager
@@ -75,7 +76,9 @@ class _Kod:
             x = fronta.pop()
             if x is None or x.id in self._videno: continue
             self._videno.add(x.id)
-            if x.op in ("existuje",): self.slot(x.a[0], x.a[1])
+            if x.op in ("existuje",):
+                self.slot(x.a[0], x.a[1])
+                if self.pokryti: self.slot(x.a[0], ("dalka", x.a[1]))
             if x.op == "vkroku": self.slot(x.a[0], x.a[2])
             if x.op in ("mapa", "vyber"): self.slot(x.a[0], x.a[2])
             if x.op == "serad":
@@ -256,6 +259,9 @@ class _Kod:
         if c.op == "kdyz":
             p, x, y = c.a
             return f"min({self.vzdalenost(p, True)} + {self.vzdalenost(x, ma_platit)}, {self.vzdalenost(p, False)} + {self.vzdalenost(y, ma_platit)})"
+        if c.op == "existuje" and ma_platit and self.pokryti:            # stačí jeden krok smyčky, rozhoduje ten nejbližší
+            q = c.a[0]
+            return f"min(({self.c(q, 'q')}_telo(i)[{self.slot(q, ('dalka', c.a[1]))}]() for i in range({self.g(q.od)}, {self.g(q.konec)})), default=1e9)"
         if c.op == "cmp" and c.a[1].t in V.CISLA and c.a[2].t in V.CISLA:
             op = c.a[0] if ma_platit else V._OPACNE[c.a[0]]
             return f"dalka({op!r}, {self.g(c.a[1])}, {self.g(c.a[2])})"
@@ -279,7 +285,7 @@ class _Kod:
             self.r(o + 1, "KROKY[0] += 1")
             self.r(o + 1, f"m{o + 1} = {{}}")
             self.rozsah(q.telo, o + 1)
-            casti = [self.g(e) for e in self.sloty.get(id(q), [])]
+            casti = [self.vzdalenost(e[1], True) if isinstance(e, tuple) else self.g(e) for e in self.sloty.get(id(q), [])]
             pocet = len(casti)
             for s in q.stavy: casti += [self.g(s.dalsi), self.g(s.clen) if s.clen is not None else "None"]
             casti += [self.g(q.dokud) if q.dokud is not None else "True", self.g(q.zastav) if q.dokud is not None else "False"]
@@ -438,6 +444,18 @@ class _Sledovany(list):
         return super().__getitem__(i)
 
 
+class PrilisDlouhy(Exception): pass
+
+
+class _Omezene(list):
+    """Počítadlo kroků, které výpočet po překročení stropu přeruší."""
+    strop = float("inf")
+
+    def __setitem__(self, i, h):
+        list.__setitem__(self, i, h)
+        if h > self.strop: raise PrilisDlouhy()
+
+
 class Vypocet:
     """Spustitelný model. `data(jméno, argumenty)` dodá načtená data starého kódu (viz most.py)."""
 
@@ -589,7 +607,7 @@ class Vypocet:
         if pokryti:
             def zaokr_sledovane(x, mist, zpusob, t, i, _z=A.zaokr):
                 h = _z(x, mist, zpusob, t)
-                if i not in self.pulky:
+                if i not in self.pulky and not (isinstance(h, float) and not math.isfinite(h)):
                     d = x - h if isinstance(x, Decimal) and isinstance(h, Decimal) else Fraction(x) - Fraction(h)
                     # půlka, na které se pozná směr: „k sudé“ a „od nuly“ se liší jen u 2,5, ne u 3,5
                     if d and abs(Fraction(d)) * 2 * 10 ** mist == 1 and int(abs(Fraction(x)) * 10 ** mist) % 2 == 0: self.pulky.add(i)
@@ -629,11 +647,25 @@ class Vypocet:
         try: yield
         finally: self._vynut[0] = True
 
+    def jen_potrebne_vzdy(self): self._vynut[0] = False
+
+    @contextmanager
+    def jen_kratke(self, kroku: int):
+        """Uvnitř se výpočet s víc než tolika kroky smyček přeruší a bere se jako nevhodný (rok 30000 místo částky 30000)."""
+        puvodni = self.kroky
+        self.kroky = self._jmenny["KROKY"] = _Omezene(puvodni)
+        self.kroky.nejvic = kroku
+        try: yield
+        finally:
+            puvodni[0] = self.kroky[0]
+            self.kroky = self._jmenny["KROKY"] = puvodni
+
     def jak_daleko(self, vstupy: list[str]) -> tuple:
         """(kolikáté odmítnutí vstup zastavilo, jak daleko od jeho podmínky je); platný vstup je (konec, 0). Větší pořadí je lepší."""
         self.merit[:] = [True, 0.0]
+        if isinstance(self.kroky, _Omezene): self.kroky.strop = self.kroky[0] + self.kroky.nejvic
         try: druh, h = self.spocti_vse(vstupy)
-        except (ValueError, OverflowError, TypeError): return 0, float("inf")
+        except (ValueError, OverflowError, TypeError, PrilisDlouhy): return 0, float("inf")
         finally: self.merit[0] = False
         if druh == "hodnota": return len(self.model.odmitnuti), 0.0
         if druh != "odmitnuto": return 0, float("inf")
@@ -664,10 +696,12 @@ class Vypocet:
         """Jak daleko byla podmínka větve pokaždé, když na ni výpočet narazil, od žádaného výsledku (vzestupně).
         Pro vetev = "rovnost" rozdíl obou stran porovnání číslo `vysledek` (se znaménkem, od nejmenšího)."""
         self.cil, self.dalky = (vetev, vysledek), []
+        if isinstance(self.kroky, _Omezene): self.kroky.strop = self.kroky[0] + self.kroky.nejvic
         try:
             druh, _ = self.spocti_vse(vstupy)
             staci = druh == "hodnota" or vetev == "rovnost" and druh == "odmitnuto"
             return sorted(self.dalky, key=abs) if staci and self.dalky else [float("inf")]
+        except PrilisDlouhy: return [float("inf")]
         finally: self.cil = None
 
     def spocti(self, vstupy: list[str]):

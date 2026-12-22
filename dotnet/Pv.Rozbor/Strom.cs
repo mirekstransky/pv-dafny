@@ -247,6 +247,7 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
         {
             j["r"] = op.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
             if (!j.ContainsKey("t") && op.Type is not null) j["t"] = op.Type.ToDisplayString();
+            if (op is IConditionalOperation or ILoopOperation) j["poz"] = op.Syntax.SpanStart;      // podle místa se pozná táž větev v měření pokrytí
         }
 
         return o;
@@ -297,7 +298,7 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                     ["k"] = "Prepinac", ["a"] = D(s.Value),
                     ["vetve"] = new JsonArray(s.Cases.Select(c => (JsonNode)new JsonObject
                     {
-                        ["vzory"] = new JsonArray(c.Clauses.Select(Klauzule).ToArray()), ["telo"] = Pole(c.Body),
+                        ["vzory"] = new JsonArray(c.Clauses.Select(Klauzule).ToArray()), ["telo"] = Pole(c.Body), ["poz"] = c.Syntax.SpanStart,
                     }).ToArray()),
                 };
             case ISwitchExpressionOperation s:
@@ -306,7 +307,7 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                     ["k"] = "PrepinacVyraz", ["a"] = D(s.Value),
                     ["vetve"] = new JsonArray(s.Arms.Select(a => (JsonNode)new JsonObject
                     {
-                        ["vzor"] = Vzor(a.Pattern), ["kdyz"] = D(a.Guard), ["h"] = D(a.Value),
+                        ["vzor"] = Vzor(a.Pattern), ["kdyz"] = D(a.Guard), ["h"] = D(a.Value), ["poz"] = a.Syntax.SpanStart,
                     }).ToArray()),
                 };
             case IIsPatternOperation p: return new JsonObject { ["k"] = "Je", ["a"] = D(p.Value), ["vzor"] = Vzor(p.Pattern) };

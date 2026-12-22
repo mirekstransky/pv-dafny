@@ -15,20 +15,25 @@ from fractions import Fraction
 from pathlib import Path
 
 from .. import Chyba
-from . import cteni, nalezy, preklad, prepis, vyrazy as V, zapis
+from . import cteni, doplneni, dosah, nalezy, preklad, prepis, vyrazy as V, zapis
 from .aritmetika import Nejiste
 from .most import Most
 from .resic import Resic, najdi_z3
 from .vykladac import NemajiSpolecne, Nepodporovano, Vykladac, je_rada
 from .vypocet import DataChyba, Vypocet
-from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, losuj, najdi_platne, obory, prahy
+from .vzorky import Nahoda, _projdi_vse, chudi, dohledej, hranice, k_rovnosti, kolem, losuj, najdi_platne, obory, prahy
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
+OBMEN = 60                # kolik obměn se zkusí ke každému vstupu, který zadal člověk
 PRACE_CTENI = 1_500_000   # kolik výrazů smí zpětná čtečka na jeden výpočet vyhodnotit
 KALENDAR = "neplatné datum"  # důvod pádu, když datum vyjde mimo roky 1 až 9999
 TEXTU = 24                # kolik různých hodnot textových vstupů se řešičem projde
 ROZPOCET = 200_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
+
+
+# když se počítadlo do starého kódu vložit nepovede, neví se o větvích nic a musí to potvrdit člověk
+NEZMERENO = {"soubor": "starý kód", "radek": 0, "popis": "které větve se spustily, se nepodařilo změřit"}
 
 
 class Nerozumi(Chyba):
@@ -79,7 +84,7 @@ def _co_neumi(model, chyba) -> str:
     return f"ve výpočtu zůstal {chyba}, stroj tu umí jen čísla, texty a řady čísel" + (f" ({kde})" if kde else "")
 
 
-def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOCET, prepsano: bool = False):
+def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOCET, prepsano: bool = False, vlastni=None):
     """Spustí model vedle starého kódu, zapamatuje si vyzkoušené vstupy a jejich pokrytí.
 
     `skupina` jsou různé výstupy téhož výpočtu: model se pro každý vstup projde jednou
@@ -103,11 +108,14 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
             ven.append(None if hodnoty[0] is None else list(hodnoty))
         return ven
     nahoda = Nahoda(1)
-    vstupy = losuj(ob, nahoda, NAHODNYCH, prahy(m))
+    zadane = doplneni.na_vstupy(vlastni, m.vstupy)      # vstupy od člověka jdou napřed a zkusí se i jejich obměny
+    vstupy = zadane + losuj(ob, nahoda, NAHODNYCH, prahy(m))
     vzorek = [x for x, h in zip(vstupy[:60], stary(vstupy[:60])) if h is not None]
     for x in vzorek: stroj.spocti_vse(x)
     unese = rozpocet * max(1, len(vzorek)) // max(1, stroj.kroky[0])       # kolik výpočtů se vejde do rozpočtu kroků
-    pocet = min(NAHODNYCH, max(NEJMENE, unese))
+    pocet = min(NAHODNYCH, max(NEJMENE, unese)) + len(zadane)
+    if vzorek_zadanych := [x for x, h in zip(zadane, stary(zadane)) if h is not None]:
+        vstupy = zadane + kolem(ob, vzorek_zadanych, nahoda, min(OBMEN * len(vzorek_zadanych), pocet // 2)) + vstupy[len(zadane):]
     vstupy = vstupy[:pocet]
     stare = stary(vstupy)
     platne = [x for x, h in zip(vstupy, stare) if h is not None]
@@ -118,6 +126,9 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         dil = pocet // 2
         vstupy = vstupy[:pocet - dil] + kolem(ob, platne, nahoda, dil)
         stare = stary(vstupy)
+    if nalezene := chudi(stroj, ob, vstupy, [x for x, h in zip(vstupy, stare) if h is not None], 2 * rozpocet):
+        nalezene += kolem(ob, nalezene, nahoda, OBMEN * len(nalezene) // 2)
+        vstupy, stare = vstupy + nalezene, stare + stary(nalezene)
     zaklady = _ruzne([x for x, h in zip(vstupy, stare) if h is not None], m)
     if not zaklady: raise Chyba(f"{jmena}: mezi {len(vstupy)} zkoušenými vstupy nebyl žádný platný; rozsahy vstupů se z kódu nepodařilo odhadnout.")
     kraje = hranice(m, ob, zaklady)
@@ -175,7 +186,11 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
 
     # co pokusy nevyvolaly, zkusí najít řešič (nebo dokáže, že to nastat nemůže)
     zlomky = Vypocet(m, "zlomky", most.data)
-    nemozne = _resicem(Resic(najdi_z3(), m, zlomky, ob), stroj, potrebne, zaznamy, celkem, lambda x: zkus(None, x, stary([x])[0]))
+    resic = Resic(najdi_z3(), m, zlomky, ob)
+    nemozne = _resicem(resic, stroj, potrebne, zaznamy, celkem, lambda x: zkus(None, x, stary([x])[0]))
+
+    # větve původního kódu, které v modelu nejsou vidět (třeba důvod odmítnutí)
+    spusti = dosah.spust_vsechny(skupina[0].body, m, most.data, resic, ob, zaznamy, rozpocet, lambda x: zkus(None, x, stary([x])[0]))
 
     # přesný výpočet: co ze starého kódu způsobila jen přesnost čísel
     k_presnemu = [z for i, z in enumerate(zaznamy) if z["h"] is not None and (not pocet * 2 // 3 <= i < pocet or z["pulky"] or any(s == 0 for _, s in z["znamenka"]))]
@@ -201,7 +216,8 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         v.nehledane, v.nemozne = nehledane, nemozne
         v.nepokryte = [(stroj.vetve[j], c) for j, s in enumerate(celkem) for c in (True, False) if c not in s]
         v.zkouseno, v.platnych, v.stroj, v.presne = len(zaznamy), sum(z["h"] is not None for z in zaznamy), stroj, presne
-        v.rozpocet, v.obory = rozpocet // len(skupina), ob
+        v.rozpocet, v.obory, v.zadanych = rozpocet // len(skupina), ob, len(zadane)
+        v.spusti, v.resic, v.zkousene_vstupy = spusti, resic, [z["vstup"] for z in zaznamy]
         v.rovnosti = {j for z in zaznamy for j, s in z["znamenka"] if s == 0}, {j for z in zaznamy for j, _ in z["znamenka"]}
         v.pulky = set().union(*[z["pulky"] for z in zaznamy])
         v.preteceni = {}                                        # místo → vstup, při kterém se číslo nevešlo a výsledek to změnilo
@@ -536,11 +552,17 @@ def _ukazka_dat(z: dict, jmeno: str, model, most, zaznamy_klicu, slozka: Path) -
 class Vysledek:
     """Hotový rozbor. Text se z něj dá napsat opakovaně, pokaždé s jinými popisy."""
     def __init__(self, vypocty, nal, jmeno, zdroje, prepis_ai=(), pokryti=None):
-        self.pokryti = pokryti                    # (počet větví starého kódu, nespuštěné), None = nešlo změřit
+        self._nezmereno = [dict(NEZMERENO)]
+        self.pokryti = pokryti                    # (počet větví starého kódu, nespuštěné, všechny), None = nešlo změřit
         self.opatrne = False                      # vypsat i meze, které jsou skoro vždycky zbytečné
         self.cteni = {}                           # výpočet → (ověřeno vstupů, ověřeno příkladů) nebo věta, kterou čtečka přečíst neumí
         self.vypocty, self.nalezy, self.jmeno, self.zdroje, self.prepis_ai = vypocty, nal, jmeno, zdroje, list(prepis_ai)
         self.spec = self._spec({})
+
+    @property
+    def nespustene(self) -> list[dict]:
+        """Větve starého kódu, které se při zkoušení nespustily (s důvodem, když je jisté, že nastat nemůžou)."""
+        return self._nezmereno if self.pokryti is None else self.pokryti[1]
 
     def _spec(self, popis):
         autor = ", ".join(z for z in self.zdroje if "Adapter" not in z) or self.zdroje[0]
@@ -553,11 +575,12 @@ class Vysledek:
 
 
 def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jmeno: str, zadani: list[str],
-            build: Path | None = None, hotove: bool = False, prepisy: dict[str, str] | None = None, kultura: str = preklad.KULTURA) -> Vysledek:
+            build: Path | None = None, hotove: bool = False, prepisy: dict[str, str] | None = None, kultura: str = preklad.KULTURA, vlastni=None) -> Vysledek:
     """Rozbor, výklad a porovnání se starým kódem. Při jakékoli nejistotě vyhodí Chyba.
 
     `prepisy`: soubory starého kódu, ve kterých AI zapsala nesrozumitelné místo jinak. Čte se
     z nich jen model; porovnává se vždycky s původním kódem.
+    `vlastni`: vstupy, které se mají zkusit navíc (doplneni.nacti_vstupy).
     """
     vypocty = rozloz(zadani)
     dll, adapter_dll = preklad.knihovny(koren, adapter) if hotove else preklad.sestav(koren, dotnet, adapter)
@@ -577,11 +600,14 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
                 raise Chyba(f"{c['soubor']}:{c['radek']}: rozbor kódu narazil na chybu překladu: {c['zprava']}\n  Model by nemusel být spolehlivý, proto nic nezapisuji.")
         souhrny = []
         for skupina in skupiny:
-            zaznamy, pady = _porovnej(skupina, most, data, ROZPOCET // len(skupiny), bool(prepisy))
+            zaznamy, pady = _porovnej(skupina, most, data, ROZPOCET // len(skupiny), bool(prepisy), vlastni)
             souhrny += [(z, pady) for z in zaznamy]
         _jina_kultura(vypocty, souhrny, kultura, lambda k: Most(dotnet, dll, adapter_dll, trida, data, k))
         pokryti = _pokryti_kodu(vypocty, souhrny, preklad.s_pocitadlem(dotnet, dll, zadani_rozboru, adapter_dll, build / f"pokryti-{jmeno}"),
                                 lambda d: Most(dotnet, dll, d, trida, data, kultura), strom, pouzite, set(prepisy or {}))
+        if pokryti:
+            dosah.over_vyklad(vypocty, pokryti[2], pokryti[1])
+            dosah.doloz_nedosazitelne(vypocty, pokryti[1], most)
         zpet = {b: a for a, b in prepsane.items()}
         zdroje_kodu = sorted({zpet.get(s, s) for k in pouzite if (s := strom["metody"][k]["soubor"])}, key=lambda s: ("Adapter" in s, s))
         for v in vypocty:
@@ -621,7 +647,7 @@ def _vyloz(vypocty: list[Vyp], strom: dict, trida: str, za_behu=None) -> tuple[l
         try: modely = vykladac.vyloz_spolecne(trida, [v.metoda for v in skupina])
         except (KeyError, IndexError, AttributeError, TypeError, ValueError, NotImplementedError, RecursionError) as e:
             raise Nepodporovano(f"zápis, na kterém výklad ztroskotal ({type(e).__name__})", *vykladac.misto) from e
-        for v, m in zip(skupina, modely): v.model, v.rada = m, je_rada(m.typ_vysledku)
+        for v, m in zip(skupina, modely): v.model, v.rada, v.body, v.vylozene = m, je_rada(m.typ_vysledku), vykladac.body, vykladac.pouzite
         pouzite.update(vykladac.pouzite)
         hlidat = any(u.get("hlidat") and (u.get("t") or u.get("tl")) in V.CELE for u, _ in nalezy._radky(strom, vykladac.pouzite))
         for m in modely: m.hlidat = hlidat
@@ -734,7 +760,7 @@ def _jiny_text(v: Vyp, x, rok, vyslo, ma) -> JinyText:
 
 
 def _pokryti_kodu(vypocty: list[Vyp], souhrny: list, knihovna, spust, strom: dict, pouzite: set, prepsane: set):
-    """Zopakuje všechny vyzkoušené vstupy na starém kódu s počítadlem. Vrátí (počet větví, nespuštěné větve)."""
+    """Zopakuje všechny vyzkoušené vstupy na starém kódu s počítadlem. Vrátí (počet větví, nespuštěné větve, všechny větve)."""
     if knihovna is None: return None
     adapter_dll, body = knihovna
     # u přepisu od AI patří k výpočtu i metody, které v přepsaném souboru nezbyly
@@ -746,7 +772,7 @@ def _pokryti_kodu(vypocty: list[Vyp], souhrny: list, knihovna, spust, strom: dic
         zasahy = most.pokryti()
     except Chyba: return None
     finally: most.zavri()
-    return len(body), [b for b in body if zasahy[str(b["projekt"])][b["cislo"]] == "0"]
+    return len(body), [b for b in body if zasahy[str(b["projekt"])][b["cislo"]] == "0"], body
 
 
 def _jina_kultura(vypocty: list[Vyp], souhrny: list, kultura: str, spust):
@@ -794,7 +820,7 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=(), pokryti=None, pr
          "Vzorce, rozsahy a příklady sestavil stroj, ne AI. Text označený „AI:“ je komentář, který na výpočet nemá vliv.", "",
          "## Jak se model porovnal se starým kódem", ""]
     for v in vypocty:
-        t.append(f"- `{v.jmeno}`: {v.zkouseno} vstupů ({v.platnych} platných), 0 rozdílů při stejné přesnosti čísel; "
+        t.append(f"- `{v.jmeno}`: {v.zkouseno} vstupů ({v.platnych} platných{f', z toho {v.zadanych} zadaných ručně' if v.zadanych else ''}), 0 rozdílů při stejné přesnosti čísel; "
                  f"přesným výpočtem {v.pocet_presne} platných vstupů, rozdílů {len(v.rozdily_presnosti)}.")
     for s in dict.fromkeys(v.stroj for v in vypocty):
         v = next(v for v in vypocty if v.stroj is s)
@@ -812,11 +838,11 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=(), pokryti=None, pr
     t = [x for i, x in enumerate(t) if not x or x not in t[:i]]
     if pokryti is None: t.append("- Kolik větví původního kódu se při zkoušení spustilo, se tady nepodařilo změřit.")
     else:
-        celkem, nespustene = pokryti
+        celkem, nespustene, _ = pokryti
         t.append(f"- Původní kód (měřeno přímo v něm, ne v modelu): z {celkem} větví použitých metod se spustilo {celkem - len(nespustene)}"
                  + (". Nespustily se:" if nespustene else "."))
-        t += [f"  - {b['soubor']}, řádek {b['radek']}: {b['popis']}" for b in nespustene[:30]]
-        if len(nespustene) > 30: t.append(f"  - a dalších {len(nespustene) - 30}")
+        t += [f"  - {b['soubor']}, řádek {b['radek']}: {b['popis']}" + (f" – {b['duvod']}" if b.get("duvod") else f" – **nespustila se, potvrdil člověk:** {b['clovek']}" if b.get("clovek") else "")
+              for b in nespustene]
     for jm, c in (precteno or {}).items():
         t.append(f"- `{jm}`: český text specifikace zpátky přečetla samostatná čtečka a spočítala z něj {c[0]} vstupů a {c[1]} příkladů z tabulky; všude vyšlo totéž." if isinstance(c, tuple)
                  else f"- `{jm}`: český text se strojem zpátky ověřit nepodařilo ({c}); přečti ho pozorněji.")

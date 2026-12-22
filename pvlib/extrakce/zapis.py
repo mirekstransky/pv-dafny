@@ -232,7 +232,8 @@ class Zapis:
             if n == "mocnina": return f"{self.x(r[0], 9)}^{self.x(r[1], 9)}", 5
             jm = {"min": "menší z", "max": "větší z", "abs": "absolutní hodnota", "sgn": "znaménko", "exp": "exp", "log": "ln", "sqrt": "odmocnina",
                   "velka": "velkými písmeny", "mala": "malými písmeny", "orez": "bez krajních mezer", "delkaTextu": "délka", "vyrez": "část textu",
-                  "cisloDne": "pořadové číslo dne", "dniVMesici": "počet dní v měsíci", "rokDne": "rok dne", "mesicDne": "měsíc dne", "denDne": "den dne", "naCislo": "číslo", "cesta": "cesta", "zacina": "začíná na", "konci": "končí na", "obsahuje": "obsahuje", "jenCislice": "samé číslice"}
+                  "cisloDne": "pořadové číslo dne", "dniVMesici": "počet dní v měsíci", "rokDne": "rok dne", "mesicDne": "měsíc dne", "denDne": "den dne", "naCislo": "číslo", "cesta": "cesta", "zacina": "začíná na", "konci": "končí na", "obsahuje": "obsahuje", "jenCislice": "samé číslice",
+                  "jeCeleCislo": "zapsané celé číslo", "poziceTextu": "pozice v textu", "kodZnaku": "kód znaku", "spojeni": "za sebou"}
             if n == "nahrad": return f"{self.x(r[0], 9)} s náhradou {self.x(r[1], 9)} za {self.x(r[2], 9)}", 3
             if n == "doplnZleva": return f"{self.x(r[0], 9)} doplněný zleva znakem {self.x(r[2], 9)} na délku {self.x(r[1], 9)}", 3
             jm = jm[n]
@@ -318,7 +319,7 @@ class Zapis:
         s, i = e.a
         q = s.smycka
         if s.druh == "mocnina":
-            n = V.bin_("-", i.a[1] if i.op == "mez" else i, q.od, "int")
+            n = V.bin_("-", i.a[1] if i.op == "mez" and self._dosahne(i.a[1], i.a[0]) else i, q.od, "int")
             m = f"{self.x(s.clen, 9)}^{self.x(n, 9)}"
             if s.zacatek.op == "konst" and s.zacatek.a[0] == 1: return m, 5
             return f"{self.x(s.zacatek, 4)} · {m}", 4

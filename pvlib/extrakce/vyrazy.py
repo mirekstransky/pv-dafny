@@ -75,6 +75,7 @@ def bin_(op, a, b, t):
         if op == "/" and y != 0: return konst(_deleni(x, y) if t in CELE else Fraction(x) / y, t)
     if t in CISLA:
         if op == "+" and je_konst(a) and a.a[0] == 0: return b
+        if op in "+-" and b.op == "neg": return bin_("-" if op == "+" else "+", a, b.a[0], t)
         if op == "+" and t in CELE and je_konst(a) and not je_konst(b): a, b = b, a
         if op in "+-" and je_konst(b) and b.a[0] == 0: return a
         if op == "*" and je_konst(a) and a.a[0] == 1: return b

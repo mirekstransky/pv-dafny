@@ -203,6 +203,10 @@ class _Kod:
             if n == "vyrez": return f"vyrez({', '.join(arg)})"
             if n == "nahrad": return f"{arg[0]}.replace({arg[1]}, {arg[2]})"
             if n == "jenCislice": return f"jen_cislice({arg[0]})"
+            if n == "jeCeleCislo": return f"je_cele_cislo({arg[0]})"
+            if n == "poziceTextu": return f"{arg[0]}.find({arg[1]})"
+            if n == "kodZnaku": return f"kod_znaku({arg[0]})"
+            if n == "spojeni": return "''.join((" + ", ".join(x if y.t == "string" else f"str({x})" for x, y in zip(arg, a[1:])) + ",))"
             if n == "doplnZleva": return f"{arg[0]}.rjust({arg[1]}, {arg[2]})"
         if o == "volani": return f"{self.c(a[0], 'f')}({', '.join(self.g(x) for x in a[1:])})"
         if o == "data": return f"data({a[0]!r}{''.join(', ' + self.g(x) for x in a[1:])})"
@@ -418,6 +422,14 @@ def mesic_dne(n): return _datum_dne(n).month
 def den_dne(n): return _datum_dne(n).day
 
 
+def kod_znaku(s: str) -> int: return ord(s) if len(s) == 1 else -1
+
+
+def je_cele_cislo(s: str) -> bool:
+    """int.TryParse: číslice, případně znaménko a mezery kolem, a musí se vejít do int."""
+    return bool(re.fullmatch(r"[+-]?[0-9]+", s.strip())) and -2 ** 31 <= int(s) < 2 ** 31
+
+
 def jen_cislice(s: str) -> bool: return bool(s) and all("0" <= z <= "9" for z in s)
 
 
@@ -601,7 +613,7 @@ class Vypocet:
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
                   "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "cele": cele, "na_cele": na_cele, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
                   "agreguj": agreguj, "cisloDne": cislo_dne, "soubor": soubor, "na_cislo": na_cislo,
-                  "jen_cislice": jen_cislice, "zapam": zapam, "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici, "serad": serad, "rokDne": rok_dne, "mesicDne": mesic_dne, "denDne": den_dne}
+                  "jen_cislice": jen_cislice, "je_cele_cislo": je_cele_cislo, "kod_znaku": kod_znaku, "zapam": zapam, "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici, "serad": serad, "rokDne": rok_dne, "mesicDne": mesic_dne, "denDne": den_dne}
         for n in ("plus", "minus", "krat", "mocni", "preved", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
         if pokryti:

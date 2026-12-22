@@ -266,6 +266,7 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                 return new JsonObject { ["k"] = "Blok", ["bezRozsahu"] = true, ["p"] = Pole(g.Declarations) };
             case IVariableDeclarationOperation d:
                 return new JsonObject { ["k"] = "Blok", ["bezRozsahu"] = true, ["p"] = Pole(d.Declarators) };
+            case IVariableDeclaratorOperation { Symbol.RefKind: not RefKind.None } d: return Nezname(d);      // jiné jméno téže proměnné
             case IVariableDeclaratorOperation d:
                 return new JsonObject
                 {
@@ -273,9 +274,12 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                     ["h"] = D(d.GetVariableInitializer()?.Value),
                 };
             case IExpressionStatementOperation e: return new JsonObject { ["k"] = "Vyraz", ["a"] = D(e.Operation) };
+            case IReturnOperation { Kind: OperationKind.YieldReturn } r: return new JsonObject { ["k"] = "Vynes", ["a"] = D(r.ReturnedValue) };
             case IReturnOperation r: return new JsonObject { ["k"] = "Vrat", ["a"] = D(r.ReturnedValue) };
             case IThrowOperation t: return new JsonObject { ["k"] = "Vyhod", ["a"] = D(t.Exception) };
             case ILockOperation l: return D(l.Body)!;
+            // výjimka, kterou catch jen zabalí do jiné, je pořád odmítnutí
+            case ITryOperation { Finally: null } t when t.Catches.All(c => c.Handler.Operations.LastOrDefault() is IThrowOperation): return D(t.Body)!;
             case ITryOperation { Catches.Length: 0, Finally: null } t: return D(t.Body)!;
             case IEmptyOperation: return new JsonObject { ["k"] = "Nic" };
             case IConditionalOperation c:
@@ -290,6 +294,18 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                 return new JsonObject { ["k"] = "Dokud", ["c"] = D(w.Condition), ["napred"] = w.ConditionIsTop, ["opacne"] = w.ConditionIsUntil, ["telo"] = D(w.Body) };
             case IForEachLoopOperation e when e.LoopControlVariable is IVariableDeclaratorOperation v:
                 return new JsonObject { ["k"] = "ProKazdy", ["n"] = Lok(v.Symbol), ["a"] = D(e.Collection), ["telo"] = D(e.Body) };
+            case IForEachLoopOperation { LoopControlVariable: IDeclarationExpressionOperation { Expression: ITupleOperation cil } } e:      // foreach (var (a, b) in …)
+            {
+                var jm = "polozka@" + e.Syntax.SpanStart;
+                var prvek = ((CommonForEachStatementSyntax)e.Syntax, e.SemanticModel!).Item2.GetForEachStatementInfo((CommonForEachStatementSyntax)e.Syntax).ElementType;
+                var rozloz = Rozloz(cil, new JsonObject { ["k"] = "Lok", ["n"] = jm, ["dekl"] = false, ["t"] = prvek?.ToDisplayString() }, prvek);
+                rozloz["r"] = e.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                return new JsonObject
+                {
+                    ["k"] = "ProKazdy", ["n"] = jm, ["a"] = D(e.Collection),
+                    ["telo"] = new JsonObject { ["k"] = "Blok", ["p"] = new JsonArray(new JsonObject { ["k"] = "Vyraz", ["a"] = rozloz }, D(e.Body)) },
+                };
+            }
             case IBranchOperation b when b.BranchKind is BranchKind.Break or BranchKind.Continue:
                 return new JsonObject { ["k"] = b.BranchKind == BranchKind.Break ? "Prerus" : "Pokracuj" };
             case ISwitchOperation s:
@@ -310,6 +326,8 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                         ["vzor"] = Vzor(a.Pattern), ["kdyz"] = D(a.Guard), ["h"] = D(a.Value), ["poz"] = a.Syntax.SpanStart,
                     }).ToArray()),
                 };
+            case IIsTypeOperation i: return new JsonObject { ["k"] = "Je", ["a"] = D(i.ValueOperand), ["vzor"] = new JsonObject { ["k"] = "TypVzor", ["typ"] = i.TypeOperand.ToDisplayString() } };
+            case ITranslatedQueryOperation q: return D(q.Operation)!;
             case IIsPatternOperation p: return new JsonObject { ["k"] = "Je", ["a"] = D(p.Value), ["vzor"] = Vzor(p.Pattern) };
             case ISimpleAssignmentOperation a: return new JsonObject { ["k"] = "Prirad", ["cil"] = D(a.Target), ["a"] = D(a.Value) };
             case ICompoundAssignmentOperation a when Vlastni(a.OperatorMethod) || Vlastni(a.InConversion.MethodSymbol) || Vlastni(a.OutConversion.MethodSymbol):
@@ -353,10 +371,21 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                 };
             case IImplicitIndexerReferenceOperation x when x.Argument.Type?.ToDisplayString() == "System.Index":
                 return new JsonObject { ["k"] = "Prvek", ["o"] = D(x.Instance), ["i"] = D(x.Argument) };
+            case IImplicitIndexerReferenceOperation x when Rozmezi(x.Argument) is { } m:
+                return new JsonObject { ["k"] = "Rozmezi", ["o"] = D(x.Instance), ["od"] = D(m.LeftOperand), ["do"] = D(m.RightOperand) };
+            case IArrayElementReferenceOperation a when a.Indices.Length == 1 && Rozmezi(a.Indices[0]) is { } m:
+                return new JsonObject { ["k"] = "Rozmezi", ["o"] = D(a.ArrayReference), ["od"] = D(m.LeftOperand), ["do"] = D(m.RightOperand) };
             case IArrayElementReferenceOperation a:
                 return a.Indices.Length == 1
                     ? new JsonObject { ["k"] = "Prvek", ["o"] = D(a.ArrayReference), ["i"] = D(a.Indices[0]) }
                     : new JsonObject { ["k"] = "Prvek", ["o"] = D(a.ArrayReference), ["i"] = D(a.Indices[0]), ["dalsi"] = Pole(a.Indices.Skip(1)) };
+            case IInvocationOperation { TargetMethod: { Name: "IsDefined", ContainingType.SpecialType: SpecialType.System_Enum } } v
+                when (v.TargetMethod.TypeArguments.FirstOrDefault() ?? (v.Arguments[0].Value as ITypeOfOperation)?.TypeOperand) is INamedTypeSymbol { TypeKind: TypeKind.Enum } vycet:
+                return new JsonObject
+                {
+                    ["k"] = "VeVyctu", ["a"] = D(v.Arguments[^1].Value),
+                    ["hodnoty"] = new JsonArray(vycet.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => (JsonNode)Konst(f.ConstantValue, f.Type)).ToArray()),
+                };
             case IInvocationOperation v:
                 if (v.TargetMethod.DeclaringSyntaxReferences.Length > 0) Metoda(v.TargetMethod.OriginalDefinition);
                 return new JsonObject
@@ -387,6 +416,12 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
             case IDefaultValueOperation: return new JsonObject { ["k"] = "Vychozi" };
             case IDeclarationExpressionOperation d: return D(d.Expression)!;
             case IDiscardOperation: return new JsonObject { ["k"] = "Zahod" };
+            case IInterpolatedStringOperation s when s.Parts.All(p => p is IInterpolatedStringTextOperation or IInterpolationOperation { Alignment: null, FormatString: null }):
+                return new JsonObject
+                {
+                    ["k"] = "Spoj", ["zdroj"] = op.Syntax.ToString(),
+                    ["p"] = new JsonArray(s.Parts.Select(p => p is IInterpolatedStringTextOperation t ? Konst(t.Text.ConstantValue.Value, t.Text.Type) : D(((IInterpolationOperation)p).Expression)).ToArray()),
+                };
             case IInterpolatedStringOperation: return new JsonObject { ["k"] = "Text", ["zdroj"] = op.Syntax.ToString() };
             case IAnonymousFunctionOperation f:
                 return new JsonObject { ["k"] = "Funkce", ["param"] = new JsonArray(f.Symbol.Parameters.Select(p => (JsonNode)p.Name).ToArray()), ["telo"] = D(f.Body) };
@@ -403,12 +438,28 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                 Metoda(l.Symbol);
                 return new JsonObject { ["k"] = "Nic" };
             case ITupleOperation t: return new JsonObject { ["k"] = "Ntice", ["p"] = Pole(t.Elements) };
-            case IDeconstructionAssignmentOperation d: return new JsonObject { ["k"] = "Rozloz", ["cil"] = D(d.Target), ["a"] = D(d.Value) };
+            case IDeconstructionAssignmentOperation d: return Rozloz(d.Target is IDeclarationExpressionOperation cile ? cile.Expression : d.Target, D(d.Value), d.Value.Type);
             case ITypeOfOperation or INameOfOperation: return new JsonObject { ["k"] = "Text", ["zdroj"] = op.Syntax.ToString() };
             case IWithOperation w: return new JsonObject { ["k"] = "SeZmenou", ["a"] = D(w.Operand), ["naplneni"] = Pole(w.Initializer.Initializers) };
             case IAwaitOperation w: return new JsonObject { ["k"] = "Pockej", ["a"] = D(w.Operation) };
             default: return Nezname(op);
         }
+    }
+
+    private static IRangeOperation? Rozmezi(IOperation op) => op is IConversionOperation c ? Rozmezi(c.Operand) : op as IRangeOperation;
+
+    // var (a, b) = hodnota: u n-tice podle pořadí, u záznamu a dvojice ze slovníku podle jmen údajů
+    private JsonObject Rozloz(IOperation cil, JsonNode? hodnota, ITypeSymbol? typ)
+    {
+        var ven = new JsonObject { ["k"] = "Rozloz", ["cil"] = D(cil), ["a"] = hodnota };
+        if (typ is null or { IsTupleType: true }) return ven;
+        var cleny = typ.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.KeyValuePair<TKey, TValue>" ? ["Key", "Value"]
+            : typ.IsRecord ? typ.GetMembers("Deconstruct").OfType<IMethodSymbol>().FirstOrDefault(m => m.IsImplicitlyDeclared)?.Parameters.Select(p => p.Name).ToArray() : null;
+        if (cleny is null) return Nezname(cil);
+        ven["cleny"] = new JsonArray(cleny.Select(c => (JsonNode)c).ToArray());
+        ven["typ"] = typ.ToDisplayString();
+        ven["typy"] = new JsonArray(cleny.Select(c => (JsonNode)(typ.GetMembers(c).OfType<IPropertySymbol>().FirstOrDefault()?.Type.ToDisplayString() ?? "?")).ToArray());
+        return ven;
     }
 
     private static JsonObject Nezname(IOperation op)
@@ -465,17 +516,20 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
         IRecursivePatternOperation { DeclaredSymbol: null } r when r.PropertySubpatterns.Length == 0 && r.DeconstructionSubpatterns.Length > 0
                                                                    && r.InputType.IsTupleType =>
             new JsonObject { ["k"] = "NticeVzor", ["p"] = new JsonArray(r.DeconstructionSubpatterns.Select(Vzor).ToArray()) },
-        IRecursivePatternOperation { DeclaredSymbol: null } r when r.DeconstructionSubpatterns.Length == 0
+        IRecursivePatternOperation r when r.DeconstructionSubpatterns.Length == 0
                                                                    && r.PropertySubpatterns.All(p => p.Member is IMemberReferenceOperation) =>
             new JsonObject
             {
-                ["k"] = "ClenVzor",
+                ["k"] = "ClenVzor", ["typ"] = SymbolEqualityComparer.Default.Equals(r.MatchedType, r.InputType) ? null : r.MatchedType.ToDisplayString(),
+                ["n"] = r.DeclaredSymbol is ILocalSymbol jm ? Lok(jm) : null,
                 ["p"] = new JsonArray(r.PropertySubpatterns.Select(p => (JsonNode)new JsonObject
                 {
                     ["n"] = ((IMemberReferenceOperation)p.Member).Member.Name, ["typ"] = ((IMemberReferenceOperation)p.Member).Member.ContainingType.ToDisplayString(),
                     ["t"] = p.Member.Type?.ToDisplayString(), ["vzor"] = Vzor(p.Pattern),
                 }).ToArray()),
             },
+        IDeclarationPatternOperation { MatchesNull: false, MatchedType: { } t } d => new JsonObject { ["k"] = "TypVzor", ["typ"] = t.ToDisplayString(), ["n"] = d.DeclaredSymbol is ILocalSymbol jm ? Lok(jm) : null },
+        ITypePatternOperation t => new JsonObject { ["k"] = "TypVzor", ["typ"] = t.MatchedType.ToDisplayString() },
         IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol l, MatchesNull: true } => new JsonObject { ["k"] = "Pojmenuj", ["n"] = Lok(l) },
         _ => new JsonObject { ["k"] = "Nezname", ["druh"] = p.Kind.ToString(), ["zdroj"] = p.Syntax.ToString() },
     };

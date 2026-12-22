@@ -42,7 +42,7 @@ FUNKCE = {("menší", "z"): "min", ("větší", "z"): "max", ("absolutní", "hod
           ("odmocnina",): "sqrt", ("velkými", "písmeny"): "velka", ("malými", "písmeny"): "mala", ("bez", "krajních", "mezer"): "orez", ("délka",): "delka",
           ("část", "textu"): "vyrez", ("pořadové", "číslo", "dne"): "cisloDne", ("počet", "dní", "v", "měsíci"): "dniVMesici", ("rok", "dne"): "rokDne", ("měsíc", "dne"): "mesicDne", ("den", "dne"): "denDne", ("začíná", "na"): "zacina",
           ("končí", "na"): "konci", ("obsahuje",): "obsahuje", ("samé", "číslice"): "jenCislice", ("celá", "část"): "cela", ("součet",): "soucet", ("největší", "hodnota"): "nejvetsi",
-          ("nejmenší", "hodnota"): "nejmensi", ("číslo",): "naCislo"}
+          ("nejmenší", "hodnota"): "nejmensi", ("číslo",): "naCislo", ("zapsané", "celé", "číslo"): "jeCeleCislo", ("pozice", "v", "textu"): "poziceTextu", ("kód", "znaku"): "kodZnaku", ("za", "sebou"): "spojeni"}
 SMERY = {"polovina k sudé číslici": decimal.ROUND_HALF_EVEN, "polovina směrem od nuly": decimal.ROUND_HALF_UP, "useknutím k nule": decimal.ROUND_DOWN,
          "dolů": decimal.ROUND_FLOOR, "nahoru": decimal.ROUND_CEILING}
 
@@ -835,6 +835,10 @@ class Pocitac:
         if n == "nahrad": return x[0].replace(x[1], x[2])
         if n == "doplnZleva": return x[0].rjust(x[1], x[2])
         if n == "jenCislice": return x[0] != "" and all(z in "0123456789" for z in x[0])
+        if n == "jeCeleCislo": return re.fullmatch("[+-]?[0-9]+", x[0].strip()) is not None and abs(2 * int(x[0]) + 1) < 2 ** 32
+        if n == "poziceTextu": return x[0].find(x[1])
+        if n == "kodZnaku": return ord(x[0])
+        if n == "spojeni": return "".join(map(str, x))
         if n == "zacina": return x[0].startswith(x[1])
         if n == "konci": return x[0].endswith(x[1])
         if n == "obsahuje": return x[1] in x[0]

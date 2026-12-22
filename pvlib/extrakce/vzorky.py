@@ -278,6 +278,25 @@ def obory(model, most, slozka: Path) -> list[Obor]:
             if n and V.je_konst(q) and q.a[0]:
                 o = ven[n]
                 o.hodnoty = (o.hodnoty or []) + ([q.a[0]] if q.a[0] not in (o.hodnoty or []) else [])
+    for x in vse:
+        if x.op == "cmp":                       # složený text (kód + „-“ + číslo) se porovnává s konstantou: zkusí se její části
+            for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1])):
+                if p.op == "fce" and p.a[0] == "kodZnaku" and p.a[1].op == "fce" and p.a[1].a[0] == "vyrez" and V.je_konst(q) and 32 <= q.a[0] < 127 and (n := _jen_vstup(p.a[1].a[1])):
+                    z = chr(int(q.a[0]))
+                    ven[n].hodnoty = list(dict.fromkeys([*(ven[n].hodnoty or []), z, z * 3, "A" + z + "x" + z]))
+                if p.op != "fce" or p.a[0] != "spojeni" or not V.je_konst(q) or q.a[0] is None: continue
+                casti = re.fullmatch("".join(re.escape(y.a[0]) if V.je_konst(y) else "(.*)" if y.t == "string" else "(-?[0-9]+)" for y in p.a[1:]), str(q.a[0]))
+                for y, h in zip([y for y in p.a[1:] if not V.je_konst(y)], casti.groups() if casti else ()):
+                    if (n := _jen_vstup(y)) and h: ven[n].hodnoty = list(dict.fromkeys([*(ven[n].hodnoty or []), h]))
+                    elif y.op == "vstup" and y.t in CELE and Fraction(h) not in ven[y.a[0]].konstanty: ven[y.a[0]].konstanty.append(Fraction(h))
+        if x.op != "fce" or not x.a[1:]: continue
+        n = _jen_vstup(x.a[1])
+        if n and x.a[0] in ("zacina", "konci", "obsahuje") and V.je_konst(x.a[2]) and x.a[2].a[0] and not any(getattr(y, "op", "") == "fce" and y.a[0] == "jenCislice" for y in vse):
+            h = x.a[2].a[0]
+            ven[n].hodnoty = list(dict.fromkeys([*(ven[n].hodnoty or []), h, h + "1" if x.a[0] == "zacina" else "1" + h]))
+        if n and x.a[0] in ("naCislo", "jeCeleCislo"):          # text, ze kterého se čte číslo
+            cisla = ["0", "1", "7", "12", "250", "-3"] + (["0.5", "99.95"] if x.a[0] == "naCislo" and x.t not in CELE else [])
+            ven[n].hodnoty = list(dict.fromkeys([*(ven[n].hodnoty or []), *cisla]))
     # klíče do načtených dat
     for x in vse:
         if x.op == "data" and len(x.a) > 1:

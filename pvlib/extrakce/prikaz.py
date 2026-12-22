@@ -198,7 +198,7 @@ def _zadani_cli(adapter: str, jmeno: str, zadani: list[str], data: str, trida: s
 def _prepis_ai(koren: Path, slozka: Path, jmeno: str, zadani: list[str], data: str, trida: str | None, prepisy: dict[str, str], chyba: str, kultura: str) -> dict[str, str]:
     from .. import agenti, prijem
     adapter = slozka.relative_to(koren).as_posix()
-    prikaz = agenti._agent(prepis.ZADANI.format(chyba=chyba, slozka=f"extrakce/{jmeno}-prepis", originaly=slozka.parent.relative_to(koren).as_posix() + "/",
+    prikaz = agenti._agent(prepis.ZADANI.format(chyba=chyba, slozka=f"extrakce/{jmeno}-prepis", originaly=slozka.parent.relative_to(koren).as_posix() + "/", trida=trida or f"{slozka.name}.Adapter",
                                                 prikaz=_zadani_cli(adapter, jmeno, zadani, data, trida, kultura)))
     kopie = agenti._kopie(koren, f"prepis-{jmeno}")
     prepis.zalozit(koren, kopie, jmeno, slozka, prepisy)

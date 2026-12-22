@@ -32,6 +32,7 @@ originály v {originaly} ani nic jiného neměň) a v nich jen to, co je nutné:
   bývá obyčejná smyčka s proměnnou.
 - Nepřidávej žádná čísla ani texty, které v původním souboru nejsou (kromě 0 a 1); takový přepis se odmítne.
 - Pole a metody, které načítají data ze souborů, nech, jak jsou, a nové nepřidávej: data dodává původní program.
+- Jména a parametry veřejných metod adaptéru (třída {trida}) musí zůstat.
 
 Po každé úpravě spusť:
 {prikaz}
@@ -47,9 +48,10 @@ def _zdrojaky(slozka: Path) -> list[Path]:
 
 
 def stary_kod(koren: Path, adapter: Path) -> dict[str, Path]:
-    """Zdrojáky starého výpočtu bez adaptéru: cesta od kořene repozitáře → soubor."""
+    """Zdrojáky starého výpočtu i s adaptérem: cesta od kořene repozitáře → soubor.
+    Přepsat jde i adaptér: porovnává se s původním přeloženým programem, takže změna chování neprojde."""
     ven = {}
-    for p in preklad.projekty(preklad.projekt_adapteru(adapter))[1:]:
+    for p in preklad.projekty(preklad.projekt_adapteru(adapter)):
         if koren.resolve() not in p.parents: raise Chyba(f"Projekt {p} leží mimo repozitář.")
         for s in _zdrojaky(p.parent):
             if s.suffix == ".cs": ven[s.relative_to(koren.resolve()).as_posix()] = s
@@ -65,7 +67,7 @@ def nacti(koren: Path, jmeno: str, adapter: Path) -> dict[str, str]:
         if s.is_symlink(): raise Chyba(f"{s.relative_to(koren).as_posix()} je odkaz; přepis musí být obyčejný soubor.")
         if s.is_dir(): continue
         rel = s.relative_to(kde).as_posix()
-        if rel not in puvodni: raise Chyba(f"{s.relative_to(koren).as_posix()}: takový soubor starý výpočet nemá (adaptér přepsat nejde).")
+        if rel not in puvodni: raise Chyba(f"{s.relative_to(koren).as_posix()}: takový soubor starý výpočet nemá.")
         text = s.read_text(encoding="utf-8-sig")
         if text.replace("\r\n", "\n") != puvodni[rel].read_text(encoding="utf-8-sig").replace("\r\n", "\n"): ven[rel] = text
     return ven

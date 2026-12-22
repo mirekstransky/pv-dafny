@@ -475,7 +475,8 @@ def _hlidej_pravidla(v: Vyp, vybrane: list[dict], platne: list[dict], odmitnute:
             try:
                 for z, zaklad in zip(uchazeci, zaklady):
                     zbyva -= 1
-                    ma = m.spocti(z["vstup"])
+                    try: ma = m.spocti(z["vstup"])
+                    except TypeError: ma = "pad", None                          # bez pravidla se počítá s hodnotou, která chybí
                     if ma[0] == zaklad[0] and (ma[0] != "hodnota" or ma[1] == zaklad[1]): continue
                     nalez = z
                     if v.rada and ma[0] == zaklad[0] == "hodnota":      # u řady je důležité, který rok se liší
@@ -597,8 +598,12 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
     _over_prepis(strom, set(prepsane.values()))
 
     # metody, které volal původní kód a přepsaný už ne: jejich větve se musí spustit taky
-    jen_puvodni = set() if not prepisy else _volane(preklad.strom(dotnet, dll, preklad.zadani(koren, dotnet, adapter, build, jmeno + "-puvodni"), build / f"rozbor-{jmeno}-puvodni.json"), trida, vypocty) \
-        - _volane(strom, trida, vypocty)
+    jen_puvodni = set()
+    if prepisy:
+        puvodni = preklad.strom(dotnet, dll, preklad.zadani(koren, dotnet, adapter, build, jmeno + "-puvodni"), build / f"rozbor-{jmeno}-puvodni.json")
+        hlavicky = lambda s: {k for k, d in s["metody"].items() if d["typ"] == trida and d["jmeno"] in {v.metoda for v in vypocty}}
+        if hlavicky(strom) != hlavicky(puvodni): raise Nerozumi("Přepis změnil jména nebo parametry veřejných metod adaptéru; ty musí zůstat.")
+        jen_puvodni = _volane(puvodni, trida, vypocty) - _volane(strom, trida, vypocty)
     most = _spust_stary_kod(dotnet, dll, adapter_dll, trida, data, kultura)
     try:
         skupiny, pouzite = _vyloz(vypocty, strom, trida, most.trida)

@@ -66,6 +66,10 @@ public sealed class Moderni(ISazebnik sazebnik)
         { 1.20m, 1.30m, 1.45m },
     };
 
+    private static readonly List<int> Vyrazene = new() { 66, 67 };
+    private static readonly decimal[] Doplatky = { 3m, 5m, 8m };
+    private static readonly Dictionary<int, decimal> Slevy = new() { [30] = 1.5m, [40] = 2m };
+
     private static readonly Dictionary<string, ITarif> Tarify = new()
     {
         ["ST"] = new TarifStandard(),
@@ -101,11 +105,12 @@ public sealed class Moderni(ISazebnik sazebnik)
     public decimal Tarifni(string kod, int vek, int trida, decimal zaklad)
     {
         if (vek is < 18 or > 90) throw new ArgumentException("věk");
+        if (Vyrazene.Contains(vek)) throw new ArgumentException("vyřazený věk");
         if (trida < 0 || trida >= Koeficienty.GetLength(1)) throw new ArgumentException("třída");
         if (!Tarify.TryGetValue(kod, out var tarif)) throw new ArgumentException("tarif");
         ITarif druhy = vek > 50 ? new TarifSenior(70) : new TarifStandard();
         var k = Koeficienty[vek > 40 ? 1 : 0, trida];
-        return Math.Round(zaklad * k * tarif.Koeficient(vek) + tarif.Prirazka + druhy.Koeficient(vek), 2);
+        return Math.Round(zaklad * k * tarif.Koeficient(vek) + tarif.Prirazka + druhy.Koeficient(vek) + Doplatky[^1] - Slevy.GetValueOrDefault(vek), 2);
     }
 
     // záznam, který se v každém kroku vymění za jiný, a seznam záznamů

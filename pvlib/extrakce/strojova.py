@@ -24,7 +24,7 @@ from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, l
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
-CTENYCH = 400             # kolik vstupů se spočítá i z hotového českého textu
+PRACE_CTENI = 1_500_000   # kolik výrazů smí zpětná čtečka na jeden výpočet vyhodnotit
 TEXTU = 24                # kolik různých hodnot textových vstupů se řešičem projde
 ROZPOCET = 200_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
 
@@ -156,7 +156,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     nemozne = _resicem(Resic(najdi_z3(), m, zlomky, ob), stroj, potrebne, zaznamy, celkem, lambda x: zkus(None, x, stary([x])[0]))
 
     # přesný výpočet: co ze starého kódu způsobila jen přesnost čísel
-    k_presnemu = [z for z in zaznamy[:pocet * 2 // 3] if z["h"] is not None] + [z for z in zaznamy[pocet:] if z["h"] is not None]
+    k_presnemu = [z for i, z in enumerate(zaznamy) if z["h"] is not None and (not pocet * 2 // 3 <= i < pocet or z["pulky"] or any(s == 0 for _, s in z["znamenka"]))]
     for z in k_presnemu:
         try: druh, h = presne.spocti_vse(z["vstup"])
         except Nejiste:
@@ -404,7 +404,9 @@ def _hlidej_pravidla(v: Vyp, vybrane: list[dict], platne: list[dict], odmitnute:
         else: pridej_chybu(m.vztahy, i, opacne[op], lambda z, i=i: (i, 0) in z["znamenka"], 80)
     for i, e in enumerate(m.zaokrouhleni):
         for jiny in ("odNuly", "kSude", "dolu", "nahoru"):
-            if jiny != m.rezimy[i]: pridej_chybu(m.rezimy, i, jiny, lambda z, i=i: i in bez_chyby(z)[1]["Z"], 120)
+            if jiny == m.rezimy[i]: continue
+            if {jiny, m.rezimy[i]} == {"odNuly", "kSude"}: pridej_chybu(m.rezimy, i, jiny, lambda z, i=i: i in z["pulky"], 60)       # liší se jen u 2,5
+            else: pridej_chybu(m.rezimy, i, jiny, lambda z, i=i: i in bez_chyby(z)[1]["Z"], 120)
     for i, h in enumerate(m.cisla): pridej_chybu(m.cisla, i, h * type(h)("1.01") if h else type(h)(1), lambda z, i=i: i in bez_chyby(z)[1]["K"], 60)
     for i, h in enumerate(m.cela): pridej_chybu(m.cela, i, h + 1, lambda z, i=i: i in bez_chyby(z)[1]["C"], 60)
     for i in range(len(m.vetve)):
@@ -662,9 +664,9 @@ def _precti(vysledek, souhrny: list, most: Most, data: Path) -> dict:
                 vyslo = spocti(x, rok)
                 if not shoda(vyslo, None if h is None else [h]) or h is not None and Fraction(cteni.cislo(bunky[-1])) != h: raise _jiny_text(v, x, rok, vyslo, h)
                 priklady += 1
-            text.kroku, kolik = 0, 0
+            text.kroku = text.prace = kolik = 0
             for z in _k_precteni([z for z in zaznamy if z["h"] is None or "presne" in z]):
-                if text.kroku > ROZPOCET // 4: break
+                if text.prace > PRACE_CTENI: break
                 ma = None if z["h"] is None else z["presne"]
                 vyslo = spocti(z["vstup"])
                 if not shoda(vyslo, ma): raise _jiny_text(v, z["vstup"], None, vyslo, ma)
@@ -681,9 +683,9 @@ def _k_precteni(zaznamy: list) -> list:
         znaky = z["kryje"] | {("pulka", i) for i in z["pulky"]} | {("vztah", *k) for k in z["znamenka"]}
         if znaky - videno: vybrane.append(z)
         videno |= znaky
-    vybrane = vybrane[:CTENYCH]
-    zbytek = [z for z in zaznamy if not any(z is y for y in vybrane)]
-    return vybrane + _vzorek(zbytek, CTENYCH - len(vybrane)) if CTENYCH - len(vybrane) > 1 else vybrane
+    uz = {id(z) for z in vybrane}
+    zbytek = [z for z in zaznamy if id(z) not in uz]
+    return vybrane + [z for i in range(7) for z in zbytek[i::7]]
 
 
 class JinyText(Chyba):

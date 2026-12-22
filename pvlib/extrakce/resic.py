@@ -347,7 +347,7 @@ class Beh:
         if not isinstance(x, T): return spocti(x)
         y = self._novy("Real", f"(* {self.s(x, 'Real')} {_lit(10 ** mist, 'Real')})", None if x.h is None else x.h * 10 ** mist)
         d = self._novy("Int", f"(to_int {y.s})", None)
-        if rezim in ("kSude", "odNuly"): self._vyskyt("pulka", e, f"(= (- {y.s} (to_real {d.s})) 0.5)")
+        if rezim in ("kSude", "odNuly"): self._vyskyt("pulka", e, f"(and (= (- {y.s} (to_real {d.s})) 0.5) (= (mod (ite (>= {y.s} 0.0) {d.s} (+ {d.s} 1)) 2) 0))")
         c = {"dolu": d.s, "nahoru": f"(- (to_int (- {y.s})))", "kNule": f"(ite (>= {y.s} 0.0) {d.s} (- (to_int (- {y.s}))))",
              "odNuly": f"(ite (>= {y.s} 0.0) (to_int (+ {y.s} 0.5)) (- (to_int (+ (- {y.s}) 0.5))))",
              "kSude": f"(let ((r (- {y.s} (to_real {d.s})))) (ite (< r 0.5) {d.s} (ite (> r 0.5) (+ {d.s} 1) (+ {d.s} (mod {d.s} 2)))))"}[rezim]

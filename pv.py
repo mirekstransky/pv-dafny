@@ -8,6 +8,7 @@
     python pv.py schval <Jednotka> --kdo "…"   zapíše schválení formální specifikace člověkem
     python pv.py vydej --verze X               vyrobí knihovnu a osvědčení (jen když je vše schválené)
     python pv.py rozeber <adaptér> …           stroj sestaví specifikaci ze starého kódu v C# (AI jen s --ai, --popis)
+    python pv.py zmer <složka>                 kolik metod v tvém kódu C# by stroj zvládl (kód jen čte)
     python pv.py extrahuj <soubor.cs> …        nechá AI napsat specifikaci ze starého kódu v C#
     python pv.py diagnostikuj tikety/<tiket> … nechá AI najít příčinu tiketu ve specifikaci
     python pv.py zapracuj specifikace/<soubor> nechá AI zapracovat schválenou změnu specifikace a přijme výsledek
@@ -33,7 +34,7 @@ if sys.version_info < (3, 11):
     sys.exit("pv.py potřebuje Python 3.11 nebo novější (kvůli čtení souborů TOML).")
 
 from pvlib import Chyba, agenti, prijem, rozdil, rozhrani, schvaleni
-from pvlib.extrakce import prikaz as rozbor
+from pvlib.extrakce import mereni, prikaz as rozbor
 from pvlib.retezec import Retezec, nadpis, najdi, odsad
 
 KOREN = Path(__file__).resolve().parent
@@ -219,6 +220,10 @@ def main() -> int:
     rozeber.add_argument("--zkus", action="store_true", help="jen vyzkouší, jestli stroj kódu rozumí; nic nezapíše")
     rozeber.add_argument("--kontrola", action="store_true", help="jen ověří, že uložená specifikace pořád odpovídá kódu")
     rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola, a.ai, a.zkus, a.kultura))
+
+    zmer = prikazy.add_parser("zmer", help="cesta B: spočítá, kolik metod v cizí složce s C# by stroj zvládl (kód jen čte)")
+    zmer.add_argument("slozka", nargs="+", help="složka se zdrojáky; může být kdekoli na disku")
+    zmer.set_defaults(f=lambda a: mereni.prikaz_zmer(KOREN, a.slozka))
 
     extrahuj = prikazy.add_parser("extrahuj", help="cesta B: nechá AI agenta napsat specifikaci ze starého kódu v C#")
     extrahuj.add_argument("zdroj", help="soubor .cs se starou metodou (uvnitř repozitáře)")

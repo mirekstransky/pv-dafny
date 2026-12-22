@@ -1099,7 +1099,10 @@ class Vykladac:
         if k == "SeZmenou": return self._se_zmenou(self.v(u["a"], tok), u, tok, r)
         if k == "Clen": return self._clen(u, tok)
         if k == "Prvek":
-            rada, i = self._rada(self.v(u["o"], tok), tok, r), self.v(u["i"], tok)
+            rada, i = self._rada(self.v(u["o"], tok), tok, r), None
+            od_konce = _bez_prevodu(u["i"])
+            if od_konce["k"] == "Un" and od_konce["op"] == "Hat": i = bin_("-", self._delka(rada), self.v(od_konce["a"], tok), "int")      # rada[^1]
+            else: i = self.v(u["i"], tok)
             t = holy_typ(u["t"])
             if len(u.get("dalsi") or []) > 1: raise Nepodporovano("pole s víc než dvěma rozměry", r, self.soubor)
             if u.get("dalsi"): rada, i = self._prvek(rada, i, t + "[]"), self.v(u["dalsi"][0], tok)
@@ -1465,6 +1468,7 @@ class Vykladac:
             return konst(Fraction(a.a[0]), cil) if V.je_konst(a) else E("prevod", (a,), cil)
         if cil in V.CISLA and (zdroj in self.typy or z in self.typy) or t in self.typy and zdroj in CELE: return a
         if t in ("object", "System.IFormattable") or a.op in ("obj", "zive", "lambda", "text", "data", "clen", "prvek", "slovnikPrvek"): return a
+        if je_slovnik(t) and je_slovnik(a.t): return a
         if t == "System.Collections.Generic.IEnumerable<char>" and a.t == "string": return E("znaky", (a,), "char[]")
         if zdroj == "string" and cil in ("char", "string"): return a                 # znak se vede jako text délky 1
         if (je_rada(t) or t == "System.Collections.IEnumerable") and (je_rada(a.t) or je_slovnik(a.t)): return a
@@ -1780,6 +1784,11 @@ class Vykladac:
                     return NIC
                 if n in ("ToArray", "ToList"): return self._objekt({"$": obsah, "$typ": obsah.t}, tok)
         if typ == "System.Linq.Enumerable": return self._linq(u, tok, r, n, t)
+        if n == "GetValueOrDefault" and typ == "System.Collections.Generic.CollectionExtensions":
+            o, klic = self.v(arg[0], tok), a(1)
+            if o.op == "obj": o = tok.heap[o.a[0]].get("$", o)
+            return kdyz(self._slovnik_ma(o, klic), self._ze_slovniku(o, klic, t), a(2) if len(arg) > 2 else self._vychozi(t))
+        if n == "Contains" and u["o"] is not None and je_rada(self.v(u["o"], tok).t): return self._linq(dict(u, arg=[u["o"], arg[0]]), tok, r, n, t)
         if typ in ("char", "string") and n == "ToString" and u["o"] is not None: return self.v(u["o"], tok)
         if typ == "System.Array" and n == "Empty": return self._objekt({"$": E("radaPrvku", (), t), "$typ": t}, tok)
         if typ in ("System.ArgumentNullException", "System.ArgumentException", "System.ArgumentOutOfRangeException") and n.startswith("ThrowIf"):

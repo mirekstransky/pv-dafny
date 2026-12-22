@@ -544,7 +544,8 @@ class Vypocet:
                 h = _z(x, mist, zpusob, t)
                 if i not in self.pulky:
                     d = x - h if isinstance(x, Decimal) and isinstance(h, Decimal) else Fraction(x) - Fraction(h)
-                    if d and abs(Fraction(d)) * 2 * 10 ** mist == 1: self.pulky.add(i)
+                    # půlka, na které se pozná směr: „k sudé“ a „od nuly“ se liší jen u 2,5, ne u 3,5
+                    if d and abs(Fraction(d)) * 2 * 10 ** mist == 1 and int(abs(Fraction(x)) * 10 ** mist) % 2 == 0: self.pulky.add(i)
                 return h
             jmenny["zaokr"] = zaokr_sledovane
         self.cisla = jmenny["K"]

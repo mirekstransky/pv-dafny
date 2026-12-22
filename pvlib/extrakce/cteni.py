@@ -705,6 +705,7 @@ class Pocitac:
         return CTX.add(a, b) if op == "+" else CTX.subtract(a, b) if op in "−-" else CTX.multiply(a, b)
 
     def h(self, e, m: Misto):
+        self.spec.prace += 1
         d = e[0]
         if d == "konst": return e[1]
         if d == "jmeno": return self.jmeno(e[1], m)
@@ -881,7 +882,7 @@ class Text:
     def __init__(self, text: str, data: dict | None = None, soubory=None):
         self.data, self._soubory = data or {}, soubory
         self.neprectene: list[str] = []
-        self.kroku = 0
+        self.kroku = self.prace = 0
         self.vysledne: dict = {}
         self.tabulky = self._tabulky(_oddil(text, "### Pevné tabulky v kódu"))
         self.funkce = {}

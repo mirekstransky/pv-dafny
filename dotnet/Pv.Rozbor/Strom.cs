@@ -349,6 +349,8 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                     ["k"] = p.Arguments.Length > 0 ? "Index" : "Clen", ["o"] = D(p.Instance), ["n"] = p.Property.Name,
                     ["typ"] = p.Property.ContainingType.ToDisplayString(), ["i"] = p.Arguments.Length > 0 ? D(p.Arguments[0].Value) : null,
                 };
+            case IImplicitIndexerReferenceOperation x when x.Argument.Type?.ToDisplayString() == "System.Index":
+                return new JsonObject { ["k"] = "Prvek", ["o"] = D(x.Instance), ["i"] = D(x.Argument) };
             case IArrayElementReferenceOperation a:
                 return a.Indices.Length == 1
                     ? new JsonObject { ["k"] = "Prvek", ["o"] = D(a.ArrayReference), ["i"] = D(a.Indices[0]) }

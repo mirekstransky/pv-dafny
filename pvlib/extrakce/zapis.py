@@ -151,9 +151,12 @@ class Zapis:
             return f"{self.x(a[0], 4)} / {self.x(a[1], 5)}", 4
         if o == "%": return f"zbytek({self.x(a[0])} : {self.x(a[1])})", 9
         if o == "neg": return f"−{self.x(a[0], 5)}", 3
+        if o == "cmp" and all(y.op == "fce" and y.a[0] == "cisloDne" for y in a[1:]):
+            return f"{self._datum(a[1])} {VZTAH[a[0]]} {self._datum(a[2])}", 2
         if o == "cmp":
             if a[1].t == "bool" and V.je_konst(a[2]): return f"{self.x(a[1], 3)} {VZTAH[a[0]]} {self.x(a[2], 3)}", 2
             return f"{self.x(a[1], 3)} {VZTAH[a[0]]} {self.x(a[2], 3)}", 2
+        if o == "ne" and a[0].op == "slovnikMa": return f"{self.x(a[0].a[0], 9)} nemá klíč {self.x(a[0].a[1], 3)}", 2
         if o == "ne": return (f"ne {self.x(a[0])}" if a[0].op == "vstup" else f"neplatí ({self.x(a[0])})"), 2
         if o in ("a", "nebo"): return f" {'a' if o == 'a' else 'nebo'} ".join(self.x(y, 2) for y in a), 1
         if o == "kdyz": return f"když {self.x(a[0])}, pak {self.x(a[1], 2)}, jinak {self.x(a[2], 2)}", 0
@@ -166,7 +169,7 @@ class Zapis:
             if n == "mocnina": return f"{self.x(r[0], 9)}^{self.x(r[1], 9)}", 5
             jm = {"min": "menší z", "max": "větší z", "abs": "absolutní hodnota", "sgn": "znaménko", "exp": "exp", "log": "ln", "sqrt": "odmocnina",
                   "velka": "velkými písmeny", "mala": "malými písmeny", "orez": "bez krajních mezer", "delkaTextu": "délka", "vyrez": "část textu",
-                  "zacina": "začíná na", "konci": "končí na", "obsahuje": "obsahuje"}[n]
+                  "cisloDne": "pořadové číslo dne", "dniVMesici": "počet dní v měsíci", "zacina": "začíná na", "konci": "končí na", "obsahuje": "obsahuje"}[n]
             return f"{jm}({'; '.join(self.x(y) for y in r)})", 9
         if o == "volani": return f"{a[0].jmeno}({'; '.join(self.x(y) for y in a[1:])})", 9
         if o == "data":
@@ -174,8 +177,12 @@ class Zapis:
             return jm + (f"({'; '.join(self.x(y) for y in a[1:])})" if len(a) > 1 else ""), 9
         if o == "dataSelhala": return f"zdroj dat {self.x(a[0])} nemá záznam", 2
         if o == "clen": return f"{self.x(a[0], 9)}.{a[1]}", 9
+        if o == "prvek" and a[1].op == "prom" and getattr(a[1].a[0], "pres", None) is a[0]:
+            return self.ix.setdefault(id(a[1].a[0]), "i"), 9          # prvek procházené řady
+        if o == "prvek" and a[0].op == "vyber" and V.je_konst(a[1]) and a[1].a[0] == 0: return f"první ze záznamů {self.x(a[0])}", 3
         if o in ("prvek", "slovnikPrvek"): return f"{self.x(a[0], 9)}[{self.x(a[1])}]", 9
         if o == "slovnikMa": return f"{self.x(a[0], 9)} obsahuje klíč {self.x(a[1], 3)}", 2
+        if o == "delka" and a[0].op == "vyber": return f"počet záznamů {self.x(a[0])}", 3
         if o == "delka": return f"délka({self.x(a[0])})", 9
         if o == "mez": return f"větší z({self.x(a[0])}; {self.x(a[1])})", 9
         if o == "prvni": return f"konec_{self.ix.get(id(a[0]), a[0].jmeno_ix)}", 9
@@ -185,16 +192,21 @@ class Zapis:
         if o == "zaznam": return "(" + "; ".join(f"{k} = {self.x(y)}" for k, y in a[1] if isinstance(y, E)) + ")", 9
         if o == "nastav": return f"{self.x(a[0], 1)}, kde na místě {self.x(a[1])} je {self.x(a[2])}", 0
         if o == "pripoj": return f"{self.x(a[0], 1)} doplněná o {self.x(a[1])}", 0
-        if o == "existuje": return f"v některém kroku {self.ix.get(id(a[0]), 'i')} platí {self.x(a[1], 1)}", 1
+        if o == "existuje": return f"pro některé {self._kroky(a[0])} platí: {self.x(a[1], 1)}", 1
         if o == "vkroku": return f"[{self.x(a[2])} v kroku {self.ix.get(id(a[0]), 'i')} = {self.x(a[1])}]", 9
-        if o == "mapa": return f"[{self.x(a[2])} pro každé {self._kroky(a[0])}]", 9
+        if o == "mapa": return f"[{self.x(a[2], 1)} pro každé {self._kroky(a[0])}]", 9
+        if o == "vyber": return f"[záznamy {self.ix.setdefault(id(a[0]), 'i')} z {self.x(a[1])}, pro které {self.x(a[2], 1)}]", 9
+        if o == "nejaky": return f"pro některý záznam {self._kroky(a[0])} platí: {self.x(a[1], 1)}", 1
+        if o == "ntice": return "(" + "; ".join(self.x(y) for y in a) + ")", 9
         if o == "agreg":
             jm = {"Sum": "součet", "Max": "největší hodnota", "Min": "nejmenší hodnota"}[a[0]]
-            if a[1].op == "mapa": return f"{jm} přes {self._kroky(a[1].a[0])} z ({self.x(a[1].a[2])})", 0
+            if a[1].op == "mapa": return f"{jm} přes {self._kroky(a[1].a[0])}: {self.x(a[1].a[2], 3)}", 0
             return f"{jm}({self.x(a[1])})", 9
         if o == "rozsahCisel": return f"celá čísla od {self.x(a[0])}, počet {self.x(a[1])}", 0
         if o == "text": return "text", 9
         raise NotImplementedError(o)
+
+    def _datum(self, e) -> str: return f"datum({'. '.join(self.x(y, 5) for y in (e.a[3], e.a[2], e.a[1]))})"
 
     def _konec(self, q) -> str:
         """Poslední krok smyčky (včetně)."""
@@ -203,7 +215,9 @@ class Zapis:
         if k.op == "prvni": return f"konec_{self.ix[id(q)]} − 1"
         return self.x(V.bin_("-", k, V.konst(1, "int"), "int"))
 
-    def _kroky(self, q) -> str: return f"{self.ix.setdefault(id(q), q.jmeno_ix)} = {self.x(q.od)} … {self._konec(q)}"
+    def _kroky(self, q) -> str:
+        if getattr(q, "pres", None) is not None: return f"{self.ix.setdefault(id(q), 'i')} z {self.x(q.pres)}"
+        return f"{self.ix.setdefault(id(q), q.jmeno_ix)} = {self.x(q.od)} … {self._konec(q)}"
 
     def _sek(self, e):
         s, i = e.a
@@ -277,9 +291,9 @@ class Zapis:
 
     def _smycka(self, q, odsazeni) -> list[list[str]]:
         ix = self.ix[id(q)]
-        stavy = [s for s in q.stavy if id(s) in self.potreba and s.druh != "mocnina"]
+        stavy = sorted((s for s in q.stavy if id(s) in self.potreba and s.druh != "mocnina"), key=lambda s: s.druh == "soucet")
         telo = self.bloky(q.telo, odsazeni + "    ")
-        krokove, po = [], []
+        zacatky, krokove, po = [], [], []
         for s in stavy:
             jm = self.jmena[s]
             if s.druh in ("soucet", "soucin"):
@@ -292,8 +306,8 @@ class Zapis:
                         po.append([f"{odsazeni}{jm} = {zac}{slovo} těchto {'přírůstků' if neutral == 0 else 'činitelů'} přes všechna {ix}"])
                     else: po.append([f"{odsazeni}{jm} = {zac}{slovo} přes {self._kroky(q)} z ( {self.x(s.clen)} )"])
                 else:
-                    krokove.append([f"{odsazeni}    {jm}[{self.x(q.od)}] = {self.x(s.zacatek)}",
-                                    f"{odsazeni}    {jm}[{ix} + 1] = {jm}[{ix}] {'+' if neutral == 0 else '·'} {self.x(s.clen, 4 if neutral == 0 else 5)}"])
+                    zacatky.append([f"{odsazeni}{jm}[{self.x(q.od)}] = {self.x(s.zacatek)}"])
+                    krokove.append([f"{odsazeni}    {jm}[{ix} + 1] = {jm}[{ix}] {'+' if neutral == 0 else '·'} {self.x(s.clen, 4 if neutral == 0 else 5)}"])
             elif s.druh == "prvky":
                 misto = self.x(V.bin_("+", V.E("prom", (q,), "int"), s.posun, "int"))
                 krokove.append(self.rovnice(f"{jm}[{misto}]", s.clen, odsazeni + "    "))
@@ -301,9 +315,9 @@ class Zapis:
                 misto = self.x(V.bin_("-", V.E("prom", (q,), "int"), q.od, "int"))
                 krokove.append(self.rovnice(f"{jm}[{misto}]", s.clen, odsazeni + "    "))
             else:
-                krokove.append([f"{odsazeni}    {jm}[{self.x(q.od)}] = {self.x(s.zacatek)}"]
-                               + self.rovnice(f"{jm}[{ix} + 1]", s.dalsi, odsazeni + "    "))
-        ven = []
+                zacatky.append([f"{odsazeni}{jm}[{self.x(q.od)}] = {self.x(s.zacatek)}"])
+                krokove.append(self.rovnice(f"{jm}[{ix} + 1]", s.dalsi, odsazeni + "    "))
+        ven = zacatky
         if telo or krokove or q.dokud is not None:
             if q.dokud is None: ven.append([f"{odsazeni}Pro každé {self._kroky(q)}:"])
             else:
@@ -426,6 +440,8 @@ class Specifikace:
         for jmena, radky in skupiny:
             if len(skupiny) > 1: ven += [f"Pro {', '.join(f'`{j}`' for j in jmena)}:", ""]
             ven += radky
+        for v in self.vypocty:
+            if v.rada: ven += [f"`{v.jmeno}` je řada hodnot po letech: `rok` je celé číslo od {v.prvni_rok} včetně, {v.delka_slovy}. Rok mimo řadu se odmítne.", ""]
         return ven + ["Vstup, který některou podmínku nesplňuje, výpočet odmítne a nic nespočítá.", ""]
 
     def _rozsahy(self, v) -> list[str]:
@@ -457,9 +473,8 @@ class Specifikace:
         ven = ["| vstup | značka | rozsah |", "|---|---|---|"]
         for n, t in v.model.vstupy:
             jednotka = {"bool": "ano, nebo ne", "string": "text"}.get(t) or ("celé číslo" if t in CELE else "číslo, s přesností na 0,01" + (" (haléře)" if n.endswith("Kc") else ""))
-            ven.append(f"| {self.sloupce[n]} | `{n}` | {jednotka}; {', '.join(meze[n]) or ('' if t == 'bool' else 'kód jiné omezení nemá')} |".replace("; |", " |"))
-        if v.rada:
-            ven.append(f"| rok | `rok` | celé číslo od {v.prvni_rok} včetně, poslední je dán délkou řady ({v.delka_slovy}) |")
+            omezeni = ", ".join(meze[n]) or ("" if t == "bool" else "kód jiné omezení nemá")
+            ven.append(f"| {self.sloupce[n]} | `{n}` | {jednotka}{'; ' if omezeni else ''}{omezeni} |")
         ven.append("")
         vety += v.pady
         if vety: ven += ["Další podmínky:", ""] + [f"- {t}" for t in dict.fromkeys(vety)] + [""]
@@ -483,9 +498,12 @@ class Specifikace:
     # zaokrouhlení
     def zaokrouhleni(self) -> list[str]:
         radky = []
+        sebrane: dict = {}
         for v in self.vypocty:
-            for kde, e, dal in _zaokrouhleni(v): radky.append(f"- `{kde}`: {mist_slovy(e.a[1])}, {REZIM[e.a[2]]}." + (" Dál se počítá ze zaokrouhlené hodnoty." if dal else ""))
-        radky = list(dict.fromkeys(radky)) or ["- Výpočet nic nezaokrouhluje."]
+            for kde, e, dal in _zaokrouhleni(v):
+                k = f"- `{kde}`: {mist_slovy(e.a[1])}, {REZIM[e.a[2]]}."
+                sebrane[k] = sebrane.get(k, False) or dal
+        radky = [k + (" Dál se počítá ze zaokrouhlené hodnoty." if dal else "") for k, dal in sebrane.items()] or ["- Výpočet nic nezaokrouhluje."]
         return radky + ["- Nikde jinde se nezaokrouhluje; všechno ostatní se počítá přesně.", ""]
 
     # celek

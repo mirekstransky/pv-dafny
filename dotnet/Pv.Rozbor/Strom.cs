@@ -112,8 +112,22 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
             }
         }
 
-        return new JsonObject { ["druh"] = t.TypeKind.ToString(), ["pole"] = pole, ["jeZaznam"] = t.IsRecord };
+        // class Sluzba(Sazebnik sazebnik): parametr v hlavičce třídy si překladač ukládá do pole <sazebnik>P
+        var prim = t.InstanceConstructors.FirstOrDefault(JePrimarni);
+        if (prim is not null)
+            foreach (var p in prim.Parameters)
+                if (!pole.ContainsKey(p.Name)) pole[Zachyceny(p)] = Clen(p.Type, false, true, false, null, null);
+        return new JsonObject
+        {
+            ["druh"] = t.TypeKind.ToString(), ["pole"] = pole, ["jeZaznam"] = t.IsRecord,
+            ["hlavicka"] = prim is null ? null : new JsonArray(prim.Parameters.Select(p => (JsonNode)p.Name).ToArray()),
+        };
     }
+
+    private static bool JePrimarni(IMethodSymbol m) =>
+        m.MethodKind == MethodKind.Constructor && m.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is TypeDeclarationSyntax);
+
+    private static string Zachyceny(IParameterSymbol p) => $"<{p.Name}>P";
 
     private JsonObject Clen(ITypeSymbol typ, bool staticky, bool jenCteni, bool vlastnost, JsonNode? pocatek, JsonNode? konst) => new()
     {
@@ -146,7 +160,7 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
     public void Metoda(IMethodSymbol m)
     {
         var klic = Klic(m);
-        if (Metody.ContainsKey(klic)) return;
+        if (Metody.ContainsKey(klic) || JePrimarni(m)) return;
         var odkaz = m.DeclaringSyntaxReferences.FirstOrDefault();
         if (odkaz is null) return;
         var uzel = odkaz.GetSyntax();
@@ -234,6 +248,8 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
             case IExpressionStatementOperation e: return new JsonObject { ["k"] = "Vyraz", ["a"] = D(e.Operation) };
             case IReturnOperation r: return new JsonObject { ["k"] = "Vrat", ["a"] = D(r.ReturnedValue) };
             case IThrowOperation t: return new JsonObject { ["k"] = "Vyhod", ["a"] = D(t.Exception) };
+            case ILockOperation l: return D(l.Body)!;
+            case ITryOperation { Catches.Length: 0, Finally: null } t: return D(t.Body)!;
             case IEmptyOperation: return new JsonObject { ["k"] = "Nic" };
             case IConditionalOperation c:
                 return new JsonObject
@@ -284,10 +300,16 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
             case IConversionOperation c: return new JsonObject { ["k"] = "Prevod", ["a"] = D(c.Operand), ["z"] = c.Operand.Type?.ToDisplayString() };
             case IParenthesizedOperation p: return D(p.Operand)!;
             case ILocalReferenceOperation l: return new JsonObject { ["k"] = "Lok", ["n"] = Lok(l.Local), ["dekl"] = l.IsDeclaration };
+            case IParameterReferenceOperation { Parameter.ContainingSymbol: IMethodSymbol c } p when JePrimarni(c):
+                return new JsonObject
+                {
+                    ["k"] = "Clen", ["o"] = new JsonObject { ["k"] = "Tento" }, ["n"] = Zachyceny(p.Parameter),
+                    ["typ"] = c.ContainingType.ToDisplayString(),
+                };
             case IParameterReferenceOperation p: return new JsonObject { ["k"] = "Par", ["n"] = p.Parameter.Name };
             case IInstanceReferenceOperation i: return new JsonObject { ["k"] = i.ReferenceKind == InstanceReferenceKind.ImplicitReceiver ? "Novy" : "Tento" };
             case IFieldReferenceOperation f:
-                return new JsonObject { ["k"] = "Clen", ["o"] = D(f.Instance), ["n"] = f.Field.Name, ["typ"] = f.Field.ContainingType.ToDisplayString() };
+                return new JsonObject { ["k"] = "Clen", ["o"] = D(f.Instance), ["n"] = f.Field.CorrespondingTupleField?.Name ?? f.Field.Name, ["typ"] = f.Field.ContainingType.IsTupleType ? "ntice" : f.Field.ContainingType.ToDisplayString() };
             case IPropertyReferenceOperation p:
                 return new JsonObject
                 {

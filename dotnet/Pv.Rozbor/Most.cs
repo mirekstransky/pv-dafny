@@ -137,7 +137,12 @@ internal sealed class Most
         {
             var o = new JsonArray();
             foreach (DictionaryEntry z in slovnik) o.Add(new JsonArray(Ven(z.Key, hloubka + 1), Ven(z.Value, hloubka + 1)));
-            return new JsonObject { ["slovnik"] = o };
+            // slovník, který nerozlišuje velikost písmen, se tak musí chovat i v modelu
+            var porovnani = h.GetType().GetProperty("Comparer")?.GetValue(h);
+            var bez = porovnani is IEqualityComparer<string> c && c.Equals("a", "A");
+            if (porovnani is IEqualityComparer<string> d && (d.Equals("a", "a ") || d.Equals("a", "á")))
+                throw new InvalidOperationException("slovník s neobvyklým porovnáváním klíčů");
+            return bez ? new JsonObject { ["slovnik"] = o, ["bezVelikosti"] = true } : new JsonObject { ["slovnik"] = o };
         }
 
         if (h is IEnumerable rada) return new JsonArray(rada.Cast<object?>().Select(x => Ven(x, hloubka + 1)).ToArray());

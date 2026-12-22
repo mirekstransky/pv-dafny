@@ -70,6 +70,14 @@ def atomy(podm):
     return ven
 
 
+def _rozvin_tabulky(at):
+    """hodnota ≥ Tabulka[i] → jedno porovnání pro každé číslo pevné tabulky."""
+    tab = next((x for x in _uzly(at) if x.op == "prvek" and x.a[0].op == "radaPrvku" and x.a[0].a and all(V.je_konst(y) for y in x.a[0].a)), None)
+    if tab is None: return [at]
+    ven = [V.nahrad(at, {tab: y}) for y in tab.a[0].a[:25]]
+    return [x for x in ven if x.op == "cmp"]
+
+
 def linearni_atom(at):
     """c·vstupy op k (konstanta vpravo), nebo None."""
     op, x, y = at.a
@@ -97,6 +105,8 @@ def vsechny_podminky(model):
         for d in r.definice: projdi(d.vyraz)
         for q in r.smycky:
             for x in (q.od, q.konec, q.dokud, getattr(q, "zastav", None)): projdi(x)
+            for x in (q.dokud, getattr(q, "zastav", None)):
+                if x is not None and not V.je_konst(x): vetve.append(x)
             for s in q.stavy:
                 for x in (s.zacatek, s.dalsi, s.clen): projdi(x)
             rozsah(q.telo)
@@ -118,6 +128,7 @@ class Obor:
         self.dole = self.nahore = None        # platné meze, když jdou z podmínek zjistit
         self.dole_z_kodu = self.nahore_z_kodu = False
         self.konstanty: list[Fraction] = []   # čísla, se kterými kód vstup porovnává
+        self.bezne = None                     # užší rozsah, když jsou platné meze nesmyslně široké (rok 1 až 9999)
 
 
 def _udaje_z_dat(slozka: Path):
@@ -176,8 +187,7 @@ def obory(model, most, slozka: Path) -> list[Obor]:
         for x in (u.podm.a if u.podm.op == "nebo" else (u.podm,)):
             a = linearni_atom(x) if x.op == "cmp" else None
             if a: meze.append((V._OPACNE[a[0]], a[1], a[2]))
-    for x in vse:
-        if x.op != "cmp": continue
+    for x in [z for y in vse if y.op == "cmp" for z in _rozvin_tabulky(y)]:
         a = linearni_atom(x)
         if a and len(a[1]) == 1:
             (n, c), = a[1].items()
@@ -196,6 +206,17 @@ def obory(model, most, slozka: Path) -> list[Obor]:
             except DataChyba: continue
             klice = [k["s"] if isinstance(k, dict) else int(k) for k, _ in h.get("slovnik", [])] if isinstance(h, dict) else []
             _pouzij_klice(x.a[1], klice, ven, meze)
+        # vstup se porovnává s údajem v načtených záznamech
+        if x.op == "cmp":
+            for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1])):
+                if q.op != "clen": continue
+                n = _jen_vstup(p) or (p.a[0] if p.op == "vstup" and p.t in V.CISLA else None)
+                if n is None: continue
+                for h in _udaje_pole(q, most):
+                    o = ven[n]
+                    if isinstance(h, dict) and "s" in h:
+                        if h["s"] not in (o.hodnoty or []): o.hodnoty = (o.hodnoty or []) + [h["s"]]
+                    elif isinstance(h, str) and o.t in V.CISLA and Fraction(h) not in o.konstanty and len(o.konstanty) < 60: o.konstanty.append(Fraction(h))
     for o in ven.values():
         if o.t == "bool": o.hodnoty = ["true", "false"]
         elif o.t == "string":
@@ -208,6 +229,35 @@ def obory(model, most, slozka: Path) -> list[Obor]:
     seznam = list(ven.values())
     for o in seznam: o.podminky = meze
     return seznam
+
+
+def _udaje_pole(q, most):
+    """Hodnoty, které má člen záznamu (radek.Tarif) v načtených datech."""
+    from .vypocet import DataChyba
+    data = [x for x in _uzly(q) if x.op == "data" and len(x.a) == 1]
+    ven = []
+    for d in data:
+        try: h = most.data(d.a[0], ())
+        except DataChyba: continue
+        fronta = [h]
+        while fronta:
+            z = fronta.pop(0)
+            if isinstance(z, list): fronta += z[:2000]
+            elif isinstance(z, dict) and "slovnik" in z: fronta += [v for _, v in z["slovnik"]]
+            elif isinstance(z, dict) and "zaznam" in z and q.a[1] in z["zaznam"]:
+                v = z["zaznam"][q.a[1]]
+                if v not in ven: ven.append(v)
+    return ven[:60]
+
+
+def _uzly(e):
+    videno, fronta = [], [e]
+    while fronta:
+        x = fronta.pop(0)
+        if x in videno: continue
+        videno.append(x)
+        fronta += V.deti(x)
+    return videno
 
 
 def _klice_zdroje(x, ven, most, texty, cisla, meze):
@@ -276,6 +326,10 @@ def _dopln_meze(o: Obor):
         if o.dole is None: o.dole = min([Fraction(0), *kladne]) if o.nahore is None or o.nahore >= 0 else o.nahore - 20
         if o.nahore is None: o.nahore = max([o.dole + 40, *[k + 5 for k in kladne]])
         o.dole, o.nahore = Fraction(math.ceil(o.dole)), Fraction(math.floor(o.nahore))
+        uvnitr = [k for k in kladne if o.dole < k < o.nahore]
+        if o.nahore - o.dole > 500 and (uvnitr or "rok" in nazev):
+            stred = uvnitr or [Fraction(2000), Fraction(2030)]
+            if max(stred) - min(stred) < 200: o.bezne = max(o.dole, Fraction(math.floor(min(stred)) - 15)), min(o.nahore, Fraction(math.ceil(max(stred)) + 15))
     else:
         vychozi = Fraction(10) if "proc" in nazev or "sazb" in nazev or "urok" in nazev or "tum" in nazev else Fraction(1_000_000)
         if o.dole is None: o.dole = Fraction(0) if o.nahore is None or o.nahore > 0 else o.nahore - vychozi
@@ -294,7 +348,8 @@ def _zapis(o: Obor, h) -> str:
     return f"{z}{c // 100}.{c % 100:02d}" if c % 100 else f"{z}{c // 100}"
 
 
-def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int) -> list[list[str]]:
+def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int, prahy=()) -> list[list[str]]:
+    """`prahy`: porovnání, která spojují víc vstupů; část vzorku se dá těsně k nim."""
     ven = []
     podle = {o.jmeno: o for o in obory}
     cisla = [o for o in obory if o.t in V.CISLA]
@@ -315,6 +370,9 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int) -> list[list[str]]:
                     if d[0] in ("dole", "obe"): dole = max(dole, d[1])
                     if d[0] in ("nahore", "obe"): nahore = min(nahore, d[1])
                 if nahore < dole: dole, nahore = o.dole, o.nahore
+            if o.bezne and nahoda.cele(0, 99) < 85:
+                uzsi = max(dole, o.bezne[0]), min(nahore, o.bezne[1])
+                if uzsi[0] <= uzsi[1]: dole, nahore = uzsi
             los, sire = nahoda.cele(0, 99), nahore - dole
             if o.konstanty and los < 12:
                 h = nahoda.vyber(o.konstanty) + nahoda.cele(-1, 1) * o.krok
@@ -332,6 +390,13 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int) -> list[list[str]]:
                 if do < od: hruby, od, do = o.krok, math.ceil(dole / o.krok), max(math.ceil(dole / o.krok), math.floor(nahore / o.krok))
                 h = nahoda.cele(od, do) * hruby
             zvolene[o.jmeno] = Fraction(_zapis(o, h))
+        if prahy and nahoda.cele(0, 99) < 35:
+            _, c, k = nahoda.vyber(prahy)
+            n = nahoda.vyber(sorted(c))
+            o = podle[n]
+            h = (k - sum(cm * zvolene[m] for m, cm in c.items() if m != n)) / c[n]
+            h = math.floor(h / o.krok) * o.krok + nahoda.cele(-3, 3) * o.krok
+            if o.dole <= h <= o.nahore: zvolene[n] = h
         radek = []
         for o in obory:
             if o.t in V.CISLA: radek.append(_zapis(o, zvolene[o.jmeno]))
@@ -341,6 +406,16 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int) -> list[list[str]]:
     return ven
 
 
+def prahy(model) -> list[tuple]:
+    odm, vetve = vsechny_podminky(model)
+    ven = []
+    for p in odm + vetve:
+        for at in [y for x in atomy(p) for y in _rozvin_tabulky(x)]:
+            a = linearni_atom(at)
+            if a and len(a[1]) > 1 and a not in ven: ven.append(a)
+    return ven[:60]
+
+
 def hranice(model, obory: list[Obor], zaklady: list[list[str]]) -> list[tuple]:
     """Ke každému lineárnímu porovnání se vstupem sousední hodnoty z obou stran."""
     odm, vetve = vsechny_podminky(model)
@@ -348,7 +423,7 @@ def hranice(model, obory: list[Obor], zaklady: list[list[str]]) -> list[tuple]:
     poradi = {o.jmeno: i for i, o in enumerate(obory)}
     for druh, seznam in (("odmitnuti", odm), ("vetev", vetve)):
         for p in seznam:
-            for at in atomy(p):
+            for at in [y for x in atomy(p) for y in _rozvin_tabulky(x)]:
                 a = linearni_atom(at)
                 if a is None or (a[1], a[2]) in videno: continue
                 videno.append((a[1], a[2]))

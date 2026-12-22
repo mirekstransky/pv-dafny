@@ -1,7 +1,8 @@
 """Z modelu udělá spustitelný výpočet (Python) v jedné ze tří aritmetik."""
 from __future__ import annotations
 
-from decimal import Decimal
+import calendar
+import datetime
 from fractions import Fraction
 
 from . import vyrazy as V
@@ -53,7 +54,8 @@ class _Kod:
             self._videno.add(x.id)
             if x.op in ("existuje",): self.slot(x.a[0], x.a[1])
             if x.op == "vkroku": self.slot(x.a[0], x.a[2])
-            if x.op == "mapa": self.slot(x.a[0], x.a[2])
+            if x.op in ("mapa", "vyber"): self.slot(x.a[0], x.a[2])
+            if x.op == "nejaky": self.slot(x.a[0], x.a[1])
             fronta += V.deti(x)
 
     def slot(self, smycka, e):
@@ -107,8 +109,8 @@ class _Kod:
         if o == "kdyz":
             c = self.g(a[0])
             if self.pokryti:
-                self.vetve.append(a[0])
-                c = f"kryj({len(self.vetve) - 1}, {c})"
+                if a[0] not in self.vetve: self.vetve.append(a[0])
+                c = f"kryj({self.vetve.index(a[0])}, {c})"
             return f"({self.g(a[1])} if {c} else {self.g(a[2])})"
         if o == "zaokr":
             if e not in self.zaokrouhleni: self.zaokrouhleni.append(e)
@@ -125,6 +127,7 @@ class _Kod:
                 return f"mensi_vetsi({n!r}, {arg[0]}, {arg[1]})"
             if n == "abs": return f"abs({arg[0]})"
             if n == "sgn": return f"(porovnej({arg[0]}, 0 * {arg[0]}))" if a[1].t in V.NECELE else f"(({arg[0]} > 0) - ({arg[0]} < 0))"
+            if n in ("cisloDne", "dniVMesici"): return f"{n}({', '.join(arg)})"
             if n in ("mocnina", "exp", "log", "sqrt"): return f"fce({n!r}, {', '.join(arg)})"
             if n == "velka": return f"{arg[0]}.upper()"
             if n == "mala": return f"{arg[0]}.lower()"
@@ -156,6 +159,13 @@ class _Kod:
             return f"any({q}_telo(i)[{self.slot(a[0], a[1])}]() for i in range({self.g(a[0].od)}, {self.g(a[0].konec)}))"
         if o == "vkroku": return f"{self.c(a[0], 'q')}_telo({self.g(a[1])})[{self.slot(a[0], a[2])}]()"
         if o == "mapa": return f"[{self.c(a[0], 'q')}_telo(i)[{self.slot(a[0], a[2])}]() for i in range(len({self.g(a[1])}))]"
+        if o == "vyber":
+            r, q = self.g(a[1]), self.c(a[0], "q")
+            return f"[y for i, y in enumerate({r}) if {q}_telo(i)[{self.slot(a[0], a[2])}]()]"
+        if o == "nejaky":
+            q = self.c(a[0], "q")
+            return f"any({q}_telo(i)[{self.slot(a[0], a[1])}]() for i in range(len({self.g(a[0].pres)})))"
+        if o == "stary": return "None"
         if o == "agreg":
             return f"agreguj({a[0]!r}, {self.g(a[1])}, {t!r})"
         if o == "text": return "'?'"
@@ -167,7 +177,7 @@ class _Kod:
         for d in r.definice:
             n = self.c(d, "d")
             self.r(o, f"def {n}(_m=None):")
-            self.r(o + 1, f"if {o}_ and '{n}' in {o}_: return {o}_['{n}']".replace(f"{o}_", f"m{o}"))
+            self.r(o + 1, f"if '{n}' in m{o}: return m{o}['{n}']")
             self.r(o + 1, f"h = m{o}['{n}'] = {self.g(d.vyraz)}")
             self.r(o + 1, "return h")
         for q in r.smycky:
@@ -176,6 +186,7 @@ class _Kod:
             self.r(o, f"def {n}_telo({n}_i):")
             self.r(o + 1, f"h = {n}_c.get({n}_i)")
             self.r(o + 1, "if h is not None: return h")
+            self.r(o + 1, f"KROKY[0] += 1")
             self.r(o + 1, f"m{o + 1} = {{}}")
             self.rozsah(q.telo, o + 1)
             casti = [self.g(e) for e in self.sloty.get(id(q), [])]
@@ -280,6 +291,22 @@ class _Kod:
         return "\n".join(self.radky)
 
 
+def cislo_dne(rok, mesic, den):
+    try: return datetime.date(rok, mesic, den).toordinal()
+    except ValueError: raise Selhani("neplatné datum") from None
+
+
+def dni_v_mesici(rok, mesic):
+    try: return calendar.monthrange(rok, mesic)[1]
+    except (ValueError, IndexError): raise Selhani("neplatné datum") from None
+
+
+class BezVelikosti(dict):
+    """Slovník, který nerozlišuje velikost písmen (StringComparer.OrdinalIgnoreCase)."""
+    def __contains__(self, k): return super().__contains__(k.upper())
+    def __getitem__(self, k): return super().__getitem__(k.upper())
+
+
 class Vypocet:
     """Spustitelný model. `data(jméno, argumenty)` dodá načtená data starého kódu (viz most.py)."""
 
@@ -356,11 +383,12 @@ class Vypocet:
             for x in rada[1:]: h = mensi_vetsi("max" if n == "Max" else "min", h, x) if t not in CELE else (max if n == "Max" else min)(h, x)
             return h
 
-        jmenny = {"Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
+        self.kroky = [0]
+        jmenny = {"KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
                   "deleno": s_mistem(A.deleno), "zbyt": s_mistem(A.zbyt), "Selhani": Selhani,
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
                   "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "kryj": kryj, "mensi_vetsi": mensi_vetsi,
-                  "agreguj": agreguj}
+                  "agreguj": agreguj, "cisloDne": cislo_dne, "dniVMesici": dni_v_mesici}
         for n in ("plus", "minus", "krat", "mocni", "preved", "na_cele", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
         exec(compile(self.zdroj, f"<model {rezim}>", "exec"), jmenny)
@@ -376,7 +404,8 @@ class Vypocet:
             if "f" in h: return self._A.z_textu(h["f"], "double")
             if "slovnik" in h:
                 klic = "string" if "<string" in t else "int"
-                return {self._preved(k, klic): self._preved(v, prvek_typ(t)) for k, v in h["slovnik"]}
+                d = {self._preved(k, klic): self._preved(v, prvek_typ(t)) for k, v in h["slovnik"]}
+                return BezVelikosti({k.upper(): v for k, v in d.items()}) if h.get("bezVelikosti") else d
             if "zaznam" in h:
                 pole = self.model.typy.get(t, {}).get("pole", {})
                 return {k: self._preved(v, pole[k]["t"]) for k, v in h["zaznam"].items() if k in pole}

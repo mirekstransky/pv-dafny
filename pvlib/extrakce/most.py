@@ -47,7 +47,8 @@ class Most:
         return o["h"]
 
     def zavri(self):
-        self._p.stdin.close()
+        try: self._p.stdin.close()
+        except OSError: pass
         self._p.wait(timeout=30)
         for r in (self._p.stdout, self._p.stderr): r.close()
 

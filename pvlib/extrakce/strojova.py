@@ -1,0 +1,391 @@
+"""Strojová extrakce specifikace ze starého kódu v C# (docs/strojova-extrakce.md).
+
+  1. rozbor     překladač C# (Roslyn) → významový strom kódu
+  2. výklad     strom → model výpočtu; co výklad neumí, skončí odmítnutím s řádkem
+  3. porovnání  model se spustí vedle starého kódu; jediný rozdíl = nic se nezapíše
+  4. zápis      specifikace, kontrolní příklady a podezřelá místa
+
+Žádná AI. Stejný kód, data a popisy dají tentýž text.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from fractions import Fraction
+from pathlib import Path
+
+from .. import Chyba
+from . import nalezy, vyrazy as V, zapis
+from .aritmetika import Nejiste
+from .most import Most
+from .vykladac import Nepodporovano, Vykladac, je_rada
+from .vypocet import DataChyba, Vypocet
+from .vzorky import Nahoda, hranice, losuj, obory, prahy
+
+NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
+NEJMENE = 500
+ROZPOCET = 1_200_000      # kroků smyček na jeden výpočet (počet, ne čas, aby to bylo opakovatelné)
+
+
+class Vyp:
+    """Jeden výpočet specifikace: jméno, metoda adaptéru a všechno, co se o něm zjistilo."""
+    def __init__(self, jmeno, metoda, prvni_rok):
+        self.jmeno, self.metoda, self.prvni_rok = jmeno, metoda, prvni_rok
+        self.model, self.rada, self.priklady, self.pady, self.pady_nalez = None, False, [], [], []
+        self.nepokryte, self.rozdily_presnosti, self.pocet_presne, self.nejvic = [], [], 0, Fraction(0)
+        self.delka_slovy, self.vlastnosti = "", []
+
+
+def rozloz(vypocty: list[str]) -> list[Vyp]:
+    """„Jmeno=Metoda“ nebo „Jmeno=Metoda@1“ (řada, jejíž první prvek je rok 1)."""
+    ven = []
+    for t in vypocty:
+        m = re.fullmatch(r"([A-Z][A-Za-z0-9]*)=([A-Za-z_][A-Za-z0-9_]*)(?:@(\d))?", t)
+        if not m: raise Chyba(f"Výpočet „{t}“: čekám Jmeno=MetodaAdapteru, u řady případně Jmeno=MetodaAdapteru@1.")
+        ven.append(Vyp(m[1], m[2], int(m[3] or 0)))
+    return ven
+
+
+def sestav(koren: Path, dotnet: str, adapter: Path) -> tuple[Path, Path]:
+    """Sestaví rozbor a adaptér, vrátí jejich knihovny."""
+    rozbor = koren / "dotnet" / "Pv.Rozbor"
+    for projekt in (rozbor, adapter):
+        beh = subprocess.run([dotnet, "build", str(projekt), "-c", "Release", "-v", "quiet"], capture_output=True, text=True)
+        if beh.returncode: raise Chyba(f"Sestavení {projekt.name} selhalo:\n{(beh.stdout + beh.stderr)[-3000:]}")
+    return rozbor / "bin/Release/net8.0/Pv.Rozbor.dll", adapter / f"bin/Release/net8.0/{adapter.name}.dll"
+
+
+def _ma_byt(h):
+    """Odpověď starého kódu → None (výjimka), nebo seznam čísel."""
+    if isinstance(h, dict) and "vyjimka" in h: return None
+    if isinstance(h, dict) and "f" in h: return [Fraction(h["f"])]
+    if isinstance(h, list): return [Fraction(x["f"] if isinstance(x, dict) else x) for x in h]
+    return [Fraction(h)]
+
+
+def _spocti(vypocet, vstup):
+    druh, h = vypocet.spocti(vstup)
+    return h if druh == "hodnota" else None
+
+
+def _porovnej(v: Vyp, most: Most, data: Path):
+    """Spustí model vedle starého kódu, zapamatuje si vyzkoušené vstupy a jejich pokrytí."""
+    m = v.model
+    most.zdroje = m.zdroje
+    ob = obory(m, most, data)
+    stroj = Vypocet(m, "stroj", most.data, pokryti=True)
+    presne = Vypocet(m, "presne", most.data)
+    zlomky = None
+    nahoda = Nahoda(1)
+    vstupy = losuj(ob, nahoda, NAHODNYCH, prahy(m))
+    vzorek = [x for x, h in zip(vstupy[:60], most.volej(v.metoda, vstupy[:60])) if _ma_byt(h) is not None]
+    for x in vzorek: stroj.spocti(x)
+    pocet = min(NAHODNYCH, max(NEJMENE, ROZPOCET * max(1, len(vzorek)) // max(1, stroj.kroky[0])))
+    vstupy = vstupy[:pocet]
+    stare = [_ma_byt(h) for h in most.volej(v.metoda, vstupy)]
+    zaklady = _ruzne([x for x, h in zip(vstupy, stare) if h is not None], m)
+    if not zaklady: raise Chyba(f"{v.jmeno}: mezi {len(vstupy)} zkoušenými vstupy nebyl žádný platný; rozsahy vstupů se z kódu nepodařilo odhadnout.")
+    kraje = hranice(m, ob, zaklady)
+    stare += [_ma_byt(h) for h in most.volej(v.metoda, [x for _, x in kraje])]
+    vstupy = [(None, x) for x in vstupy] + kraje
+
+    zaznamy, celkem = [], [set() for _ in stroj.vetve]
+    pady: dict = {}
+    for i, ((puvod, x), h) in enumerate(zip(vstupy, stare)):
+        for s in stroj.pokryto: s.clear()
+        druh, ma = stroj.spocti(x)
+        if (ma if druh == "hodnota" else None) != h:
+            popis = ", ".join(f"{n} = {t}" for (n, _), t in zip(m.vstupy, x))
+            raise Chyba(f"{v.jmeno}: model sestavený z kódu dává jiný výsledek než starý kód, proto nic nezapisuji.\n"
+                        f"  vstup: {popis}\n  starý kód: {_ukaz(h)}\n  model:     {_ukaz(ma if druh == 'hodnota' else None)}\n"
+                        "  Je to chyba výkladu (nebo kód závisí na pořadí volání). Použij `python pv.py extrahuj` (specifikaci napíše AI).")
+        if druh == "spadne": pady.setdefault((ma[0], ma[1]), (x, h))
+        kryje = frozenset((j, c) for j, s in enumerate(stroj.pokryto) for c in s)
+        for j, c in kryje: celkem[j].add(c)
+        zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "druh": druh, "ok": True})
+    for j, s in enumerate(celkem):
+        for c in (True, False):
+            if c not in s: v.nepokryte.append((stroj.vetve[j], c))
+
+    # přesný výpočet: co ze starého kódu způsobila jen přesnost čísel
+    for z in [z for z in zaznamy[:pocet * 2 // 3] if z["h"] is not None] + [z for z in zaznamy[pocet:] if z["h"] is not None]:
+        if "presne" in z: continue
+        try: h = _spocti(presne, z["vstup"])
+        except Nejiste:
+            zlomky = zlomky or Vypocet(m, "zlomky", most.data)
+            h = _spocti(zlomky, z["vstup"])
+        z["presne"], z["ok"] = h, h == z["h"]
+        v.pocet_presne += 1
+        if not z["ok"]:
+            i = next((i for i, (a, b) in enumerate(zip(z["h"], h or [])) if a != b), 0)
+            v.nejvic = max(v.nejvic, abs(z["h"][i] - h[i]) if h else Fraction(0))
+            v.rozdily_presnosti.append((z["vstup"] + ([f"rok {i + v.prvni_rok}"] if v.rada else []), zapis.cislo(z["h"][i]), zapis.cislo(h[i]) if h else "odmítne"))
+    v.zkouseno, v.platnych, v.stroj, v.presne = len(zaznamy), sum(z["h"] is not None for z in zaznamy), stroj, presne
+    v.obory = ob
+    return zaznamy, pady
+
+
+def _ruzne(platne, m):
+    """Několik co nejrůznějších platných vstupů, od kterých se hledají hranice."""
+    texty = [i for i, (_, t) in enumerate(m.vstupy) if t in ("string", "bool")]
+    ven, videne = [], set()
+    for x in platne:
+        k = tuple(x[i] for i in texty)
+        if k not in videne: ven.append(x); videne.add(k)
+        if len(ven) == 4: return ven
+    return (ven + [x for x in platne if x not in ven])[:4]
+
+
+def _ukaz(h):
+    if h is None: return "odmítne"
+    return "; ".join(zapis.cislo(x) for x in h[:6]) + (" …" if len(h) > 6 else "")
+
+
+def _popis_padu(v: Vyp, pady: dict):
+    for (duvod, misto), (x, _) in pady.items():
+        if misto is None: veta = f"výpočet skončí chybou: {duvod}"
+        else:
+            e = v.stroj.mista[misto]
+            z = v.zapis
+            if e.op in ("/", "%"): veta = f"výpočet skončí chybou (dělení nulou), když {z.x(e.a[1])} = 0"
+            elif e.op == "slovnikPrvek": veta = f"výpočet skončí chybou, když {z.x(e.a[0], 9)} nemá klíč {z.x(e.a[1])}"
+            elif e.op == "prvek": veta = f"výpočet skončí chybou, když index {z.x(e.a[1])} leží mimo řadu {z.x(e.a[0], 9)}"
+            else: veta = f"výpočet skončí chybou ({duvod})"
+        if veta not in v.pady: v.pady.append(veta)
+        popis = ", ".join(f"{n} = {t}" for (n, _), t in zip(v.model.vstupy, x))
+        v.pady_nalez.append(f"Kód tu vstup neodmítne kontrolou, ale spadne za běhu: {veta}. Příklad: {popis}.")
+
+
+def _vyber(v: Vyp, zaznamy: list[dict], pady: dict):
+    """Kontrolní příklady: běžné případy, každá větev, obě strany hranic, směr zaokrouhlení, pády."""
+    vybrane: list[dict] = []
+
+    def pridej(z):
+        if z is not None and all(z["vstup"] != y["vstup"] for y in vybrane): vybrane.append(z)
+    platne = [z for z in zaznamy if z["h"] is not None and z.get("presne") is not None and z["ok"]]
+    texty = [i for i, (_, t) in enumerate(v.model.vstupy) if t in ("string", "bool")]
+    # běžné případy: každá platná hodnota textového vstupu aspoň jednou, celkem nejmíň pět
+    videne = set()
+    for z in platne:
+        k = {(i, z["vstup"][i]) for i in texty}
+        if not k <= videne: pridej(z); videne |= k
+    for z in platne:
+        if len(vybrane) >= 5: break
+        pridej(z)
+    # větve, které ještě nikdo nevyvolal
+    kryto = set().union(*[z["kryje"] for z in vybrane]) if vybrane else set()
+    chybi = set().union(*[z["kryje"] for z in platne]) - kryto if platne else set()
+    while chybi:
+        z = max(platne, key=lambda z: len(z["kryje"] & chybi))
+        if not z["kryje"] & chybi: break
+        pridej(z)
+        chybi -= z["kryje"]
+    # hranice z obou stran
+    podle: dict = {}
+    for z in zaznamy:
+        if z["puvod"] is not None: podle.setdefault((z["puvod"][0], z["puvod"][1].id, z["puvod"][2]), []).append(z)
+    for cislo, (klic, skupina) in enumerate(podle.items()):
+        nejlepsi, trojic = None, len(skupina) // 3
+        for i in (3 * ((cislo + j) % trojic) for j in range(trojic)):     # pokaždé od jiného základu
+            for a, b in ((skupina[i], skupina[i + 1]), (skupina[i + 1], skupina[i + 2])):
+                if not a["ok"] or not b["ok"] or a["vstup"] == b["vstup"]: continue
+                meni = (a["h"] is None) != (b["h"] is None)
+                if klic[0] == "vetev": meni = a["h"] is not None and b["h"] is not None and a["kryje"] != b["kryje"]
+                if meni and nejlepsi is None: nejlepsi = (a, b)
+        if nejlepsi: pridej(nejlepsi[0]); pridej(nejlepsi[1])
+    # směr zaokrouhlení: příklad, kde by jiný směr dal jiný výsledek
+    potrebna = {e.id for _, e, _ in zapis._zaokrouhleni(v)}
+    for i, e in enumerate(v.presne.zaokrouhleni):
+        if e.id not in potrebna: continue
+        puvodni = v.presne.rezimy[i]
+        for jiny in ("odNuly", "kSude", "dolu", "nahoru"):
+            if jiny == puvodni: continue
+            v.presne.rezimy[i] = jiny
+            try:
+                if not any(_zkus(v.presne, z["vstup"]) != z["h"] for z in vybrane if z["h"] is not None):
+                    pridej(next((z for z in platne[:60] if _zkus(v.presne, z["vstup"]) != z["h"]), None))
+            finally: v.presne.rezimy[i] = puvodni
+    for x, h in pady.values(): pridej(next(z for z in zaznamy if z["vstup"] is x))
+    odmitnute = [z for z in zaznamy if z["h"] is None and z["puvod"] is None]
+    for i in texty:
+        if v.model.vstupy[i][1] == "string":
+            for z in odmitnute:
+                if z["vstup"][i] in ("NEEXISTUJE",): pridej(z); break
+    vybrane.sort(key=lambda z: z["h"] is None)
+    # řady: vybrané roky
+    if not v.rada:
+        v.priklady = [(z["vstup"], None, z["h"][0] if z["h"] is not None else None) for z in vybrane]
+        return
+    for poradi, z in enumerate(vybrane):
+        if z["h"] is None:
+            v.priklady.append((z["vstup"], v.prvni_rok, None))
+            continue
+        n = len(z["h"])
+        zlom = [i for i in range(1, n) if (z["h"][i] == 0) != (z["h"][i - 1] == 0)]
+        roky = {0, n - 1, n // 2} | ({1, 2, n // 4, 3 * n // 4, n - 2} if poradi < 3 else set()) | {i + d for i in zlom[:2] for d in (-1, 0)}
+        for i in sorted(r for r in roky if 0 <= r < n): v.priklady.append((z["vstup"], i + v.prvni_rok, z["h"][i]))
+        if poradi == 0: v.priklady.append((z["vstup"], n + v.prvni_rok, None))
+
+
+def _zkus(vypocet, vstup):
+    try: return _spocti(vypocet, vstup)
+    except Nejiste: return "nejisté"
+
+
+def _ukazka_dat(z: dict, jmeno: str, model, most, zaznamy_klicu) -> list[str]:
+    """Stav dat v době extrakce: malé tabulky celé, řady zkráceně."""
+    def bunka(h):
+        if isinstance(h, dict): return h.get("s") or (zapis.cislo(Fraction(h["f"])) if "f" in h else "…")
+        return "…" if isinstance(h, list) else zapis.cislo(Fraction(h)) if h is not None and not isinstance(h, bool) else str(h)
+    if not z["parametry"]:
+        try: h = most.data(jmeno, ())
+        except DataChyba: return []
+        if isinstance(h, dict) and "slovnik" in h: polozky = [((k,), x) for k, x in h["slovnik"]]
+        elif isinstance(h, list):
+            if h and isinstance(h[0], dict) and "zaznam" in h[0]: polozky = [((str(i),), x) for i, x in enumerate(h)]
+            else:
+                return [f"Řada, {len(h)} hodnot (index 0 … {len(h) - 1}). Pro orientaci stav v době extrakce: "
+                        + "; ".join(f"[{i}] = {bunka(h[i])}" for i in sorted({0, len(h) // 2, len(h) - 1}) if h) + ".", ""]
+        else: return [f"Hodnota v době extrakce: {bunka(h)}.", ""]
+        hlava = ["klíč" if isinstance(h, dict) else "index"]
+    else:
+        polozky = [(k, most.data(jmeno, k)) for k in zaznamy_klicu]
+        hlava = list(z["parametry"])
+    if not polozky: return []
+    while isinstance(polozky[0][1], dict) and "slovnik" in polozky[0][1]:      # slovník ve slovníku
+        polozky = [((*k, k2), x) for k, h in polozky for k2, x in h["slovnik"]]
+        hlava.append("klíč" if len(hlava) == 0 else f"klíč {len(hlava) + 1}")
+    prvni = polozky[0][1]
+    if isinstance(prvni, dict) and "zaznam" in prvni:
+        pole = [k for k in prvni["zaznam"]]
+        radky = [[bunka(x) if isinstance(x, dict) else str(x) for x in k] + [bunka(h["zaznam"][p]) for p in pole] for k, h in polozky]
+        hlava += pole
+    else:
+        radky = [[bunka(x) if isinstance(x, dict) else str(x) for x in k] + [bunka(h)] for k, h in polozky]
+        hlava += ["hodnota"]
+    ven = ["Stav v době extrakce (závazný je zdroj dat, ne tato tabulka):", "", "| " + " | ".join(hlava) + " |", "|---" * len(hlava) + "|"]
+    ven += ["| " + " | ".join(r) + " |" for r in radky[:40]]
+    if len(radky) > 40: ven += ["", f"… a dalších {len(radky) - 40} řádků."]
+    return ven + [""]
+
+
+class Vysledek:
+    """Hotový rozbor. Text se z něj dá napsat opakovaně, pokaždé s jinými popisy."""
+    def __init__(self, vypocty, nal, jmeno, zdroje):
+        self.vypocty, self.nalezy, self.jmeno, self.zdroje = vypocty, nal, jmeno, zdroje
+        self.spec = self._spec({})
+
+    def _spec(self, popis):
+        autor = ", ".join(z for z in self.zdroje if "Adapter" not in z) or self.zdroje[0]
+        return zapis.Specifikace(self.vypocty, popis, autor, {"cislo": self.jmeno[:2], "jmeno": self.jmeno})
+
+    def specifikace(self, popis: dict | None = None) -> str: return self._spec(popis or {}).text()
+    def poznamky(self, popis: dict | None = None) -> str: return _poznamky(self.vypocty, self.nalezy, popis or {}, self.jmeno, self.zdroje)
+    def znacky(self) -> list[str]: return _znacky(self.spec)
+    def vstupy(self) -> list[str]: return list(self.spec.sloupce)
+
+
+def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jmeno: str, zadani: list[str],
+            build: Path | None = None, hotove: bool = False) -> Vysledek:
+    """Rozbor, výklad a porovnání se starým kódem. Při jakékoli nejistotě vyhodí Chyba."""
+    vypocty = rozloz(zadani)
+    if hotove: dll, adapter_dll = koren / "dotnet/Pv.Rozbor/bin/Release/net8.0/Pv.Rozbor.dll", adapter / f"bin/Release/net8.0/{adapter.name}.dll"
+    else: dll, adapter_dll = sestav(koren, dotnet, adapter)
+    build = build or koren / "build"
+    build.mkdir(parents=True, exist_ok=True)
+    soubor = build / f"rozbor-{jmeno}.json"
+    projekt = next(iter(sorted(adapter.glob("*.csproj"))), None)
+    if projekt is None: raise Chyba(f"Ve složce {adapter} není projekt adaptéru (.csproj).")
+    beh = subprocess.run([dotnet, str(dll), "strom", str(projekt), str(soubor)], capture_output=True, text=True, encoding="utf-8")
+    if beh.returncode: raise Chyba("Rozbor kódu selhal:\n" + (beh.stdout + beh.stderr)[-3000:])
+    strom = json.loads(soubor.read_text(encoding="utf-8"))
+
+    pouzite: set[str] = set()
+    for v in vypocty:
+        vykladac = Vykladac(strom)
+        try: v.model = vykladac.vyloz(trida, v.metoda)
+        except Nepodporovano as e:
+            raise Chyba(f"{v.jmeno}: {e}.\n  Tomuto místu strojový výklad nerozumí, proto nic nezapisuji (nehádám).\n"
+                        "  Buď kód v tom místě uprav, nebo použij `python pv.py extrahuj` (specifikaci napíše AI).") from None
+        v.rada = je_rada(v.model.typ_vysledku)
+        pouzite |= vykladac.pouzite
+
+    most = Most(dotnet, dll, adapter_dll, trida, data)
+    try:
+        souhrny = []
+        for v in vypocty: souhrny.append(_porovnej(v, most, data))
+        predpona = _predpona(koren, adapter)
+        for m in strom["metody"].values(): m["soubor"] = predpona + m["soubor"] if m["soubor"] else None
+        for v in vypocty:
+            for z in v.model.zdroje.values(): z["soubor"] = predpona + z["soubor"] if z["soubor"] else None
+        zdroje_kodu = sorted({strom["metody"][k]["soubor"] for k in pouzite if strom["metody"][k]["soubor"]}, key=lambda s: ("Adapter" in s, s))
+        for v in vypocty:
+            klice = _klice_dat(v, most)
+            for jm, z in v.model.zdroje.items():
+                most.zdroje = v.model.zdroje
+                z["ukazka"] = _ukazka_dat(z, jm, v.model, most, klice.get(jm, []))
+        vysledek = Vysledek(vypocty, [], jmeno, zdroje_kodu)
+        for v, (zaznamy, pady) in zip(vypocty, souhrny):
+            most.zdroje = v.model.zdroje
+            _popis_padu(v, pady)
+            _vyber(v, zaznamy, pady)
+            v.vlastnosti = nalezy.vlastnosti(v)
+            delky = sorted({len(z["h"]) for z in zaznamy if z["h"] is not None}) if v.rada else []
+            v.delka_slovy = f"{delky[0]} až {delky[-1]} hodnot podle vstupů" if len(delky) > 1 else f"{delky[0]} hodnot" if delky else ""
+            if v.rada: v.delka_slovy = _delka(v) or v.delka_slovy
+        vysledek.nalezy = nalezy.najdi(vypocty, strom, pouzite)
+        return vysledek
+    finally:
+        most.zavri()
+
+
+def _predpona(koren: Path, adapter: Path) -> str:
+    try: rel = adapter.resolve().parent.relative_to(koren.resolve()).as_posix()
+    except ValueError: return ""
+    return "" if rel == "." else rel + "/"
+
+
+def _delka(v: Vyp) -> str:
+    """Délka řady jako vzorec, když ji jde z modelu vyčíst."""
+    e = v.model.vysledek
+    d = Vykladac({"typy": {}, "metody": {}})._delka(e)
+    if d.op == "delka": return ""
+    t = v.zapis.x(d.a[1] if d.op == "mez" else d)
+    return f"řada má {t} hodnot" if t.isdigit() else f"počet hodnot je {t}"
+
+
+def _klice_dat(v: Vyp, most: Most) -> dict:
+    """Pro každý zdroj s parametry klíče, pro které má data."""
+    ven: dict = {}
+    for (jm, arg), o in most._pamet.items():
+        if arg and jm in v.model.zdroje and "h" in o: ven.setdefault(jm, []).append(arg)
+    def poradi(k): return tuple((0, int(x), "") if re.fullmatch(r"-?\d+", x) else (1, 0, x) for x in k)
+    return {jm: sorted(k, key=poradi) for jm, k in ven.items()}
+
+
+def _znacky(spec) -> list[str]:
+    ven = []
+    for v in spec.vypocty:
+        ven += [f.jmeno for f in v.zapis.volane] + list(v.zapis.jmena.podle.values()) + [jm.split(".")[-1] for jm in v.model.zdroje] + list(v.model.tabulky.values())
+    return list(dict.fromkeys(ven))
+
+
+def _poznamky(vypocty, nal, popis, jmeno, zdroje) -> str:
+    komentare = popis.get("podezrele") or {}
+    t = [f"# {jmeno[:2]} – poznámky ke strojové extrakci", "", f"Zdroj: {', '.join(zdroje)}", "",
+         "Vzorce, rozsahy a příklady sestavil stroj, ne AI. Text označený „AI:“ je komentář, který na výpočet nemá vliv.", "",
+         "## Jak se model porovnal se starým kódem", ""]
+    for v in vypocty:
+        t.append(f"- `{v.jmeno}`: {v.zkouseno} vstupů ({v.platnych} platných), 0 rozdílů při stejné přesnosti čísel; "
+                 f"přesným výpočtem {v.pocet_presne} platných vstupů, rozdílů {len(v.rozdily_presnosti)}.")
+    t += ["", "Je to měření, ne důkaz.", "", "## Podezřelá místa", ""]
+    for i, n in enumerate(nal, 1):
+        t.append(f"{i}. " + (f"**{n['kde']}** – " if n["kde"] else "") + n["text"])
+        if komentare.get(str(i)): t.append(f"   - AI: {komentare[str(i)].strip()}")
+    if not nal: t.append("Stroj žádné nenašel.")
+    dalsi = popis.get("dalsi") or []
+    if dalsi: t += ["", "### Další místa, kterých si všimla AI", ""] + [f"- AI: {d.strip()}" for d in dalsi]
+    t += ["", "## Co stroj nehodnotí", "", "- Jestli je výpočet věcně správně. To pozná jen člověk, který ví, co měl kód dělat.",
+          "- Komentáře v kódu; jestli komentář říká něco jiného než kód, stroj nepozná."]
+    return "\n".join(t) + "\n"

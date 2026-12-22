@@ -1,0 +1,223 @@
+"""Podezřelá místa, která stroj pozná z kódu sám. Popisuje, nerozhoduje."""
+from __future__ import annotations
+
+from . import vyrazy as V
+from .vyrazy import CELE
+from .vzorky import _projdi_vse, atomy, linearni_atom
+from .zapis import REZIM, _zaokrouhleni, cislo, mist_slovy
+
+
+def _radky(strom, pouzite):
+    """Všechny uzly metod, kterými výpočet prochází, spolu s metodou."""
+    for klic in sorted(pouzite):
+        m = strom["metody"][klic]
+        fronta = [m["telo"]]
+        while fronta:
+            u = fronta.pop(0)
+            if isinstance(u, list): fronta += u
+            elif isinstance(u, dict):
+                if "k" in u: yield u, m
+                fronta += [x for x in u.values() if isinstance(x, (dict, list))]
+
+
+def najdi(vypocty, strom, pouzite: set) -> list[dict]:
+    ven: list[dict] = []
+
+    def pridej(druh, kde, text):
+        if not any(n["druh"] == druh and n["text"] == text and n["kde"] == kde for n in ven):
+            ven.append({"druh": druh, "kde": kde, "text": text})
+
+    vse = [(v, e) for v in vypocty for e in _projdi_vse(v.model)]
+    for v in vypocty: v.potrebne = _potrebne_vetve(v)
+    # 1. aritmetika
+    mista: dict = {}
+    for u, m in _radky(strom, pouzite):
+        if u["k"] == "Prevod" and "double" in (u["t"], u["z"]) and u["z"] in V.NECELE and u["t"] in V.NECELE:
+            mista.setdefault((m["soubor"], m["jmeno"]), set()).add(u.get("r"))
+        if u["k"] in ("Bin", "PriradOp") and (u.get("t") or u.get("tl")) == "double": mista.setdefault((m["soubor"], m["jmeno"]), set()).add(u.get("r"))
+    for (soubor, jm), radky in sorted(mista.items()):
+        r = sorted(x for x in radky if x)
+        pridej("double", f"{soubor}, řádek {r[0]}" if r else soubor,
+               f"Metoda `{jm}` počítá (celá nebo zčásti) v `double`, ne v `decimal`. Double neumí přesně desetinná čísla, "
+               "takže se výsledek může u hranice zaokrouhlení lišit od přesného výpočtu.")
+    for v, e in vse:
+        if e.op == "/" and e.t in CELE:
+            z = v.zapis
+            pridej("celociselne", "", f"Celočíselné dělení `{z.x(e)}`: zbytek se zahodí.")
+        if e.op == "prevod" and e.t in CELE and e.a[0].op != "zaokr":
+            pridej("useknuti", "", f"Převod na celé číslo `{v.zapis.x(e)}` desetinnou část usekne, nezaokrouhlí.")
+    # 2. zaokrouhlení
+    videna = {}
+    for v in vypocty:
+        for kde, e, dal in _zaokrouhleni(v): videna.setdefault((e.a[1], e.a[2]), []).append(kde)
+    if len({r for _, r in videna}) > 1:
+        popis = "; ".join(f"{', '.join(f'`{k}`' for k in dict.fromkeys(kde))}: {mist_slovy(m)}, {REZIM[r]}" for (m, r), kde in videna.items())
+        pridej("ruzna-zaokrouhleni", "", f"Výpočet zaokrouhluje různými způsoby: {popis}.")
+    vychozi = [(u.get("r"), m) for u, m in _radky(strom, pouzite)
+               if u["k"] == "Volani" and u["n"] == "Round" and not any(a and a["t"].endswith("MidpointRounding") for a in u["arg"])]
+    for r, m in sorted(vychozi, key=lambda x: (x[1]["soubor"], x[0] or 0)):
+        pridej("bankerske", f"{m['soubor']}, řádek {r}", "`Math.Round` bez uvedeného způsobu zaokrouhluje polovinu k sudé číslici (2,5 → 2), ne nahoru.")
+    for v in vypocty:
+        for kde, e, dal in _zaokrouhleni(v):
+            if dal: pridej("mezivysledek", "", f"`{kde}` se zaokrouhlí a dál se počítá ze zaokrouhlené hodnoty ({mist_slovy(e.a[1])}, {REZIM[e.a[2]]}).")
+    # táž sazba násobí v jednom kódu různé hodnoty téže funkce
+    for v in vypocty:
+        dvojice: dict = {}
+        for e in _projdi_vse(v.model):
+            if e.op != "*": continue
+            cinitele, fronta = [], [e]
+            while fronta:
+                x = fronta.pop(0)
+                if x.op == "*": fronta += V.deti(x)
+                else: cinitele.append(x)
+            for s in [x for x in cinitele if x.op == "clen"]:
+                for f in [x for x in cinitele if x.op == "volani"]:
+                    dvojice.setdefault((v.zapis.x(s), f.a[0].jmeno), {})[f.a[-1]] = f
+        for (s, f), hodnoty in dvojice.items():
+            if len(hodnoty) > 1: pridej("ruzna-doba", "", f"Hodnota `{s}` se násobí funkcí `{f}` pokaždé s jiným posledním argumentem: "
+                                        + ", ".join(f"`{v.zapis.x(h)}`" for h in hodnoty) + ".")
+    # 3. vstupy
+    for v in vypocty:
+        pouzite_v = {e.a[0] for e in _projdi_vse(v.model) if e.op == "vstup"}
+        kontrolovane = set()
+        for u in v.model.odmitnuti: _vstupy(u.podm, kontrolovane)
+        for n, t in v.model.vstupy:
+            if n not in pouzite_v: pridej("nepouzity", "", f"Vstup `{n}` výpočet nepoužije, výsledek na něm nezávisí.")
+            elif t in V.CISLA and n not in kontrolovane: pridej("bez-kontroly", "", f"Vstup `{n}` kód nijak nekontroluje.")
+    # 4. nedosažitelné a nevyzkoušené větve
+    zkousene = [{(v.zapis.x(c), chybi) for c, chybi in v.nepokryte} for v in vypocty]
+    for v in vypocty:
+        for c, chybi in v.nepokryte:
+            if c not in v.potrebne: continue
+            t = v.zapis.x(c)
+            # podmínka, která jen opakuje odmítnutí vstupu
+            if any(V.obsahuje(u.podm, lambda x: x is c or x is V.ne(c)) for u in v.model.odmitnuti): continue
+            # když ji jiný výpočet téhož kódu vyvolal, není co hlásit
+            if any((t, chybi) not in z and any(v2.zapis.x(d) == t for d in v2.stroj.vetve) for z, v2 in zip(zkousene, vypocty)): continue
+            pridej("nevyzkousene", "", f"Podmínka `{t}`{_ve_funkci(c)} na zkoušených vstupech nikdy {'neplatila' if chybi else 'nepřestala platit'}. "
+                                       "Větev je buď nedosažitelná, nebo vzácná; příklad pro ni chybí.")
+    # 5. pády místo odmítnutí
+    for v in vypocty:
+        for t in v.pady_nalez: pridej("pad", "", t)
+    # 6. skok na hranici: ostrá a neostrá mez u téhož vstupu
+    for v in vypocty:
+        ostre = {}
+        for c in v.potrebne:
+            for at in atomy(c):
+                a = linearni_atom(at)
+                if a and len(a[1]) == 1:
+                    (n, k), = a[1].items()
+                    op = a[0] if k > 0 else V.ZRCADLO[a[0]]
+                    ostre.setdefault(n, {})[a[2] / k] = "patří k vyšším" if op in ("<", ">=") else "patří k nižším" if op in ("<=", ">") else None
+        for n, h in ostre.items():
+            druhy = {x for x in h.values() if x}
+            if len(druhy) > 1:
+                pridej("hranice", "", f"Hranice vstupu `{n}` se berou nejednotně: " + ", ".join(f"{cislo(k)} {x} hodnotám" for k, x in sorted(h.items()) if x) + ".")
+    # 7. přesnost
+    for v in vypocty:
+        if v.rozdily_presnosti:
+            vz = v.rozdily_presnosti[0]
+            pridej("presnost", "", f"Výpočet `{v.jmeno}`: na {len(v.rozdily_presnosti)} z {v.pocet_presne} porovnaných platných vstupů vrátí starý kód jinou hodnotu "
+                                   f"než přesný výpočet podle téhož vzorce (nejvíc o {cislo(v.nejvic)}). Způsobuje to přesnost čísel v C#, ne vzorec. "
+                                   f"Příklad: {', '.join(f'{n} = {h}' for (n, _), h in zip(v.model.vstupy, vz[0]))}: kód {vz[1]}, přesně {vz[2]}.")
+    return ven
+
+
+def _potrebne_vetve(v) -> list:
+    """Podmínky větví, na kterých výsledek opravdu závisí."""
+    ven, videno = [], set()
+    fronta = [v.model.vysledek] + [u.podm for u in v.model.odmitnuti]
+    while fronta:
+        x = fronta.pop(0)
+        if x is None or x.id in videno: continue
+        videno.add(x.id)
+        if x.op == "kdyz" and x.a[0] not in ven: ven.append(x.a[0])
+        if x.op == "def": fronta.append(x.a[0].vyraz)
+        if x.op == "volani": fronta.append(x.a[0].vysledek)
+        if x.op == "sek":
+            s = x.a[0]
+            fronta += [s.zacatek, s.clen if s.clen is not None else s.dalsi, s.smycka.od, s.smycka.dokud, getattr(s.smycka, "zastav", None)]
+        fronta += V.deti(x)
+    return ven
+
+
+def _ve_funkci(c) -> str:
+    fronta = [c]
+    while fronta:
+        x = fronta.pop()
+        if x.op == "par": return f" ve funkci `{x.a[0].jmeno}`"
+        fronta += V.deti(x)
+    return ""
+
+
+def _vstupy(e, ven):
+    fronta, videno = [e], set()
+    while fronta:
+        x = fronta.pop()
+        if x.id in videno: continue
+        videno.add(x.id)
+        if x.op == "vstup": ven.add(x.a[0])
+        if x.op == "def": fronta.append(x.a[0].vyraz)
+        fronta += V.deti(x)
+
+
+# -- vlastnosti, které jdou odvodit jen ze znamének ---------------------------------------
+
+class Znamenka:
+    """Dolní odhad „není záporné“. Když si není jistý, odpoví ne."""
+    def __init__(self, model):
+        self.model, self.pamet = model, {}
+        self.vstupy = set()
+        for u in model.odmitnuti:
+            for p in (u.podm.a if u.podm.op == "nebo" else (u.podm,)):
+                a = linearni_atom(p) if p.op == "cmp" else None
+                if a and len(a[1]) == 1:
+                    (n, c), = a[1].items()
+                    op = a[0] if c > 0 else V.ZRCADLO[a[0]]
+                    if op in ("<", "<=") and a[2] / c >= 0: self.vstupy.add(n)
+
+    def nezaporne(self, e, predpoklad=()) -> bool:
+        klic = (e.id, tuple(p.id for p in predpoklad))
+        if klic not in self.pamet:
+            self.pamet[klic] = False
+            self.pamet[klic] = self._n(e, predpoklad)
+        return self.pamet[klic]
+
+    def _n(self, e, p) -> bool:
+        o, a = e.op, e.a
+        n = lambda x: self.nezaporne(x, p)
+        if any(q.op == "cmp" and q.a[1] is e and q.a[0] in (">=", ">", "==") and V.je_konst(q.a[2]) and q.a[2].a[0] >= 0 for q in p): return True
+        if o == "konst": return not isinstance(a[0], (str, type(None), bool)) and a[0] >= 0
+        if o == "vstup": return a[0] in self.vstupy
+        if o == "prom": return n(a[0].od)
+        if o == "def": return n(a[0].vyraz)
+        if o in ("+", "*", "/", "%"): return n(a[0]) and n(a[1])
+        if o == "zaokr" or o == "prevod": return n(a[0])
+        if o == "kdyz":
+            return self.nezaporne(a[1], (*p, *_casti(a[0]))) and self.nezaporne(a[2], (*p, *_casti(V.ne(a[0]))))
+        if o == "fce":
+            if a[0] in ("abs", "exp", "sqrt", "delkaTextu"): return True
+            if a[0] == "max": return n(a[1]) or n(a[2])
+            if a[0] == "min": return n(a[1]) and n(a[2])
+            if a[0] == "mocnina": return n(a[1])
+        if o == "volani": return False
+        if o == "sek":
+            s = a[0]
+            if s.druh == "prvky": return self.nezaporne(s.clen, ()) and s.zacatek.op == "novaRada" and self.nezaporne(s.zacatek.a[1], ())
+            if s.druh in ("soucet", "soucin", "mocnina"): return self.nezaporne(s.zacatek, ()) and self.nezaporne(s.clen, ())
+            if s.druh == "pripojovani": return s.zacatek.op == "radaPrvku" and all(self.nezaporne(x, ()) for x in s.zacatek.a) and self.nezaporne(s.clen, ())
+        if o in ("radaPrvku",): return all(n(x) for x in a)
+        if o == "mapa": return self.nezaporne(a[2], ())
+        if o == "agreg": return n(a[1])
+        if o in ("prvek", "slovnikPrvek"): return a[0].op in ("radaPrvku", "slovnik") and all(self.nezaporne(x.a[1] if x.op == "dvojice" else x, ()) for x in a[0].a)
+        if o in ("mez", "prvni", "delka"): return True
+        return False
+
+
+def _casti(c): return list(c.a) if c.op == "a" else [c]
+
+
+def vlastnosti(v) -> list[str]:
+    if Znamenka(v.model).nezaporne(v.model.vysledek):
+        return [f"`{v.jmeno}` není nikdy záporné" + (" (v žádném roce)." if v.rada else ".")]
+    return []

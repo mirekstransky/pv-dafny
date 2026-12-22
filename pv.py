@@ -7,6 +7,7 @@
     python pv.py prijmi <složka>               přijme práci agenta z jeho kopie (kontrola z této základny)
     python pv.py schval <Jednotka> --kdo "…"   zapíše schválení formální specifikace člověkem
     python pv.py vydej --verze X               vyrobí knihovnu a osvědčení (jen když je vše schválené)
+    python pv.py rozeber <adaptér> …           stroj (bez AI) sestaví specifikaci ze starého kódu v C#
     python pv.py extrahuj <soubor.cs> …        nechá AI napsat specifikaci ze starého kódu v C#
     python pv.py diagnostikuj tikety/<tiket> … nechá AI najít příčinu tiketu ve specifikaci
     python pv.py zapracuj specifikace/<soubor> nechá AI zapracovat schválenou změnu specifikace a přijme výsledek
@@ -32,6 +33,7 @@ if sys.version_info < (3, 11):
     sys.exit("pv.py potřebuje Python 3.11 nebo novější (kvůli čtení souborů TOML).")
 
 from pvlib import Chyba, agenti, prijem, rozdil, rozhrani, schvaleni
+from pvlib.extrakce import prikaz as rozbor
 from pvlib.retezec import Retezec, nadpis, najdi, odsad
 
 KOREN = Path(__file__).resolve().parent
@@ -203,6 +205,17 @@ def main() -> int:
     zpracuj.add_argument("specifikace", help="soubor ze složky specifikace/")
     zpracuj.add_argument("--seminka", type=int, default=5, metavar="N")
     zpracuj.set_defaults(f=lambda a: agenti.zpracuj(KOREN, a.specifikace, a.seminka))
+
+    rozeber = prikazy.add_parser("rozeber", help="cesta B: stroj bez AI sestaví specifikaci ze starého kódu v C#")
+    rozeber.add_argument("adapter", help="složka s projektem adaptéru (například stare/TarifAdapter)")
+    rozeber.add_argument("--jako", required=True, metavar="NN-nazev", help="jméno nové specifikace bez přípony")
+    rozeber.add_argument("--vypocet", required=True, action="append", metavar="JMENO=METODA",
+                         help="jméno výpočtu a metoda adaptéru; řada, jejíž první hodnota je rok 1, končí @1 (dá se opakovat)")
+    rozeber.add_argument("--data", default="data", metavar="SLOŽKA", help="složka s daty pro adaptér")
+    rozeber.add_argument("--trida", metavar="TRIDA", help="třída adaptéru (výchozí: <složka>.Adapter)")
+    rozeber.add_argument("--popis", action="store_true", help="AI doplní názvy a popisy; vzorce ani příklady měnit nemůže")
+    rozeber.add_argument("--kontrola", action="store_true", help="jen ověří, že uložená specifikace pořád odpovídá kódu")
+    rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola))
 
     extrahuj = prikazy.add_parser("extrahuj", help="cesta B: nechá AI agenta napsat specifikaci ze starého kódu v C#")
     extrahuj.add_argument("zdroj", help="soubor .cs se starou metodou (uvnitř repozitáře)")

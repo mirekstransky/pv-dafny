@@ -91,6 +91,14 @@ _OPACNE = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "=="}
 ZRCADLO = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
 
 
+def _jen_konstanty(e):
+    return je_konst(e) or e.op == "kdyz" and _jen_konstanty(e.a[1]) and _jen_konstanty(e.a[2])
+
+
+def _pres_vetve(op, e, b):
+    return cmp_(op, e, b) if je_konst(e) else kdyz(e.a[0], _pres_vetve(op, e.a[1], b), _pres_vetve(op, e.a[2], b))
+
+
 def cmp_(op, a, b):
     if a.op == "obj" or b.op == "obj":
         stejne = a is b
@@ -106,6 +114,9 @@ def cmp_(op, a, b):
         return ANO if r else NE
     if a is b and a.t not in ("double", "float"):
         return ANO if op in ("==", "<=", ">=") else NE
+    if je_konst(b) and b.a[0] is not None:          # kód chyby: porovnání větvení, které dává jen čísla
+        v = a.a[0].vyraz if a.op == "def" else a
+        if v.op == "kdyz" and _jen_konstanty(v): return _pres_vetve(op, v, b)
     if a.t == "bool" and op in ("==", "!=") and je_konst(b):
         return a if (b.a[0] == (op == "==")) else ne(a)
     if je_konst(a) and not je_konst(b):

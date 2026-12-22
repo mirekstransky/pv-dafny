@@ -29,6 +29,7 @@ OBMEN = 60                # kolik obměn se zkusí ke každému vstupu, který z
 PRACE_CTENI = 1_500_000   # kolik výrazů smí zpětná čtečka na jeden výpočet vyhodnotit
 KALENDAR = "neplatné datum"  # důvod pádu, když datum vyjde mimo roky 1 až 9999
 TEXTU = 24                # kolik různých hodnot textových vstupů se řešičem projde
+DLOUHY = 100_000          # vstup, jehož výpočet má víc kroků smyček, se přeskočí (rok 9999 ve výpočtu po dnech)
 ROZPOCET = 200_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
 
 
@@ -111,7 +112,8 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     zadane = doplneni.na_vstupy(vlastni, m.vstupy)      # vstupy od člověka jdou napřed a zkusí se i jejich obměny
     vstupy = zadane + losuj(ob, nahoda, NAHODNYCH, prahy(m))
     vzorek = [x for x, h in zip(vstupy[:60], stary(vstupy[:60])) if h is not None]
-    for x in vzorek: stroj.spocti_vse(x)
+    with stroj.jen_kratke(DLOUHY):
+        for x in vzorek: stroj.kratce(stroj.spocti_vse, x)
     unese = rozpocet * max(1, len(vzorek)) // max(1, stroj.kroky[0])       # kolik výpočtů se vejde do rozpočtu kroků
     pocet = min(NAHODNYCH, max(NEJMENE, unese)) + len(zadane)
     if vzorek_zadanych := [x for x, h in zip(zadane, stary(zadane)) if h is not None]:
@@ -138,7 +140,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     stare += stary([x for _, x in kraje])
     vstupy = [(None, x) for x in vstupy] + kraje
 
-    zaznamy, celkem = [], [set() for _ in stroj.vetve]
+    zaznamy, celkem, dlouhe = [], [set() for _ in stroj.vetve], []
     pady: dict = {}
 
     def zkus(puvod, x, h):
@@ -147,7 +149,11 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         stroj.pulky.clear()
         stroj.preteklo.clear()
         kroku = stroj.kroky[0]
-        druh, ma = stroj.spocti_vse(x)
+        with stroj.jen_kratke(DLOUHY): vysledek = stroj.kratce(stroj.spocti_vse, x)
+        if vysledek is None:                                 # třeba rok 9999 ve výpočtu po dnech
+            dlouhe.append(x)
+            return
+        druh, ma = vysledek
         kroku = stroj.kroky[0] - kroku
         vyslo = ma if druh == "hodnota" else None
         if vyslo != h:
@@ -220,7 +226,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         v.nehledane, v.nemozne = nehledane, nemozne
         v.nepokryte = [(stroj.vetve[j], c) for j, s in enumerate(celkem) for c in (True, False) if c not in s]
         v.zkouseno, v.platnych, v.stroj, v.presne = len(zaznamy), sum(z["h"] is not None for z in zaznamy), stroj, presne
-        v.rozpocet, v.obory, v.zadanych = rozpocet // len(skupina), ob, len(zadane)
+        v.rozpocet, v.obory, v.zadanych, v.dlouhych = rozpocet // len(skupina), ob, len(zadane), len(dlouhe)
         v.spusti, v.resic, v.zkousene_vstupy = spusti, resic, [z["vstup"] for z in zaznamy]
         v.rovnosti = {j for z in zaznamy for j, s in z["znamenka"] if s == 0}, {j for z in zaznamy for j, _ in z["znamenka"]}
         v.pulky = set().union(*[z["pulky"] for z in zaznamy])
@@ -607,6 +613,7 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
     most = _spust_stary_kod(dotnet, dll, adapter_dll, trida, data, kultura)
     try:
         skupiny, pouzite = _vyloz(vypocty, strom, trida, most.trida)
+        _do_puvodnich(vypocty, {b: prepis.puvodni_mista(koren, a, prepisy[a]) for a, b in prepsane.items()}, {b: a for a, b in prepsane.items()})
         for c in strom["chyby"]:
             if c["soubor"] in {strom["metody"][k]["soubor"] for k in pouzite}:
                 raise Chyba(f"{c['soubor']}:{c['radek']}: rozbor kódu narazil na chybu překladu: {c['zprava']}\n  Model by nemusel být spolehlivý, proto nic nezapisuji.")
@@ -672,6 +679,20 @@ def _vyloz(vypocty: list[Vyp], strom: dict, trida: str, za_behu=None) -> tuple[l
         except Nepodporovano as e:
             raise Nerozumi(f"{v.jmeno}: {e}.") from None
     return [[v] for v in vypocty], pouzite
+
+
+def _do_puvodnich(vypocty: list[Vyp], preved: dict, puvodni: dict):
+    """Větve z přepsaných souborů převede na místa v původním kódu, kde se měří, co se spustilo."""
+    for body, v in {id(v.body): (v.body, v) for v in vypocty}.values():
+        z_prepisu = set()
+        for misto in [m for m in body if m[0] in preved]:
+            cile, poz = body.pop(misto), preved[misto[0]](misto[1])
+            if poz is None: continue
+            nove = puvodni[misto[0]], poz, misto[2]
+            body[nove] = cile
+            z_prepisu.add(nove)
+        for w in vypocty:
+            if w.body is body: w.z_prepisu = z_prepisu
 
 
 def _over_prepis(strom: dict, prepsane: set[str]):
@@ -839,6 +860,7 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=(), pokryti=None, pr
     for v in vypocty:
         t.append(f"- `{v.jmeno}`: {v.zkouseno} vstupů ({v.platnych} platných{f', z toho {v.zadanych} zadaných ručně' if v.zadanych else ''}), 0 rozdílů při stejné přesnosti čísel; "
                  f"přesným výpočtem {v.pocet_presne} platných vstupů, rozdílů {len(v.rozdily_presnosti)}.")
+        if v.dlouhych: t.append(f"  {v.dlouhych} dalších vstupů se neporovnalo: jejich výpočet má přes {DLOUHY} kroků (nejspíš nesmyslný rok nebo doba).")
     for s in dict.fromkeys(v.stroj for v in vypocty):
         v = next(v for v in vypocty if v.stroj is s)
         rovne, vsechny = map(len, v.rovnosti)

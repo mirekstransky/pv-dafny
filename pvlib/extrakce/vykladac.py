@@ -1212,6 +1212,9 @@ class Vykladac:
                     kroku = bin_("-", ix, smycka.od, "int")
                     vzavrene[jen_index(s)] = bin_("+", s.zacatek, bin_("*", d, kroku, "int"), s.t) if not (V.je_konst(d) and d.a[0] < 0) \
                         else bin_("-", s.zacatek, bin_("*", konst(-d.a[0], "int"), kroku, "int"), s.t)
+        for s in stavy.values():                             # while (seznam.Count < n) seznam.Add(…): délka roste o 1
+            if s.dalsi.op == "pripoj" and s.dalsi.a[0] is jen_index(s) and smycka.od is konst(0, "int"):
+                vzavrene[E("delka", (jen_index(s),), "int")] = bin_("+", self._delka(s.zacatek), ix, "int")
         smycka.vzavrene = vzavrene
         dosad = lambda e: self._dosad(e, vzavrene, telo)
         podm, zastav = dosad(podm), dosad(zastav)
@@ -1224,6 +1227,7 @@ class Vykladac:
         if zastav is NE and podm.op == "cmp":
             op, a, b = podm.a
             if b is ix or (V.obsahuje(b, ix) and not V.obsahuje(a, ix)): a, b, op = b, a, V.ZRCADLO[op]
+            if a.op == "+" and a.a[1] is ix and not V.obsahuje(a.a[0], meni_se): a, b = ix, bin_("-", b, a.a[0], "int")
             if a is ix and not V.obsahuje(b, meni_se) and op in ("<", "<="):
                 horni = b if op == "<" else bin_("+", b, konst(1, "int"), "int")
                 smycka.konec = self._mez(smycka.od, horni)
@@ -1485,6 +1489,7 @@ class Vykladac:
         if t.endswith("?"): return NIC
         if t in DATA: return E("datum", (konst(1, "int"),) * 3, t)
         if self.typy.get(t, {}).get("druh") == "Enum": return konst(0, "int")
+        if t.startswith("("): return E("ntice", [self._vychozi(x) for x in typy_ntice(t).values()], t)
         if self.typy.get(t, {}).get("druh") == "Struct":
             pole = {n: self._vychozi(_typ_s_otaznikem(c["t"])) for n, c in self.typy[t]["pole"].items() if not (c["static"] or c.get("getter") or c["konst"])}
             return E("zaznam", (t, tuple(sorted(pole.items()))), t)
@@ -1637,7 +1642,7 @@ class Vykladac:
         if e.op == "kdyz" and e.a[1].op == "pripoj" and e.a[1].a[0] is e.a[2]:       # seznam, do kterého se za podmínky něco přidalo
             return bin_("+", self._delka(e.a[2]), kdyz(e.a[0], konst(1, "int"), konst(0, "int")), "int")
         if e.op == "kdyz": return kdyz(e.a[0], self._delka(e.a[1]), self._delka(e.a[2]))
-        if e.op == "sek" and e.a[0].druh == "prvky": return self._delka(e.a[0].zacatek)
+        if e.op == "sek" and (e.a[0].druh == "prvky" or e.t.endswith("[]")): return self._delka(e.a[0].zacatek)       # pole délku nemění
         return E("delka", (e,), "int")
 
     def _prvek(self, rada, i, t):

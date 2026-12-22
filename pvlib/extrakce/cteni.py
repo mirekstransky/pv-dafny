@@ -791,6 +791,15 @@ class Pocitac:
         if d == "rozdel": return self.h(e[1], m).split(self.h(e[2], m))
         raise Neprectu(d)
 
+    def _smycka_kroku(self, m, jm, kroky):
+        """Smyčka z postupu, o jejíchž krocích věta mluví: má stejný index a její konec je v mezích věty."""
+        p = m
+        while p is not None:
+            for konec, q in p.blok.konce.items():
+                if q.jmeno == jm and f"'{konec}'" in repr(kroky[2]): return p, q
+            p = p.rodic
+        return None
+
     def pres(self, d, kroky, e, m: Misto):
         jm = kroky[0]
         if len(kroky) == 3: hodnoty = range(self.cele(self.h(kroky[1], m)), self.cele(self.h(kroky[2], m)) + 1)
@@ -798,6 +807,9 @@ class Pocitac:
             hodnoty = self.h(kroky[1], m)
             if isinstance(hodnoty, dict): hodnoty = [{"Key": k, "Value": x} for k, x in hodnoty.items()]
         mista = ((x, Misto(Blok(), m, {jm: x})) for x in hodnoty)
+        if len(kroky) == 3 and (q := self._smycka_kroku(m, jm, kroky)) is not None:          # „pro některé m = 1 … konec_m − 1 platí“ mluví o hodnotách uvnitř té smyčky
+            p, smycka = q
+            mista = ((x, self.krok(p, smycka, x)) for x in hodnoty)
         if d == "nektery": return any(self.h(e, p) for _, p in mista)
         if d == "mapa": return [self.h(e, p) for _, p in mista]
         return [x for x, p in mista if self.h(e, p)]

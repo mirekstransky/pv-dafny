@@ -157,6 +157,10 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
                     f"    - přidej vstup, který větev spustí, do extrakce/{vstupy.name} (první řádek: {doplneni.hlavicka_vstupu(v.vypocty[0].model.vstupy).strip()}),\n"
                     + ("" if smi_ai else "    - nebo spusť znovu s --ai: vstupy zkusí najít AI,\n")
                     + f"    - nebo do extrakce/{vetve.name} napiš, proč na větvi nezáleží (soubor je připravený).")
+    if neprectene := {jm: c for jm, c in v.cteni.items() if isinstance(c, str)}:
+        raise Chyba("Stroj kódu rozumí a na zkoušených vstupech souhlasí, ale český text si neumí přečíst zpátky, takže není jisté, že říká totéž:\n"
+                    + "\n".join(f"  - {jm}: {c}" for jm, c in neprectene.items())
+                    + "\n  Neověřený text nevydávám. Je to mez nástroje, ne chyba v kódu; zbývá `python pv.py extrahuj`.")
     if any(n["druh"] == "kultura" for n in v.nalezy):
         print(f"\n  POZOR: starý kód se chová jinak podle jazykového nastavení počítače. Tahle specifikace platí pro {nazev_kultury(kultura)}.\n"
               "  Ověř, jakou kulturu má produkční server; jinou zadáš přepínačem --kultura. Podrobnosti jsou v poznámkách.")

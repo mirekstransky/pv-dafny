@@ -17,6 +17,9 @@ from .vypocet import Vypocet
 from .vzorky import dohledej
 
 
+PROJIT = 1_500_000        # kolik kroků smyček nejvýš, když se u vyzkoušených vstupů hledá, jestli větev už nespustily
+
+
 def _kompilator(model, data):
     """Vrátí funkci, která z podmínek udělá program: vstup → 1/0 za každou podmínku."""
     def sestav(cile):
@@ -52,16 +55,17 @@ def _cely_vypocet(podm):
     return None if _volne_smycky(podm) or any(x.op in ("par", "stary") for x in vsude(podm)) else podm
 
 
-def _zvladne(sestav, cile: list, vstup: list[str]) -> list:
+def _zvladne(sestav, cile: list, vstup: list[str], kratky: int) -> list:
     """Podmínky, které jde spočítat (třeba bez objektů, které v modelu nemají číslo)."""
     if not cile: return []
     try:
-        sestav(cile).spocti_vse(vstup)
+        stroj = sestav(cile)
+        with stroj.jen_kratke(kratky): stroj.kratce(stroj.spocti_vse, vstup)
         return cile
     except (NotImplementedError, NameError, KeyError, AttributeError, TypeError, SyntaxError, RecursionError):
         if len(cile) == 1: return []
         pul = len(cile) // 2
-        return _zvladne(sestav, cile[:pul], vstup) + _zvladne(sestav, cile[pul:], vstup)
+        return _zvladne(sestav, cile[:pul], vstup, kratky) + _zvladne(sestav, cile[pul:], vstup, kratky)
 
 
 def spust_vsechny(body: dict, model, data, resic: Resic, obory: list, zaznamy: list[dict], rozpocet: int, kratky: int, zkus) -> dict:
@@ -73,7 +77,7 @@ def spust_vsechny(body: dict, model, data, resic: Resic, obory: list, zaznamy: l
         if dvojice and all(c is not None for _, c in dvojice): vetve[misto] = dvojice
     if not vetve: return {}
     sestav = _kompilator(model, data)
-    umi = set(_zvladne(sestav, list(dict.fromkeys(c for v in vetve.values() for _, c in v)), zaznamy[0]["vstup"]))
+    umi = set(_zvladne(sestav, list(dict.fromkeys(c for v in vetve.values() for _, c in v)), min(zaznamy, key=lambda z: z["kroku"])["vstup"], kratky))
     vetve = {misto: v for misto, v in vetve.items() if all(c in umi for _, c in v)}
 
     def splnene(stroj, cile, x):
@@ -92,8 +96,9 @@ def spust_vsechny(body: dict, model, data, resic: Resic, obory: list, zaznamy: l
         if not cile: return spusti
         stroj, chybi = sestav(cile), {misto for misto in vetve if spusti[misto] is None}
         with stroj.jen_kratke(kratky):
+            konec = stroj.kroky[0] + PROJIT
             for i in poradi[od:do]:
-                if not chybi: break
+                if not chybi or stroj.kroky[0] >= konec: break
                 splneno = splnene(stroj, cile, vstupy[i])
                 for misto in [m for m in chybi if any(c in splneno for _, c in vetve[m])]:
                     spusti[misto] = vstupy[i]
@@ -129,6 +134,7 @@ def over_vyklad(vypocty: list, body: list[dict], nespustene: list[dict]):
     skupiny = list({id(v.body): v for v in vypocty}.values())
     for b in body:
         misto = b["soubor"], b["poz"], b["strana"]
+        if any(misto in v.z_prepisu for v in skupiny): continue            # přepis mohl pořadí kroků zapsat jinak, tady shoda platit nemusí
         kde = f"{b['soubor']}, řádek {b['radek']} ({b['popis']})"
         if misto in nespustene_mista:
             if any(v.spusti.get(misto) is not None for v in skupiny):
@@ -161,6 +167,7 @@ def doloz_nedosazitelne(vypocty: list, nespustene: list[dict], most):
             if all(v.resic.nenastane(c, v.zkousene_vstupy) for c in cile):
                 data = any(x.op in ("data", "soubor") for c in cile for x in vsude(c))
                 hotovo[klic] = ("s dnešními daty " if data else "") + "se do ní dojít nedá, dokázal to řešič Z3"
+        if hotovo[klic] and (b["soubor"], b["poz"], b["strana"]) in v.z_prepisu: hotovo[klic] += " (na kódu přepsaném od AI)"
         return hotovo[klic]
     for b in nespustene:
         duvody = [nenastane(v, b) for v in skupiny if b["metoda"] in v.vylozene]

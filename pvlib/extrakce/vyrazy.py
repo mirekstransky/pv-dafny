@@ -89,7 +89,16 @@ def bin_(op, a, b, t):
             if c < 0: return E("-", (a, konst(-c, t)), t)
             return E("+", (a, konst(c, t)), t)
         if t in CELE and op == "-" and a is b: return konst(0, t)
+        if t in CELE and op == "-":                          # rozdíl dvou dat: DayNumber je pořadové číslo − 1, jedničky se odečtou
+            (p, c), (q, d) = _bez_posunu(a), _bez_posunu(b)
+            if (c or d) and all(x.op == "fce" and x.a[0] == "cisloDne" for x in (p, q)): return bin_("+", E("-", (p, q), t), konst(c - d, t), t)
     return E(op, (a, b), t)
+
+
+def _bez_posunu(e):
+    """x + 3 → (x, 3)"""
+    if e.op in ("+", "-") and len(e.a) == 2 and je_konst(e.a[1]): return e.a[0], e.a[1].a[0] if e.op == "+" else -e.a[1].a[0]
+    return e, 0
 
 
 _OPACNE = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "=="}
@@ -211,12 +220,13 @@ def a_(*casti):
     jiste = [c for c in ven.a if c.op == "cmp"]
     if _vylucuji_se(jiste): return NE
     nove = []
-    for c in ven.a:                                          # (x < 1 nebo x ≥ 5) a x < 5 → x < 1 a x < 5
+    zbytecne = _slabsi(jiste, True)
+    for c in (c for c in ven.a if c not in zbytecne):                                          # (x < 1 nebo x ≥ 5) a x < 5 → x < 1 a x < 5
         if c.op == "nebo" and jiste:
             zbyle = [y for y in c.a if not _vylucuji_se([*jiste, *(y.a if y.op == "a" else (y,))])]
             if len(zbyle) < len(c.a): c = nebo(*zbyle)
         nove.append(c)
-    return ven if all(x is y for x, y in zip(nove, ven.a)) else a_(*nove)
+    return ven if len(nove) == len(ven.a) and all(x is y for x, y in zip(nove, ven.a)) else a_(*nove)
 
 
 def _vylucuji_se(casti) -> bool:
@@ -233,7 +243,32 @@ def _vylucuji_se(casti) -> bool:
     return False
 
 
-def nebo(*casti): return _spoj("nebo", NE, ANO, casti)
+def _slabsi(casti, a: bool) -> list:
+    """x ≤ 0 a x < 0: první podmínka je zbytečná. U „nebo“ je naopak zbytečná ta přísnější."""
+    podle: dict = {}
+    for c in casti:
+        if c.op == "cmp" and c.a[0] != "!=" and je_konst(c.a[2]) and c.a[1].t in CISLA and c.a[2].a[0] is not None: podle.setdefault(c.a[1].id, []).append(c)
+    ven = []
+    for stejne in podle.values():
+        for x in stejne:
+            for y in stejne:
+                if x is not y and x not in ven and y not in ven and _plyne(x, y): ven.append(y if a else x)
+    return ven
+
+
+def _plyne(x, y) -> bool:
+    """Když platí x, platí i y (obě porovnávají totéž číslo s konstantou)."""
+    (op, _, k), (oq, _, m) = x.a, y.a
+    k, m = Fraction(k.a[0]), Fraction(m.a[0])
+    if op == "==": return {"<": k < m, "<=": k <= m, ">": k > m, ">=": k >= m, "==": k == m}[oq]
+    if op[0] != oq[0] or oq == "==": return False
+    return k == m and (op == oq or len(op) == 1) or (k < m if op[0] == "<" else k > m)
+
+
+def nebo(*casti):
+    ven = _spoj("nebo", NE, ANO, casti)
+    if ven.op != "nebo" or not (zbytecne := _slabsi(ven.a, False)): return ven
+    return nebo(*[c for c in ven.a if c not in zbytecne])
 
 
 def kdyz(c, a, b):

@@ -8,7 +8,9 @@ spuštění AI nepotřebuje a dá znovu tentýž text.
 """
 from __future__ import annotations
 
+import bisect
 import difflib
+import itertools
 import shutil
 from pathlib import Path
 
@@ -80,6 +82,20 @@ def rozdil(koren: Path, adapter: Path, prepisy: dict[str, str]) -> list[str]:
         a, b = (t.replace("\r\n", "\n").splitlines() for t in (puvodni[rel].read_text(encoding="utf-8-sig"), text))
         ven += difflib.unified_diff(a, b, rel, "přepis", lineterm="", n=2)
     return ven
+
+
+def puvodni_mista(koren: Path, rel: str, text: str):
+    """Funkce: pozice v přepsaném souboru → pozice v původním, None = řádek se přepisem změnil.
+    Větev, na kterou přepis nesáhl, se tak pozná i v původním kódu."""
+    stare, nove = (koren / rel).read_bytes().decode("utf-8-sig").splitlines(keepends=True), text.splitlines(keepends=True)
+    zacatky = lambda radky: [0, *itertools.accumulate(map(len, radky))]
+    zs, zn = zacatky(stare), zacatky(nove)
+    dvojice = {b + k: a + k for a, b, n in difflib.SequenceMatcher(None, [r.rstrip("\r\n") for r in stare], [r.rstrip("\r\n") for r in nove], autojunk=False).get_matching_blocks() for k in range(n)}
+
+    def preved(poz: int):
+        i = bisect.bisect_right(zn, poz) - 1
+        return None if i not in dvojice else zs[dvojice[i]] + poz - zn[i]
+    return preved
 
 
 def zalozit(koren: Path, kopie: Path, jmeno: str, adapter: Path, prepisy: dict[str, str]):

@@ -125,7 +125,7 @@ def _maly_pocet(e, listu=16):
 
     def pocet(e): return 1 if e.op != "kdyz" else pocet(e.a[1]) + pocet(e.a[2])
     if e.op == "def": e = e.a[0].vyraz
-    if e.op != "+" or _podminenych(e) > 4: return None
+    if e.op not in ("+", "kdyz") or _podminenych(e) > 4: return None
     h = rozepis(e)
     return h if h is not None and pocet(h) <= listu else None
 
@@ -204,7 +204,34 @@ def _spoj(op, neutral, pohlti, casti):
     return ven[0] if len(ven) == 1 else E(op, ven, "bool")
 
 
-def a_(*casti): return _spoj("a", ANO, NE, casti)
+def a_(*casti):
+    ven = _spoj("a", ANO, NE, casti)
+    if ven.op != "a": return ven
+    jiste = [c for c in ven.a if c.op == "cmp"]
+    if _vylucuji_se(jiste): return NE
+    nove = []
+    for c in ven.a:                                          # (x < 1 nebo x ≥ 5) a x < 5 → x < 1 a x < 5
+        if c.op == "nebo" and jiste:
+            zbyle = [y for y in c.a if not _vylucuji_se([*jiste, *(y.a if y.op == "a" else (y,))])]
+            if len(zbyle) < len(c.a): c = nebo(*zbyle)
+        nove.append(c)
+    return ven if all(x is y for x, y in zip(nove, ven.a)) else a_(*nove)
+
+
+def _vylucuji_se(casti) -> bool:
+    """x ≥ 10 a zároveň x < 5: meze téhož čísla, které najednou platit nemůžou."""
+    meze: dict = {}                                          # výraz → [(dolní mez, ostře?), (horní mez, ostře?)]
+    for c in casti:
+        if c.op != "cmp" or c.a[0] == "!=" or not je_konst(c.a[2]) or c.a[1].t not in CISLA or c.a[2].a[0] is None: continue
+        op, x, k = c.a[0], c.a[1], Fraction(c.a[2].a[0])
+        dole, nahore = meze.setdefault(x.id, [None, None])
+        if op in (">", ">=", "=="): dole = max(dole or (k, 0), (k, int(op == ">")))
+        if op in ("<", "<=", "=="): nahore = min(nahore or (k, 0), (k, -int(op == "<")))
+        meze[x.id] = [dole, nahore]
+        if dole and nahore and (dole[0] > nahore[0] or dole[0] == nahore[0] and (dole[1] or nahore[1])): return True
+    return False
+
+
 def nebo(*casti): return _spoj("nebo", NE, ANO, casti)
 
 

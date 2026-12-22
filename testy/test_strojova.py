@@ -15,7 +15,7 @@ KOREN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOREN))
 
 from pvlib import Chyba                                             # noqa: E402
-from pvlib.extrakce import mereni, preklad, prikaz, resic, strojova, vykladac, zapis               # noqa: E402
+from pvlib.extrakce import doplneni, mereni, preklad, prikaz, resic, strojova, vykladac, zapis               # noqa: E402
 from pvlib.retezec import najdi                                     # noqa: E402
 
 VZORKY = KOREN / "testy" / "strojova" / "Vzorky"
@@ -102,11 +102,54 @@ class StrojovaExtrakce(unittest.TestCase):
         r = rozeber("VVzacna=Vzacna")
         self.assertFalse(r.vypocty[0].nepokryte)
         self.assertTrue(any(p[0][1:] in (["31", "37"], ["37", "31"]) for p in r.vypocty[0].priklady))
-        with mock.patch.object(strojova, "_resicem", lambda *a: set()):
+        with mock.patch.object(strojova, "_resicem", lambda *a: set()), mock.patch.object(strojova.dosah, "spust_vsechny", lambda *a: {}):
             self.assertIn("nevyzkousene", {n["druh"] for n in rozeber("VVzacna=Vzacna").nalezy})
         r = rozeber("VMrtva=Mrtva")
         self.assertIn("řešič Z3 dokázal", next(n["text"] for n in r.nalezy if n["druh"] == "mrtva-vetev"))
         self.assertIn("platí po > castka - 50m", r.poznamky())                 # řekne to i měření v původním kódu
+
+    def test_kazda_vetev_se_spusti_nebo_je_dukaz(self):
+        """Význam hodnoty závisí na druhu změny: platné vstupy se hledají pro každý druh. Kam se dojít nedá, k tomu je důvod."""
+        r = rozeber("VDruh=PodleDruhu")
+        duvody = {b["popis"]: b["duvod"] for b in r.nespustene}
+        self.assertEqual(set(duvody), {"platí zmena == null", "platí vek + doba > 75"})
+        self.assertIn("plyne to přímo z kódu", duvody["platí zmena == null"])
+        self.assertIn("dokázal to řešič Z3", duvody["platí vek + doba > 75"])
+        self.assertIn("do ní dojít nedá", r.poznamky())
+        self.assertGreater(sum(x[0] == "DOBA" and h is not None for x, _, h in r.vypocty[0].priklady), 1)
+
+    def test_vetev_ktera_se_nenasla(self):
+        """Co stroj nenajde ani nevyvrátí, zůstane bez důvodu; pomůže vstup od člověka."""
+        r = rozeber("VKontrolni=Kontrolni")
+        chybi, _ = doplneni.potvrd(r.nespustene, {})
+        self.assertEqual([b["popis"] for b in chybi], ["platí kontrola == 796836"])
+        klic = (chybi[0]["soubor"], chybi[0]["radek"], chybi[0]["popis"])
+        self.assertEqual(doplneni.potvrd(r.nespustene, {klic: "sleva 50 % se už nenabízí"})[0], [])
+        self.assertIn("potvrdil člověk:** sleva 50 % se už nenabízí", r.poznamky())
+        self.assertEqual(doplneni.potvrd(r.nespustene, {klic: "x", ("a.cs", 1, "b"): "y"})[1], [("a.cs", 1, "b")])      # zbytečné potvrzení se ohlásí
+        with mock.patch.object(strojova, "KRATKY", 3000):
+            r = strojova.rozeber(KOREN, najdi("dotnet"), VZORKY, "Vzorky.Adapter", DATA, "90-vzorek", ["VKontrolni=Kontrolni"], hotove=True,
+                                 vlastni=("x.csv", ["pojistneKc", "cisloKlienta"], [(2, ["1 000,50", "31337"])]))
+        self.assertEqual(r.nespustene, [])
+        self.assertIn("z toho 1 zadaných ručně", r.poznamky())
+        self.assertIn((["31337", "1000.50"], None, 500.25), [(x, rok, h and float(h)) for x, rok, h in r.vypocty[0].priklady])
+
+    def test_vyklad_se_hlida_proti_pocitadlu(self):
+        """Kdyby výklad tvrdil, že se do větve dojít nedá, a starý kód ji spustil, nic se nevydá."""
+        puvodni = strojova._vyloz
+
+        def zkaz(*a, **k):
+            ven = puvodni(*a, **k)
+            for v in ven[0][0]: v.body = {m: [] if m[2] is True else c for m, c in v.body.items()}
+            return ven
+        with mock.patch.object(strojova, "_vyloz", zkaz), self.assertRaisesRegex(Chyba, "podle výkladu se do větve dojít nedá"): rozeber("VDruh=PodleDruhu")
+
+    def test_vlastni_vstupy(self):
+        typy = [("a", "int"), ("b", "decimal"), ("c", "bool"), ("d", "string")]
+        self.assertEqual(doplneni.na_vstupy(("x", ["d", "c", "b", "a"], [(2, ["M x", "ano", "1 234,5", "-7"])]), typy), [["-7", "1234.50", "true", "M x"]])
+        for sloupce, radek, duvod in ((["a", "b", "c"], [], "první řádek má být"), (["a", "b", "c", "d"], ["1", "2", "ano"], "čekám 4 hodnot"), (["a", "b", "c", "d"], ["1,5", "2", "ano", ""], "celé číslo"),
+                                      (["a", "b", "c", "d"], ["1", "2,555", "ano", ""], "dvěma desetinnými"), (["a", "b", "c", "d"], ["1", "2", "možná", ""], "ano, nebo ne")):
+            with self.subTest(duvod), self.assertRaisesRegex(Chyba, duvod): doplneni.na_vstupy(("x", sloupce, [(2, radek)]), typy)
 
     def test_resic_pocita_jako_model(self):
         """Hodnota, kterou má pro vzor zadání řešiče, se musí rovnat přesnému výpočtu."""

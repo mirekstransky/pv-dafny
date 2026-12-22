@@ -325,7 +325,7 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
             case ICoalesceAssignmentOperation a: return new JsonObject { ["k"] = "PriradKdyzNic", ["cil"] = D(a.Target), ["a"] = D(a.Value) };
             case IIncrementOrDecrementOperation i:
                 return new JsonObject { ["k"] = "Krok", ["o"] = i.Kind == OperationKind.Increment ? 1 : -1, ["za"] = i.IsPostfix, ["cil"] = D(i.Target) };
-            case IBinaryOperation b when Vlastni(b.OperatorMethod): return Operator(b.OperatorMethod!, b, b.LeftOperand, b.RightOperand);
+            case IBinaryOperation b when Vlastni(b.OperatorMethod) && !SNull(b): return Operator(b.OperatorMethod!, b, b.LeftOperand, b.RightOperand);
             case IUnaryOperation u when Vlastni(u.OperatorMethod): return Operator(u.OperatorMethod!, u, u.Operand);
             case IConversionOperation c when Vlastni(c.OperatorMethod): return Operator(c.OperatorMethod!, c, c.Operand);
             case IBinaryOperation b:
@@ -419,6 +419,10 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
 
     // Operátor nebo převod napsaný v kódu (Penize + Penize) je obyčejné volání statické metody.
     private static bool Vlastni(IMethodSymbol? m) => m is not null && (m.DeclaringSyntaxReferences.Length > 0 || m.ContainingType.IsRecord && m.IsImplicitlyDeclared);
+
+    // zaznam == null: rovnost, kterou pro záznamy píše překladač, je u null obyčejná otázka, jestli objekt chybí
+    private static bool SNull(IBinaryOperation b) => b.OperatorMethod!.IsImplicitlyDeclared && (JeNull(b.LeftOperand) || JeNull(b.RightOperand));
+    private static bool JeNull(IOperation o) => o.ConstantValue is { HasValue: true, Value: null } || o is IConversionOperation c && JeNull(c.Operand);
 
     private JsonObject Operator(IMethodSymbol m, IOperation op, params IOperation[] arg)
     {

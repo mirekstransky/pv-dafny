@@ -42,4 +42,8 @@ public static class Adapter
     public static decimal Mrtva(decimal castkaKc, int vek) => Resitelne.Mrtva(castkaKc, vek);
     public static decimal Pamatuje(decimal x) => _stara!.Pamatuje(x);
     public static decimal SeStavem(decimal x) => _s!.SeStavem(x);
+
+    // větve, které se hledají cíleně, dokazují, nebo je musí dodat člověk
+    public static decimal PodleDruhu(string druh, decimal hodnota, int vek, int doba, decimal castkaKc) => new Vetve().Pojistne(new(druh, hodnota), vek, doba, castkaKc);
+    public static decimal Kontrolni(int cisloKlienta, decimal pojistneKc) => new Vetve().Sleva(cisloKlienta, pojistneKc);
 }

@@ -1025,7 +1025,7 @@ class Vykladac:
             else: tok.heap[kde[0]][kde[1]] = h
         for n, skryta in dny.items(): tok.env[n] = _ze_dne(tok.env.pop(skryta), tok.env[n].t)
         for o in odmitnuti:
-            if o.podm is NE: continue
+            if o.podm is NE or a_(o.podm, cmp_(">=", smycka.ix, smycka.od)) is NE: continue
             self._odmitni(tok, E("existuje", (smycka, o.podm), "bool"), o.text, o.radek)
         if navrat is not None:
             c, h, cleny = navrat
@@ -1513,6 +1513,8 @@ class Vykladac:
         if e.op == "rozsahCisel": return self._mez(konst(0, "int"), e.a[1])
         if e.op in ("kdyz", "pripoj") and (polozky := self._vypsana(e, None)) and any(x.op in ("obj", "zaznam", "zive") for _, x in polozky):
             return self._delka(E("vybrane", [y for p in polozky for y in p], e.t))
+        if e.op == "kdyz" and e.a[1].op == "pripoj" and e.a[1].a[0] is e.a[2]:       # seznam, do kterého se za podmínky něco přidalo
+            return bin_("+", self._delka(e.a[2]), kdyz(e.a[0], konst(1, "int"), konst(0, "int")), "int")
         if e.op == "kdyz": return kdyz(e.a[0], self._delka(e.a[1]), self._delka(e.a[2]))
         if e.op == "sek" and e.a[0].druh == "prvky": return self._delka(e.a[0].zacatek)
         return E("delka", (e,), "int")

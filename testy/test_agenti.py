@@ -92,7 +92,7 @@ class StrojAPakAi(unittest.TestCase):
         with self.subTest("bez dovolení se AI nepustí"):
             navrat, vystup = self.rozeber("prepis")
             self.assertNotEqual(navrat, 0)
-            self.assertIn("Aggregate", vystup)
+            self.assertIn("rekurzivní metoda Najdi", vystup)
             self.assertIn("--ai", vystup)
             self.assertNotIn("Spouštím", vystup)
         for rezim, duvod in (("prepis-spatny", "nechová stejně jako původní"), ("prepis-zasah", "změnila i: testy/strojova/TrideniAdapter/Adapter.cs"),
@@ -106,7 +106,7 @@ class StrojAPakAi(unittest.TestCase):
             navrat, vystup = self.rozeber("prepis", "--ai")
             self.assertEqual(navrat, 0, vystup)
             self.assertIn("zapsala ji jednodušeji AI", spec.read_text(encoding="utf-8"))
-            self.assertIn("-        var pasmo = Pasma.Where", pozn.read_text(encoding="utf-8"))
+            self.assertIn("-        var pasmo = Najdi(vklad, 0, null);", pozn.read_text(encoding="utf-8"))
             self.assertEqual([p.name for p in prepis.rglob("*.cs")], ["Bonus.cs"])
         with self.subTest("další běhy už AI nepotřebují a dají totéž"):
             pred = spec.read_bytes(), pozn.read_bytes()
@@ -118,3 +118,48 @@ class StrojAPakAi(unittest.TestCase):
             self.assertEqual(navrat, 0, vystup)
             self.assertNotIn("Spouštím", vystup)
             self.assertEqual((spec.read_bytes(), pozn.read_bytes()), pred)
+
+
+class KazdaVetev(unittest.TestCase):
+    """rozeber nevydá specifikaci, dokud se každá větev starého kódu nespustí; vstup smí dodat člověk nebo AI, výjimku jen člověk."""
+    setUp, pv = PrikazyCestyB.setUp, PrikazyCestyB.pv
+
+    def rozeber(self, rezim: str, *navic: str):
+        return self.pv(rezim, "rozeber", "testy/strojova/Vzorky", "--jako", "92-kontrolni", "--vypocet", "KontrolniSleva=Kontrolni", "--data", "testy/strojova/data", *navic)
+
+    def test_cely_postup(self):
+        spec, pozn, vstupy, vetve = (self.zaklad / p for p in ("specifikace/92-kontrolni.md", "extrakce/92-kontrolni-poznamky.md", "extrakce/92-kontrolni-vstupy.csv", "extrakce/92-kontrolni-vetve.toml"))
+        with self.subTest("zkouška to řekne a nic nezapíše"):
+            navrat, vystup = self.rozeber("pad", "--zkus")
+            self.assertNotEqual(navrat, 0)
+            self.assertIn("platí kontrola == 796836", vystup)
+            self.assertFalse(vetve.exists())
+        with self.subTest("bez --ai se AI nepustí, připraví se soubor pro důvod"):
+            navrat, vystup = self.rozeber("vstupy")
+            self.assertNotEqual(navrat, 0)
+            self.assertNotIn("Spouštím", vystup)
+            self.assertIn("cisloKlienta;pojistneKc", vystup)
+            self.assertIn('popis = "platí kontrola == 796836"\nproc = ""', vetve.read_text(encoding="utf-8"))
+            navrat, _ = self.rozeber("vstupy")                                 # prázdný důvod nic nepotvrzuje
+            self.assertNotEqual(navrat, 0)
+            self.assertFalse(spec.exists())
+        for rezim, duvod, zustane in (("vstupy-spatne", "čekám 2 hodnot", False), ("vstupy-zasah", "změnila i: testy/strojova/Vzorky/Vetve.cs", False), ("vstupy-vedle", "ani jednou nespustilo", True)):
+            with self.subTest(rezim):
+                navrat, vystup = self.rozeber(rezim, "--ai")
+                self.assertNotEqual(navrat, 0, vystup)
+                self.assertIn(duvod, vystup)
+                self.assertFalse(spec.exists())
+                self.assertEqual(vstupy.exists(), zustane)
+        vstupy.unlink()
+        with self.subTest("vstup od AI"):
+            navrat, vystup = self.rozeber("vstupy", "--ai")
+            self.assertEqual(navrat, 0, vystup)
+            self.assertIn("| 31337 | 1 000,50 | 500,25 |", spec.read_text(encoding="utf-8"))
+            self.assertEqual(vstupy.read_text(encoding="utf-8"), "cisloKlienta;pojistneKc\n31337;1 000,50\n")
+            self.assertEqual(self.rozeber("pad", "--kontrola")[0], 0)
+        with self.subTest("důvod od člověka"):
+            for s in (spec, pozn, vstupy): s.unlink()
+            vetve.write_text(vetve.read_text(encoding="utf-8").replace('proc = ""', 'proc = "slevu 50 % už nikdo nemá"'), encoding="utf-8")
+            navrat, vystup = self.rozeber("pad")
+            self.assertEqual(navrat, 0, vystup)
+            self.assertIn("potvrdil člověk:** slevu 50 % už nikdo nemá", pozn.read_text(encoding="utf-8"))

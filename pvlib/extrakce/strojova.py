@@ -596,6 +596,9 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
     for m in (*strom["metody"].values(), *strom["chyby"], *strom["pridane"]): m["soubor"] = prepsane.get(m["soubor"], m["soubor"])
     _over_prepis(strom, set(prepsane.values()))
 
+    # metody, které volal původní kód a přepsaný už ne: jejich větve se musí spustit taky
+    jen_puvodni = set() if not prepisy else _volane(preklad.strom(dotnet, dll, preklad.zadani(koren, dotnet, adapter, build, jmeno + "-puvodni"), build / f"rozbor-{jmeno}-puvodni.json"), trida, vypocty) \
+        - _volane(strom, trida, vypocty)
     most = _spust_stary_kod(dotnet, dll, adapter_dll, trida, data, kultura)
     try:
         skupiny, pouzite = _vyloz(vypocty, strom, trida, most.trida)
@@ -608,7 +611,7 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
             souhrny += [(z, pady) for z in zaznamy]
         _jina_kultura(vypocty, souhrny, kultura, lambda k: Most(dotnet, dll, adapter_dll, trida, data, k))
         pokryti = _pokryti_kodu(vypocty, souhrny, preklad.s_pocitadlem(dotnet, dll, zadani_rozboru, adapter_dll, build / f"pokryti-{jmeno}"),
-                                lambda d: Most(dotnet, dll, d, trida, data, kultura), strom, pouzite, set(prepisy or {}))
+                                lambda d: Most(dotnet, dll, d, trida, data, kultura), pouzite | jen_puvodni)
         if pokryti:
             dosah.over_vyklad(vypocty, pokryti[2], pokryti[1])
             dosah.doloz_nedosazitelne(vypocty, pokryti[1], most)
@@ -763,12 +766,17 @@ def _jiny_text(v: Vyp, x, rok, vyslo, ma) -> JinyText:
                  f"  podle textu: {ukaz(vyslo)}\n  podle kódu:  {ukaz(ma)}\n  Je to chyba nástroje. Použij `python pv.py extrahuj` (specifikaci napíše AI).")
 
 
-def _pokryti_kodu(vypocty: list[Vyp], souhrny: list, knihovna, spust, strom: dict, pouzite: set, prepsane: set):
+def _volane(strom: dict, trida: str, vypocty: list[Vyp]) -> set[str]:
+    """Všechny metody, které výpočty (i přes jiné metody) volají."""
+    w = Vykladac(strom)
+    return {m for k, d in strom["metody"].items() if d["typ"] == trida and d["jmeno"] in {v.metoda for v in vypocty} for m in (k, *w._dosazitelne(k))}
+
+
+def _pokryti_kodu(vypocty: list[Vyp], souhrny: list, knihovna, spust, metody: set):
     """Zopakuje všechny vyzkoušené vstupy na starém kódu s počítadlem. Vrátí (počet větví, nespuštěné větve, všechny větve)."""
     if knihovna is None: return None
     adapter_dll, body = knihovna
-    # u přepisu od AI patří k výpočtu i metody, které v přepsaném souboru nezbyly
-    body = [b for b in body if b["metoda"] in pouzite or b["soubor"] in prepsane and b["metoda"] not in strom["metody"]]
+    body = [b for b in body if b["metoda"] in metody]
     most = spust(adapter_dll)
     try:
         for v, (zaznamy, _) in zip(vypocty, souhrny):

@@ -170,6 +170,7 @@ class Zapis:
         if o == "ne": return (f"ne {self.x(a[0])}" if a[0].op == "vstup" else f"neplatí ({self.x(a[0])})"), 2
         if o in ("a", "nebo"): return f" {'a' if o == 'a' else 'nebo'} ".join(self.x(y, 2) for y in a), 1
         if o == "kdyz": return f"když {self.x(a[0])}, pak {self.x(a[1], 2)}, jinak {self.x(a[2], 2)}", 0
+        if o == "prvek" and a[0].op == "sek" and a[0].a[0].zapis_na is not None: return f"{self.jmena[a[0].a[0]]}[{self.x(a[1])}]", 9
         if o == "prvek" and a[0].op == "mapa" and a[0].a[2].op == "def": return f"{self.jmena[a[0].a[2].a[0]]}[{self.x(a[1])}]", 9
         if o == "prvek" and a[0].op == "fce" and a[0].a[0] == "rozdel":
             return f"údaj č. {self.x(a[1], 5)} z {self.x(a[0].a[1], 9)}", 9
@@ -268,7 +269,7 @@ class Zapis:
             if s.zacatek.op == "konst" and s.zacatek.a[0] == 1: return m, 5
             return f"{self.x(s.zacatek, 4)} · {m}", 4
         jm = self.jmena[s]
-        if i is q.konec and self._jen_konec(s): return jm, 9
+        if i is q.konec and self._jen_konec(s) or s.zapis_na is not None: return jm, 9
         if s.druh in ("prvky", "pripojovani"): return jm, 9
         return f"{jm}[{self.x(i.a[1] if i.op == 'mez' else i)}]", 9
 
@@ -367,6 +368,11 @@ class Zapis:
                                     + "; co se níže nezapíše, zůstane"])
                 misto = self.x(V.bin_("+", V.E("prom", (q,), "int"), s.posun, "int"))
                 krokove.append(self.rovnice(f"{jm}[{misto}]", s.clen, odsazeni + "    "))
+            elif s.zapis_na is not None:
+                z = s.zacatek
+                zacatky.append([f"{odsazeni}{jm} je na začátku " + (f"řada délky {self.x(z.a[0])}, samé {self.x(z.a[1])}" if z.op == "novaRada" else self.x(z))
+                                + "; zapisuje se postupně a čtou se už zapsané hodnoty"])
+                krokove.append(self.rovnice(f"{jm}[{self.x(s.zapis_na.a[1])}]", s.zapis_na.a[2], odsazeni + "    "))
             elif s.druh == "pripojovani":
                 misto = self.x(V.bin_("-", V.E("prom", (q,), "int"), q.od, "int"))
                 krokove.append(self.rovnice(f"{jm}[{misto}]", s.clen, odsazeni + "    "))
@@ -589,8 +595,9 @@ class Specifikace:
         radky = []
         sebrane: dict = {}
         for v in self.vypocty:
-            for kde, e, dal in _zaokrouhleni(v):
-                k = f"- `{kde}`: {mist_slovy(e.a[1])}, {REZIM[e.a[2]]}."
+            for kde, e, dal, uvnitr in _zaokrouhleni(v):
+                co = f"`{kde}`" if uvnitr is None else f"uvnitř výpočtu `{kde}` se zaokrouhlí jen `{uvnitr}`"
+                k = f"- {co}: {mist_slovy(e.a[1])}, {REZIM[e.a[2]]}."
                 sebrane[k] = sebrane.get(k, False) or dal
         radky = [k + (" Dál se počítá ze zaokrouhlené hodnoty." if dal else "") for k, dal in sebrane.items()] or ["- Výpočet nic nezaokrouhluje."]
         radky.append("- Nikde jinde se nezaokrouhluje; všechno ostatní se počítá přesně.")
@@ -638,7 +645,7 @@ class Specifikace:
 
 
 def _zaokrouhleni(v):
-    """(jméno hodnoty, uzel zaokrouhlení, počítá se z ní dál?) v pořadí výpočtu."""
+    """(jméno hodnoty, uzel zaokrouhlení, počítá se z ní dál?, zaokrouhlovaný výraz, když to není celá hodnota)."""
     ven = []
     def z_vyrazu(jm, e, dal, zap):
         fronta, videno = [e], set()
@@ -646,7 +653,7 @@ def _zaokrouhleni(v):
             x = fronta.pop(0)
             if x.id in videno: continue
             videno.add(x.id)
-            if x.op == "zaokr": ven.append((jm, x, dal or x is not e))
+            if x.op == "zaokr": ven.append((jm, x, dal or x is not e, None if x is e else zap.x(x.a[0])))
             fronta += V.deti(x)
     def rozsah(zap, r, vysledne):
         for p in sorted([*r.definice, *r.smycky], key=lambda p: p.poradi):

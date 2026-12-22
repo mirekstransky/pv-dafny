@@ -131,6 +131,7 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
 
         return new JsonObject
         {
+            ["rozhrani"] = new JsonArray(t.AllInterfaces.Select(i => (JsonNode)i.ToDisplayString()).ToArray()),
             ["plni"] = plni, ["predek"] = t.BaseType is { SpecialType: SpecialType.None } b0 ? b0.ToDisplayString() : null,
             ["druh"] = t.TypeKind.ToString(), ["pole"] = pole, ["jeZaznam"] = t.IsRecord,
             ["hlavicka"] = prim is null ? null : new JsonArray(prim.Parameters.Select(p => (JsonNode)p.Name).ToArray()),

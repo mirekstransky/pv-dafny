@@ -87,6 +87,25 @@ def linearni_atom(at):
     return op, d[0], -d[1]
 
 
+def _uzly_funkce(f) -> list:
+    ven, videno = [], set()
+
+    def rozsah(r):
+        koreny = [d.vyraz for d in r.definice]
+        for q in r.smycky:
+            koreny += [x for s in q.stavy for x in (s.zacatek, s.dalsi, s.clen) if x is not None]
+            koreny += rozsah(q.telo)
+        return koreny
+    fronta = [f.vysledek, *rozsah(f.rozsah)]
+    while fronta:
+        x = fronta.pop(0)
+        if x.id in videno: continue
+        videno.add(x.id)
+        ven.append(x)
+        fronta += V.deti(x)
+    return ven
+
+
 def vsechny_podminky(model):
     """Podmínky, na kterých závisí průběh výpočtu: odmítnutí a větve (i uvnitř smyček a funkcí)."""
     odm, vetve, videno = [u.podm for u in model.odmitnuti], [], set()
@@ -98,6 +117,10 @@ def vsechny_podminky(model):
             if x is None or x.id in videno: continue
             videno.add(x.id)
             if x.op == "kdyz": vetve.append(x.a[0])
+            if x.op == "volani":                    # podmínky uvnitř funkce, vyjádřené jejími argumenty
+                dosad = {E("par", (x.a[0], p), t): y for (p, t), y in zip(x.a[0].parametry, x.a[1:])}
+                for y in _uzly_funkce(x.a[0]):
+                    if y.op == "kdyz": vetve.append(V.nahrad(y.a[0], dosad))
             if x.op == "fce" and x.a[0] in ("min", "max"): vetve.append(E("cmp", ("<", x.a[1], x.a[2]), "bool"))
             fronta += V.deti(x)
 
@@ -192,7 +215,10 @@ def obory(model, most, slozka: Path) -> list[Obor]:
         if len(casti) > 1 and all(x.op == "cmp" and x.a[0] == "!=" and x.a[1] is casti[0].a[1] and V.je_konst(x.a[2]) for x in casti):
             a = linearni_atom(casti[0])
             if a and len(a[1]) == 1 and casti[0].a[1].op == "vstup": ven[casti[0].a[1].a[0]].vycet = [Fraction(x.a[2].a[0]) for x in casti]
-    for x in [z for y in vse if y.op == "cmp" for z in _rozvin_tabulky(y)]:
+    vsechna = [y for y in vse if y.op == "cmp"]
+    for y in [at for p in vsechny_podminky(model)[1] for at in atomy(p)]:
+        if y not in vsechna: vsechna.append(y)
+    for x in [z for y in vsechna for z in _rozvin_tabulky(y)]:
         a = linearni_atom(x)
         if a and len(a[1]) == 1:
             (n, c), = a[1].items()
@@ -412,7 +438,7 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int, prahy=()) -> list[list[
     return ven
 
 
-def dohledej(vypocet, vetev: int, vysledek: bool, obory: list[Obor], zaklady: list[list[str]], pokusu: int) -> list[str] | None:
+def dohledej(vypocet, vetev, vysledek, obory: list[Obor], zaklady: list[list[str]], pokusu: int) -> list[str] | None:
     """Cílené hledání vstupu, který vyvolá nevyzkoušenou větev: po jednom vstupu se blíží k její podmínce."""
     # Podmínka se může vyhodnotit víckrát (v každém kroku smyčky). „Těsně vedle“ (rovnost místo ostré nerovnosti)
     # umí být slepá ulička, proto se hledá i podle nejbližšího místa, kde je vzdálenost opravdová.
@@ -432,7 +458,8 @@ def dohledej(vypocet, vetev: int, vysledek: bool, obory: list[Obor], zaklady: li
                         h = Fraction(x[j])
                         skoky = [Fraction(math.floor(Fraction(y) / o.krok + k)) * o.krok for y in (*d[:4], *d[-2:]) if y < 1e12 for k in (0, 1)]
                         skoky += [k * o.krok for k in (1, 10, 100, 10_000)] + [(o.nahore - o.dole) / 7]
-                        moznosti = [_zapis(o, h + z * s) for s in skoky for z in (1, -1) if o.dole <= h + z * s <= o.nahore] + [_zapis(o, k) for k in o.vycet]
+                        horni = o.nahore if o.nahore_z_kodu else o.nahore * 30     # mez, kterou kód nemá, jen odhad
+                        moznosti = [_zapis(o, h + z * s) for s in skoky for z in (1, -1) if o.dole <= h + z * s <= horni] + [_zapis(o, k) for k in o.vycet]
                     else: moznosti = o.hodnoty
                     for m in dict.fromkeys(moznosti):
                         if m == x[j] or zbyva <= 0: continue

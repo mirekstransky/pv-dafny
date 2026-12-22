@@ -5,6 +5,7 @@ import calendar
 import datetime
 import os
 import re
+from contextlib import contextmanager
 from fractions import Fraction
 from pathlib import Path
 
@@ -42,6 +43,8 @@ class _Kod:
         self._videno = set()
         self.mista: list = []          # výrazy, které mohou spadnout
         self.zaokrouhleni: list = []
+        self.vztahy: list = []         # porovnání: [vztah] – dají se přepnout a zkusit, jestli si toho příklady všimnou
+        self.cela: list = []           # celá čísla zapsaná v kódu
 
     def c(self, o, p):
         klic = id(o)
@@ -88,6 +91,9 @@ class _Kod:
             if t in V.NECELE:
                 self.konstanty.append((a[0], t))
                 return f"K[{len(self.konstanty) - 1}]"
+            if self.pokryti and t in CELE:
+                self.cela.append(a[0])
+                return f"C[{len(self.cela) - 1}]"
             return repr(a[0])
         if o == "vstup": return "x_" + a[0]
         if o == "par": return "p_" + a[1]
@@ -105,6 +111,10 @@ class _Kod:
         if o == "neg": return f"(-{self.g(a[0])})"
         if o == "cmp":
             op, x, y = a
+            if self.pokryti and x.t in V.CISLA and y.t in V.CISLA:
+                self.vztahy.append(op)
+                j = len(self.vztahy) - 1
+                return f"vztah({j}, {self.g(x)}, {self.g(y)})"
             if x.t in V.NECELE or y.t in V.NECELE: return f"(porovnej({self.g(x)}, {self.g(y)}) {op} 0)"
             return f"({self.g(x)} {op} {self.g(y)})"
         if o == "ne": return f"(not {self.g(a[0])})"
@@ -274,6 +284,7 @@ class _Kod:
             if getattr(q, "vynuceni", False): prikazy.append((q.cesta, f"[{self.c(q, 'q')}_telo(i)[-1]() for i in range({self.g(q.od)}, kon)]", q))
         if not prikazy: return False
         self.r(o, "def vynut_():")
+        self.r(o + 1, "if not VYNUT[0]: return")
         for c, p, *q in prikazy:
             self.r(o + 1, f"if {self.g(c)}:")
             if q: self.r(o + 2, f"kon = {self.g(q[0].konec)}")
@@ -329,6 +340,17 @@ class BezVelikosti(dict):
     def __getitem__(self, k): return super().__getitem__(k.upper())
 
 
+class _Sledovany(list):
+    """Seznam, který si pamatuje, které položky někdo četl."""
+    def __init__(self, s):
+        super().__init__(s)
+        self.cteno: set = set()
+
+    def __getitem__(self, i):
+        self.cteno.add(i)
+        return super().__getitem__(i)
+
+
 class Vypocet:
     """Spustitelný model. `data(jméno, argumenty)` dodá načtená data starého kódu (viz most.py)."""
 
@@ -339,6 +361,9 @@ class Vypocet:
         self.zdroj = kod.sestav()
         self.mista, self.zaokrouhleni = kod.mista, kod.zaokrouhleni
         self.rezimy = [e.a[2] for e in kod.zaokrouhleni]     # dá se přepnout a zkusit, co by udělal jiný směr
+        self.vztahy, self.cela = kod.vztahy, kod.cela
+        self.znamenka: set = set()          # (porovnání, −1/0/1), kterých běh dosáhl
+        self.vynucene: dict[int, bool] = {} # větev → výsledek podmínky, který se má předstírat
         self.vetve, self.pokryto = kod.vetve, [set() for _ in kod.vetve]
         pamet: dict = {}
 
@@ -391,10 +416,20 @@ class Vypocet:
 
         def kryj(i, c, kdyz_ano, kdyz_ne):
             self.pokryto[i].add(bool(c))
+            if i in self.vynucene: return self.vynucene[i]
             if self.cil is not None and self.cil[0] == i:
                 d = 0.0 if bool(c) == self.cil[1] else (kdyz_ano if self.cil[1] else kdyz_ne)()
                 if d not in self.dalky and len(self.dalky) < 400: self.dalky.append(d)
             return c
+
+        def vztah(j, x, y):
+            s = (x > y) - (x < y)
+            self.znamenka.add((j, s))
+            if self.cil is not None and self.cil == ("rovnost", j):
+                d = abs(float(x) - float(y))
+                if d not in self.dalky and len(self.dalky) < 400: self.dalky.append(d)
+            op = self.vztahy[j]
+            return s < 0 if op == "<" else s <= 0 if op == "<=" else s > 0 if op == ">" else s >= 0 if op == ">=" else s == 0 if op == "==" else s != 0
 
         def dalka(op, x, y):
             d = float(x) - float(y)
@@ -432,7 +467,8 @@ class Vypocet:
             return h
 
         self.kroky = [0]
-        jmenny = {"KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
+        self._vynut = [True]
+        self._jmenny = jmenny = {"VYNUT": self._vynut, "C": self.cela, "vztah": vztah, "KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
                   "deleno": s_mistem(A.deleno), "zbyt": s_mistem(A.zbyt), "Selhani": Selhani,
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
                   "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
@@ -440,6 +476,7 @@ class Vypocet:
                   "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici}
         for n in ("plus", "minus", "krat", "mocni", "preved", "na_cele", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
+        self.cisla = jmenny["K"]
         exec(compile(self.zdroj, f"<model {rezim}>", "exec"), jmenny)
         self._f = jmenny["vypocet"]
 
@@ -461,12 +498,30 @@ class Vypocet:
         if isinstance(h, bool): return h
         return self._A.z_textu(h, "decimal") if t in V.NECELE else int(h)
 
-    def vzdalenosti(self, vstupy: list[str], vetev: int, vysledek: bool) -> list[float]:
-        """Jak daleko byla podmínka větve pokaždé, když na ni výpočet narazil, od žádaného výsledku (vzestupně)."""
+    @contextmanager
+    def jen_potrebne(self):
+        """Počítá se jen to, na čem závisí výsledek (rychlejší); jinak všechno, co by spočítal C#."""
+        self._vynut[0] = False
+        try: yield
+        finally: self._vynut[0] = True
+
+    def uzita(self, vstupy: list[str]):
+        """Výsledek a čísla, celá čísla a zaokrouhlení z kódu, na kterých u těchto vstupů závisí."""
+        puvodni = {n: self._jmenny[n] for n in ("K", "C", "Z")}
+        stopy = {n: _Sledovany(s) for n, s in puvodni.items()}
+        self._jmenny.update(stopy)
+        try: h = self.spocti(vstupy)
+        finally: self._jmenny.update(puvodni)
+        return h, {n: s.cteno for n, s in stopy.items()}
+
+    def vzdalenosti(self, vstupy: list[str], vetev, vysledek) -> list[float]:
+        """Jak daleko byla podmínka větve pokaždé, když na ni výpočet narazil, od žádaného výsledku (vzestupně).
+        Pro vetev = "rovnost" jak daleko od sebe byly obě strany porovnání číslo `vysledek`."""
         self.cil, self.dalky = (vetev, vysledek), []
         try:
             druh, _ = self.spocti(vstupy)
-            return sorted(self.dalky) if druh == "hodnota" and self.dalky else [float("inf")]
+            staci = druh == "hodnota" or vetev == "rovnost" and druh == "odmitnuto"
+            return sorted(self.dalky) if staci and self.dalky else [float("inf")]
         finally: self.cil = None
 
     def spocti(self, vstupy: list[str]):

@@ -53,7 +53,7 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
     # 2. zaokrouhlení
     videna = {}
     for v in vypocty:
-        for kde, e, dal in _zaokrouhleni(v): videna.setdefault((e.a[1], e.a[2]), []).append(kde)
+        for kde, e, dal, _ in _zaokrouhleni(v): videna.setdefault((e.a[1], e.a[2]), []).append(kde)
     if len({r for _, r in videna}) > 1:
         popis = "; ".join(f"{', '.join(f'`{k}`' for k in dict.fromkeys(kde))}: {mist_slovy(m)}, {REZIM[r]}" for (m, r), kde in videna.items())
         pridej("ruzna-zaokrouhleni", "", f"Výpočet zaokrouhluje různými způsoby: {popis}.")
@@ -61,7 +61,7 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
                if u["k"] == "Volani" and u["n"] == "Round" and not any(a and a["t"].endswith("MidpointRounding") for a in u["arg"])]
     for r, m in sorted(vychozi, key=lambda x: (x[1]["soubor"], x[0] or 0)):
         pridej("bankerske", f"{m['soubor']}, řádek {r}", "`Math.Round` bez uvedeného způsobu zaokrouhluje polovinu k sudé číslici (2,5 → 2), ne nahoru.")
-    mezi = list(dict.fromkeys(f"`{kde}`" for v in vypocty for kde, e, dal in _zaokrouhleni(v) if dal))
+    mezi = list(dict.fromkeys(f"`{kde}`" for v in vypocty for kde, e, dal, _ in _zaokrouhleni(v) if dal))
     if mezi: pridej("mezivysledek", "", f"Dál se počítá z hodnot zaokrouhlených už uprostřed výpočtu: {', '.join(mezi)}.")
     # táž sazba násobí v jednom kódu různé hodnoty téže funkce
     for v in vypocty:

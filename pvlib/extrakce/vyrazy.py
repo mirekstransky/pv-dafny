@@ -93,10 +93,12 @@ ZRCADLO = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
 
 
 def _jen_konstanty(e):
+    if e.op == "def": return _jen_konstanty(e.a[0].vyraz)
     return je_konst(e) or e.op == "kdyz" and _jen_konstanty(e.a[1]) and _jen_konstanty(e.a[2])
 
 
 def _pres_vetve(op, e, b):
+    if e.op == "def": e = e.a[0].vyraz
     return cmp_(op, e, b) if je_konst(e) else kdyz(e.a[0], _pres_vetve(op, e.a[1], b), _pres_vetve(op, e.a[2], b))
 
 

@@ -49,7 +49,7 @@ class Stav:
     """Posloupnost, kterou smyčka počítá: hodnota proměnné na začátku kroku i."""
     def __init__(self, jmeno, t, smycka):
         self.jmeno, self.t, self.smycka = jmeno, t, smycka
-        self.zacatek = self.dalsi = self.clen = None
+        self.zacatek = self.dalsi = self.clen = self.zapis_na = None
         self.druh = "rekurence"
 
 
@@ -171,14 +171,23 @@ class Vykladac:
         """Co se odmítne, už dál nenastane: odstraní zbytečné podmínky z odmítnutí i z výsledku."""
         neplati: set[E] = set()
         ven = []
+        pamet: dict = {}
+
         def uprav(e):
             """e za předpokladu, že nic z `neplati` neplatí."""
-            if e in neplati: return NE
-            if ne(e) in neplati: return ANO
-            if e.op in ("a", "nebo"): return (a_ if e.op == "a" else nebo)(*[uprav(x) for x in e.a])
+            klic = (e.id, len(neplati))
+            if klic not in pamet: pamet[klic] = _uprav(e)
+            return pamet[klic]
+
+        def _uprav(e):
+            if e.t == "bool" and e in neplati: return NE
+            if e.t == "bool" and ne(e) in neplati: return ANO
             if e.op == "ne": return ne(uprav(e.a[0]))
-            if e.op == "kdyz": return kdyz(uprav(e.a[0]), uprav(e.a[1]), uprav(e.a[2]))
-            return e
+            if e.op == "kdyz":
+                c = uprav(e.a[0])
+                return uprav(e.a[1]) if c is ANO else uprav(e.a[2]) if c is NE else kdyz(c, uprav(e.a[1]), uprav(e.a[2]))
+            if not V.deti(e) or e.op == "def": return e
+            return V.sloz(e.op, [uprav(x) if isinstance(x, E) else x for x in e.a], e.t)
         jednotlive = []
         for u in self.model.odmitnuti:
             for p in (u.podm.a if u.podm.op == "nebo" else (u.podm,)):
@@ -327,7 +336,7 @@ class Vykladac:
         self.funkce[klic] = None
         zakladni = V.CISLA | {"bool", "string"}
         rady = {"decimal[]", "double[]", "int[]"}
-        if holy_typ(m["vraci"]) not in zakladni or not m["param"]: return None
+        if holy_typ(m["vraci"]) not in zakladni - {"string"} or not m["param"]: return None
         if any(holy_typ(p["t"]) not in zakladni | rady or p["ref"] != "None" for p in m["param"]): return None
         if klic.startswith("lokalni:"): return None
         f = Funkce(klic, m["jmeno"], m["soubor"], m["radek"])
@@ -409,11 +418,18 @@ class Vykladac:
                 self.pocatky[klic] = z
                 if z is not None and z.op in ("radaPrvku", "slovnik"): self.model.tabulky[z] = jmeno
             if self.pocatky[klic] is not None: return self.pocatky[klic]
-        if t in self.typy: return E("zive", (t,), t)
+        if t in self.typy: return self._zive(t)
         plne = f"{typ}.{jmeno}"
         self.model.zdroje.setdefault(plne, {"druh": "pole", "typ": typ, "jmeno": jmeno, "parametry": [], "vraci": t,
                                             "soubor": None, "radek": None})
         return E("data", (plne,), t)
+
+    def _zive(self, t):
+        """Objekt, který drží běžící starý kód. Za rozhraním se hledá třída, která ho plní; musí být jediná."""
+        if self.typy[t]["druh"] == "Interface":
+            tridy = [n for n, d in self.typy.items() if t in d.get("rozhrani", []) and d["druh"] != "Interface"]
+            if len(tridy) == 1: t = tridy[0]
+        return E("zive", (t,), t)
 
     def _zmraz(self, h, tok):
         if h.op == "obj":
@@ -827,6 +843,8 @@ class Vykladac:
                 posun = _rozdil(e.a[1], ix)
                 if posun is not None and not V.obsahuje(posun, meni_se):
                     s.druh, s.clen, s.posun = "prvky", e.a[2], posun
+                if s.druh == "rekurence" and posun is None: s.zapis_na = e
+            elif e.op == "nastav" and e.a[0] is ja: s.zapis_na = e       # čte i prvky zapsané v dřívějších krocích
             elif e.op == "pripoj" and e.a[0] is ja and not self._cte(e.a[1], s, telo):
                 s.druh, s.clen = "pripojovani", e.a[1]
         # stejná hodnota jako člen posloupnosti v dalším kroku
@@ -991,6 +1009,7 @@ class Vykladac:
             c = self._clen_typu(typ, n, r)
             if c.get("getter"): return self._zavolej(c["getter"], o, [], tok, r)
         if o.op == "zive":
+            if typ in self.typy and self.typy[typ]["druh"] == "Interface" and n in self.typy.get(o.a[0], {}).get("pole", {}): typ = o.a[0]
             c = self._clen_typu(typ, n, r)
             if c.get("getter"): return self._zavolej(c["getter"], o, [], tok, r)
             return self._pole_zive(typ, n, r, tok)

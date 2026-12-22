@@ -236,7 +236,13 @@ si z ní jen to, co ke kroku patří. Žádný agent neschvaluje vlastní práci
    `--vypocet` jde uvést víckrát; řada po letech, která začíná rokem 1, končí
    `@1`. Vznikne `specifikace/11-nazev.md` a `extrakce/11-nazev-poznamky.md`
    s podezřelými místy. Zapíšou se, jen když model sestavený z kódu dává na
-   všech zkoušených vstupech přesně totéž co starý kód.
+   všech zkoušených vstupech přesně totéž co starý kód a když se při zkoušení
+   spustila každá větev starého kódu.
+
+   **Když se některá větev nespustila,** nástroj ji vypíše a nevydá nic. Buď
+   dopíšeš vstup, který ji spustí, do `extrakce/11-nazev-vstupy.csv`, nebo ho
+   nechá najít AI (`--ai`), nebo do připraveného `extrakce/11-nazev-vetve.toml`
+   napíšeš, proč na té větvi nezáleží.
 
    **AI jen když stroj nestačí.** Když stroj některému místu nerozumí, nic
    nezapíše a řekne řádek. Pak jsou dvě možnosti, v tomhle pořadí:
@@ -422,12 +428,28 @@ pustí, jen když stroj narazí, a její práci zase ověří stroj.**
 | rozdíly proti starému kódu | 0 | 0, kromě nepřesnosti čísel, kterou nástroj sám hlásí |
 | upozorní na věcnou chybu v kódu | dobře | málo (4 z 22); doplní AI v kroku `--popis` (6 ze 6) |
 
-Zkoušelo se to na 15 smyšlených metodách od čtyř agentů, kteří nástroj
-neznali. **Napoprvé stroj zvládl 5 z 15**, ostatní odmítl s uvedením řádku;
-špatnou specifikaci nevydal žádnou. Po rozšíření zvládne 12 sám, dvě
-s přepisem jednoho místa od AI (`--ai`) a jednu ne, protože bere data jako
-text. Strojová specifikace odkupného prošla celou cestou až k dokázané
-knihovně: 20 000 vstupů, 0 rozdílů proti starému kódu.
+Čísla v tabulce jsou z prvního kola. Zkoušelo se ve třech kolech na metodách
+od agentů, kteří nástroj neznali:
+
+| kolo | neznámých metod | vydáno napoprvé bez AI |
+|---|---|---|
+| 1. | 15 | 5 |
+| 2. | 12 | 0 |
+| 3. | 12 | 1, další čekala na potvrzení jedné větve |
+
+**Na neznámém kódu tedy stroj sám napoprvé většinou neuspěje.** Ostatní metody
+odmítne během vteřin s uvedením řádku a nic nezapíše. Pak pomůže AI, která
+přepíše jen to místo (`--ai`), nebo rozšíření nástroje. Po něm na téže sadě
+zvládne většinu, jenže na ní se ladil, takže to úspěšnost není.
+
+Specifikace se vydá, jen když:
+
+- model dává na všech zkoušených vstupech totéž co starý kód,
+- **každá větev starého kódu se spustila**, nebo se ví, proč se spustit nedá,
+- český text si přečte samostatná čtečka a spočítá podle něj totéž.
+
+Strojová specifikace odkupného prošla celou cestou až k dokázané knihovně:
+20 000 vstupů, 0 rozdílů proti starému kódu.
 
 ## Testy: co se zkoušelo, jak a co vyšlo
 

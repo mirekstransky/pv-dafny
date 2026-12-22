@@ -65,7 +65,8 @@ neschvaluje vlastní práci.
    s přepínačem `--ai` jednodušeji zapsat AI; teprve když nepomůže ani to,
    napíše celou specifikaci extraktor podle `docs/extrakce-specifikace.md`
    (`extrahuj`). Kontrolní příklady vždy počítá starý kód. Vrátí se i seznam
-   podezřelých míst.
+   podezřelých míst. Specifikace se nevydá, dokud se nespustila každá větev
+   starého kódu, nebo dokud člověk nenapíše, proč na ní nezáleží.
 3. **Zpracování.** `python pv.py zpracuj` + `prijmi`, beze změny proti
    produkční variantě.
 4. **Charakterizační rozdílový test.** `python pv.py rozdil <Jednotka>`:

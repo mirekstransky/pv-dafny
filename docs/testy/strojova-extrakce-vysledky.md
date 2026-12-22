@@ -7,16 +7,129 @@ dva celé příklady (starý kód, specifikace od stroje, od AI) ve složce
 
 ## Závěr
 
-- Specifikaci ze starého C# umí ve většině případů sestavit **stroj bez AI**:
-  za 8 až 87 vteřin, bez tokenů a pokaždé znak po znaku stejně.
-- Když stroj některému místu nerozumí, **nic nezapíše** a řekne řádek. Ze tří
-  takových metod dvě zachránila AI přepisem jednoho až několika míst (1,5 a
-  6 minut), jedna zůstala nevyřešená (data jako textový vstup).
-- **Tichá chyba** (specifikace, která se od kódu liší a nástroj to neřekl)
-  se nenašla žádná.
+Zkoušelo se ve třech kolech, celkem na 39 smyšlených metodách. Každou sadu
+napsali agenti, kteří nástroj neznali, a nástroj se před ní zmrazil.
+
+| kolo | neznámých metod | vydáno napoprvé bez AI |
+|---|---|---|
+| 1. (postupně čtyři verze) | 15 | 5 |
+| 2. | 12 | 0 |
+| 3. (s pravidlem „každá větev“) | 12 | 1, a navíc 1 čekala na potvrzení jedné větve |
+
+- **Na neznámém kódu stroj sám napoprvé většinou neuspěje.** Po každém kole se
+  rozšířil a na téže sadě pak zvládl většinu, jenže na ní se ladil: taková čísla
+  o dalším neznámém kódu neříkají nic. V tabulkách jsou proto vždy zvlášť.
+- **Odmítnutí je rychlé a konkrétní:** většinou do čtvrt minuty, soubor a řádek.
+- **AI jako záloha pomáhá nejvíc.** Ve druhém kole s ní prošlo 8 z 12 metod, tehdy
+  ale ještě bez pravidla o větvích.
+- **Tiché chyby byly.** V prvním kole se žádná nenašla, později dvě, obě
+  opravené (níže). Proto přibyly další pojistky.
 - Stroj sám pozná málo **věcných** chyb: 4 z 22. Tady je AI pořád potřeba, ale
-  jen jako komentátor: v krátkém kroku `--popis` našla všech 6 ze 6 dalších
-  a na vzorcích nic změnit nemohla.
+  jen jako komentátor: v kroku `--popis` našla všech 6 ze 6 dalších a na
+  vzorcích nic změnit nemohla.
+
+### Dvě tiché chyby, které první kolo nenašlo
+
+1. **Desetinná čárka.** Nástroj spouštěl starý kód bez jazykového nastavení.
+   Když kód četl „1,25“ z českého souboru, vyšlo 125, model i starý kód se na tom
+   shodly a hlásilo se 0 rozdílů. Teď běží s kulturou produkčního serveru
+   (`--kultura`, výchozí cs-CZ) a pro kontrolu ještě s jinou.
+2. **Text neodpovídal modelu.** Jedna dříve vydaná specifikace (indexace) měla
+   správné příklady, ale věta v postupu říkala něco jiného než kód. Našla to
+   samostatná čtečka, která hotový český text spočítá znovu. Od té doby se čte
+   každý text.
+
+## Třetí kolo: každá větev a 12 nových metod
+
+Dvě sady po šesti metodách: moderní C# (Q) a starší styl (T), 157 a víc řádků
+v několika souborech, část s daty z CSV, JSON, XML a textu pevné šířky.
+Kritéria byla sepsaná předem.
+
+### Napoprvé, zmrazený nástroj
+
+| výsledek | metody |
+|---|---|
+| vydáno | T5 |
+| kód pochopil, čeká na člověka (jedna větev se nespustila) | T2 |
+| pád nástroje | Q2 |
+| odmítnuto s uvedením řádku | Q1, Q3, Q4, Q5, Q6, T1, T3, T4, T6 |
+
+Kritérium „aspoň 6 z 12“ **splněno nebylo**, ani „žádný pád“. Dva běhy T5
+vyšly bajt po bajtu stejně.
+
+- Sedm z devíti odmítnutí nebylo ve výpočtu, ale v **adaptéru**, tedy v krátkém
+  projektu, který starou metodu volá (`Enum.Parse`, `Array.Copy`, `[…]`). Tam do
+  té doby nesměla pomoct ani AI. Teď smí přepsat i jeho kopii; porovnává se dál
+  s původním přeloženým programem.
+- U T5 poznámky přiznávaly, že si nástroj svůj český text neumí přečíst zpátky.
+  Takový text se od teď nevydá.
+
+### AI přepíše zaseknuté místo
+
+Tři agenti po třech metodách, zadání přesně to, které dává `rozeber --ai`.
+Nástroj zmrazený, jen se dvěma obecnými opravami (pád u Q2, přepis adaptéru).
+
+| výsledek | metody |
+|---|---|
+| prošlo | Q1, Q4; Q2 už bez AI |
+| kód pochopil, chybí jedna nebo dvě větve | Q5, Q6, T1, T4 |
+| neprošlo | Q3 (pád na `int.MaxValue`), T3 (`Hashtable`), T6 (paměť a čas) |
+
+Dohromady s T5 a T2 tedy stroj s pomocí AI pochopil 9 z 12 metod a vydal 4.
+Stálo to 177 až 301 tisíc tokenů na tři metody a 18 až 56 minut.
+
+### Po opravách (ladilo se na těchto metodách, není to úspěšnost)
+
+| výsledek | metody |
+|---|---|
+| vydáno bez AI | Q1, Q2, Q3, Q4, T4, T5 |
+| vydáno s AI | T1 (dva vstupy), Q5 (přepis) |
+| kód pochopil, čeká na člověka | T2, Q6 (s přepisem od AI) |
+| odmítnuto | T3, T6 |
+
+Kontrola vydaných textů: vstupy se losovaly z rozsahů, které k metodě napsal
+její autor, a výsledek podle českého textu se porovnal se starým kódem.
+
+| metoda | výpočtů | vstupů na výpočet | rozdílů |
+|---|---|---|---|
+| Q2, Q3 | 8 | 5 000 | 0 |
+| Q1 | 4 | 5 000 | 41 u dvou z nich, všechny z nepřesnosti `decimal` |
+| T4 | 4 | 1 000 | 0 |
+| T5, Q4 | 8 | 600 | 0 |
+
+U Q1 starý kód v 41 případech zaokrouhlí přesnou polovinu haléře špatně,
+protože měsíční sazba v `decimal` nemá nekonečně míst. Text říká přesný vzorec
+a na nepřesnost upozorňuje. Předem dané kritérium bylo 5 000 vstupů; u T4, T5
+a Q4 je jich míň, protože čtečka je u dlouhých cyklů pomalá. Texty T1 a Q5 se
+takhle nekontrolovaly.
+
+### Větve, které se nespustily
+
+Pravidlo zpětně zastavilo i jednu metodu z prvního kola (34-zmena), která
+dřív prošla. Větev, ke které stroj vstup nenašel, bývá pojistka, do které se
+dojít nedá (T2, Q6), nebo opravdu vzácný případ: u T1 agent našel oba chybějící
+vstupy, jeden z nich se splátkou, která nepokryje ani úrok.
+
+### Vyzkoušeno a opuštěno: spouštět kód místo čtení
+
+Prototyp, který starý kód spouští a zapisuje, co počítá, měl předávat vzorce
+dnešnímu nástroji jako jednoduché C#. Předem platilo: když neprojde ani P4, ani
+S4, spojení se opustí. U obou vzorce na všech zkoušených vstupech seděly, ale
+specifikace nevznikla ani z jedné: u S4 text říkal něco jiného než kód, u P4 si
+ho čtečka nepřečetla. Běh trval 8 až 14 minut a text byl plný vnitřních čísel
+smyček. P5 předat nešlo vůbec. Dnešní nástroj mezitím obě metody zvládl přímo.
+
+## Druhé kolo: 12 metod P a S
+
+Napoprvé bez AI **0 z 12**, vždy odmítnutí, nic špatného se nezapsalo. S přepisem
+od AI na témže nástroji prošlo 8 z 12. U pěti z těch osmi se ale některé větve
+původního kódu nikdy nespustily a nástroj to jen poznamenal; proto vzniklo
+pravidlo o větvích. Po opravách projde 11 z 12 bez AI (S6 ne, S3 čeká na
+potvrzení jedné větve); na těchto metodách se ladilo.
+
+## První kolo: 15 metod M, N, R, T
+
+Všechno odtud dolů popisuje první kolo a tehdejší verzi nástroje.
 
 ## Dosavadní způsob proti novému
 
@@ -193,6 +306,6 @@ specifikaci je ale takové chování zapsané vždycky, takže se neztratí.
 ## Kde to má mezery
 
 1. **Datum jako vstup.** Nejdůležitější chybějící kus: pojistné metody data
-   smluv berou často. Dokud chybí, adaptér musí předat rok, měsíc a den zvlášť.
+   smluv berou často. (Od druhého kola nástroj datum umí.)
 2. Třídění, rekurze a objekty sestavované ve smyčce jen přes přepis od AI.
 3. Metody s dlouhými cykly se zkoušejí na menším počtu vstupů (T1: asi 1 200).

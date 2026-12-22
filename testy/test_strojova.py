@@ -15,7 +15,7 @@ KOREN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOREN))
 
 from pvlib import Chyba                                             # noqa: E402
-from pvlib.extrakce import doplneni, mereni, preklad, prikaz, resic, strojova, vykladac, zapis               # noqa: E402
+from pvlib.extrakce import doplneni, mereni, preklad, prepis, prikaz, resic, strojova, vykladac, zapis               # noqa: E402
 from pvlib.retezec import najdi                                     # noqa: E402
 
 VZORKY = KOREN / "testy" / "strojova" / "Vzorky"
@@ -53,6 +53,63 @@ class NastaveniProjektu(unittest.TestCase):
             r = self.rozeber(v)
             self.assertIn("přeteče", next(n["text"] for n in r.nalezy if n["druh"] == "preteceni"))
             self.assertGreater(len(r.vypocty[0].rozdily_presnosti), 100)
+
+
+class Obraty(unittest.TestCase):
+    """Zápisy, na kterých stroj skončil při slepých zkouškách (testy/strojova/Obraty)."""
+    SLOZKA = KOREN / "testy" / "strojova" / "Obraty"
+
+    @classmethod
+    def setUpClass(cls):
+        preklad.sestav(KOREN, najdi("dotnet"), cls.SLOZKA)
+
+    def rozeber(self, metoda):
+        return strojova.rozeber(KOREN, najdi("dotnet"), self.SLOZKA, "Obraty.Adapter", DATA, "92-obraty", ["X" + metoda.split("@")[0] + "=" + metoda], hotove=True)
+
+    def test_zapis_projde_a_text_se_precte(self):
+        """`rozeber` porovná model se starým kódem; navíc se musí spustit každá větev a přečíst český text."""
+        for m in ("Chybejici", "Limit", "Nejstarsi", "PodleCastky", "NejvyssiVek", "NejvicZDospelych", "PraveJeden", "Zhodnoceni", "StavKeDni", "Dvojice", "Doplnene@1",
+                  "BezPocatku@1", "SlozenyKlic", "Splatka", "CisloZTextu", "Cifry", "PodlePravidel", "Mocnina"):
+            with self.subTest(m):
+                r = self.rozeber(m)
+                self.assertEqual([b["popis"] for b in r.nespustene if not b.get("duvod")], [])
+                self.assertEqual([c for c in r.cteni.values() if not isinstance(c, tuple)], [])
+
+    def test_vycet_prijima_i_cislo(self):
+        self.assertIn("přijme kromě názvů", next(n["text"] for n in self.rozeber("Splatka").nalezy if n["druh"] == "vycet-cislo"))
+
+    def test_cemu_nerozumi_to_rekne(self):
+        for m in ("Fronta", "JineJmeno", "PocitaDal"):
+            with self.subTest(m), self.assertRaisesRegex(strojova.Nerozumi, r"Adapter\.cs, řádek \d+"): self.rozeber(m)
+
+
+class NeprectenyText(unittest.TestCase):
+    """Text, který si nástroj neumí přečíst zpátky, se nevydá: nikdo neví, jestli říká totéž co kód."""
+    def test_nevyda_se(self):
+        skutecne = strojova.rozeber
+
+        def nejde_precist(*a, **k):
+            v = skutecne(*a, **{**k, "hotove": True})
+            v.cteni = {jm: "nečitelná věta: „zkouška“" for jm in v.cteni}
+            return v
+        cil = KOREN / "specifikace" / "93-neprecteny.md"
+        with mock.patch.object(strojova, "rozeber", nejde_precist), self.assertRaisesRegex(Chyba, "Neověřený text nevydávám"):
+            prikaz.prikaz_rozeber(KOREN, str(NASTAVENI), "93-neprecteny", ["XPoplatek=Poplatek"], str(DATA.relative_to(KOREN)), None, False, False)
+        self.assertFalse(cil.exists())
+
+
+class MistaVPrepisu(unittest.TestCase):
+    """Větev, na kterou přepis od AI nesáhl, se pozná i v původním souboru."""
+    def test_posun(self):
+        rel = "testy/strojova/Trideni/Bonus.cs"
+        stary = (KOREN / rel).read_bytes().decode("utf-8-sig")
+        radky = stary.replace("\r\n", "\n").split("\n")
+        novy = "\n".join(["// nový řádek", *radky[:-3], "// jiný konec"])
+        preved = prepis.puvodni_mista(KOREN, rel, novy)
+        kus = radky[4]
+        self.assertEqual(preved(novy.index(kus) + 2), stary.index(kus) + 2)
+        self.assertIsNone(preved(0))
+        self.assertIsNone(preved(len(novy) - 1))
 
 
 class Mereni(unittest.TestCase):

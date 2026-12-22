@@ -24,7 +24,7 @@ narazí, a o tom, jestli to udělala správně, zase rozhoduje stroj.
 | stupeň | kdy | co dělá AI | kdo ručí za výsledek | opakovatelnost |
 |---|---|---|---|---|
 | 1. `rozeber` | vždycky jako první | nic | stroj: model se porovná se starým kódem | znak po znaku stejný výstup |
-| 2. `rozeber --ai` | stroj některému místu nerozumí | zapíše jednodušeji **jen to místo** | stroj: porovnává se s **původním** kódem | přepis se uloží do repozitáře, další běhy už AI nepotřebují a dají totéž |
+| 2. `rozeber --ai` | stroj některému místu nerozumí, nebo nenašel vstup pro některou větev | zapíše jednodušeji **jen to místo**, nebo navrhne **jen vstupy** | stroj: porovnává se s **původním** kódem | přepis i vstupy se uloží do repozitáře, další běhy už AI nepotřebují a dají totéž |
 | 3. `extrahuj` | nepomohlo ani 2 | napíše celou specifikaci | až rozdílový test po zpracování | pokaždé trochu jiná |
 
 Vedle toho `--popis`: AI pojmenuje, co stroj z kódu vědět nemůže (název
@@ -47,13 +47,14 @@ model výpočtu (vzorce, podmínky, smyčky, zaokrouhlení, odmítnutí)
    │  3. porovnání: model a starý kód dostanou stejné vstupy
    │     řešič Z3 k tomu dopočítá vstupy pro vzácné větve a přesné hranice
    │     jediný rozdíl = nic se nezapíše
+   │     větev starého kódu, která se nespustila a neví se proč = nic se nezapíše
    ▼
 ověřený model
    │  4. výběr příkladů, hledání podezřelých míst, zápis češtinou
    ▼
 český text
    │  5. zpětné čtení: jiný program si text přečte a počítá jen podle něj
-   │     jediný rozdíl = nic se nezapíše
+   │     jediný rozdíl nebo věta, kterou přečíst neumí = nic se nezapíše
    ▼
 specifikace/NN-nazev.md + extrakce/NN-nazev-poznamky.md
 ```
@@ -80,7 +81,8 @@ specifikace/NN-nazev.md + extrakce/NN-nazev-poznamky.md
    - Starý kód se spustí s českým nastavením (`--kultura`) a pro kontrolu
      ještě s jiným. Když se výsledky liší, je to první věc v poznámkách.
    - Do původního kódu se vloží počítadla a změří se, které jeho větve se
-     opravdu spustily. Nevychází se jen z toho, co si myslí model.
+     opravdu spustily. Nevychází se jen z toho, co si myslí model. Co dělá
+     nespuštěná větev, nikdo neporovnal, proto platí pravidlo níže.
    - Totéž se spočítá přesnými zlomky. Když se výsledek liší, je to
      nepřesnost čísel ve starém kódu a zapíše se do poznámek.
 4. **Příklady** se vybírají tak, aby poznaly chybu v každém pravidle: do
@@ -89,18 +91,41 @@ specifikace/NN-nazev.md + extrakce/NN-nazev-poznamky.md
 5. **Zápis** (`zapis.py`). Text skládá program podle pevných pravidel.
 6. **Zpětné čtení** (`cteni.py`). Samostatná čtečka, která model nezná, si
    vezme hotový český text a spočítá podle něj všechny příklady a k nim
-   stovky až tisíce dalších vstupů. Když text říká něco jiného než kód, zapíše se
-   opatrněji; když nepomůže ani to, nezapíše se nic.
+   desítky až tisíce dalších vstupů. Když text říká něco jiného než kód, zapíše se
+   opatrněji; když nepomůže ani to, nebo když čtečka některou větu přečíst
+   neumí, nezapíše se nic.
+
+### Každá větev se musí spustit, nebo se musí vědět proč ne
+
+Specifikace se nevydá, dokud u každé větve starého kódu (`if`, `switch`, `?:`,
+smyčka) neplatí jedno z tohohle:
+
+1. při zkoušení se spustila (změřilo to počítadlo v původním kódu),
+2. je jisté, že se do ní dojít nedá: plyne to přímo z kódu, nebo to dokázal
+   řešič Z3. Když důkaz stojí na dnešních datech ze souborů, poznámky to říkají,
+3. **potvrdil to člověk**. Nástroj připraví `extrakce/NN-nazev-vetve.toml`
+   s těmi větvemi a člověk ke každé napíše proč. Důvod se objeví v poznámkách.
+
+Když větev chybí, jsou tři cesty:
+
+- napsat vstup, který ji spustí, do `extrakce/NN-nazev-vstupy.csv` (první řádek
+  jsou názvy vstupů, oddělovač středník, desetinná čárka, ano/ne),
+- `rozeber --ai`: vstupy zkusí najít AI. Převezme se od ní jen tenhle soubor;
+  co při nich vyjde, určí starý kód,
+- potvrdit větev v `…-vetve.toml`.
+
+Potvrzení, které přestalo být potřeba, nástroj ohlásí.
 
 ### Stupeň 2: přepis jednoho místa
 
 1. Stroj skončí na řádku, kterému nerozumí, třeba `OrderByDescending`.
-2. AI dostane oddělenou kopii repozitáře a v ní kopii starého kódu ve složce
+2. AI dostane oddělenou kopii repozitáře a v ní kopii starého kódu i adaptéru ve složce
    `extrakce/NN-nazev-prepis/`. Smí měnit jen ji. Místo zapíše jednodušeji,
    třeba smyčkou, a sama si zkouší, jestli už stroj rozumí
    (`rozeber … --zkus`).
-3. Nástroj převezme jen změněné soubory starého kódu. Když AI změnila cokoli
-   jiného, třeba adaptér, nepřevezme nic.
+3. Nástroj převezme jen změněné soubory z téhle složky. Když AI změnila cokoli
+   jiného, třeba skutečný adaptér, nepřevezme nic. Jména a parametry veřejných
+   metod adaptéru musí zůstat.
 4. Stroj začne od začátku: model sestaví z přepisu, ale porovná ho
    s **původním** přeloženým programem. Přepis, který něco změnil, neprojde.
 5. Číslo, které v původním souboru není, stroj v přepisu odmítne.
@@ -116,7 +141,7 @@ výkladu: rozdíl proti starému kódu a nic se nezapíše.
   rychlosti počítače.
 - Nic nezávisí na pořadí v paměti, jazyku systému ani časovém pásmu. I řešič
   má omezený počet kroků, ne čas.
-- Co napsala AI (přepis, popisy), je uložené v repozitáři a při dalším běhu
+- Co napsala AI (přepis, vstupy, popisy), je uložené v repozitáři a při dalším běhu
   se jen čte.
 
 `rozeber … --kontrola` kdykoli ověří, že uložená specifikace pořád přesně
@@ -128,9 +153,13 @@ Zaručené:
 
 - Specifikaci nenapíše, dokud se model na všech zkoušených vstupech neshodne
   se starým kódem, v hodnotách i v tom, co se odmítá.
+- Specifikaci nenapíše, dokud se nespustila každá větev starého kódu, nebo se
+  neví, proč se spustit nedá (důkaz, nebo potvrzení člověka).
+- Specifikaci nenapíše, když si její český text neumí přečíst zpátky.
 - Metodu, která si mezi voláními něco pamatuje, odmítne.
-- Poznámky říkají, co se vyzkoušet nepodařilo: větve, které nic nevyvolalo,
-  hranice bez přesné rovnosti a zaokrouhlení, u kterých nenastala polovina.
+- Poznámky říkají, co se vyzkoušet nepodařilo: hranice bez přesné rovnosti,
+  zaokrouhlení, u kterých nenastala polovina, vstupy s příliš dlouhým výpočtem
+  a větve potvrzené člověkem.
 
 Není zaručené:
 
@@ -152,14 +181,19 @@ rozdíl dnů, datum jako text v pevném tvaru); `if`, `switch`, `?:`; `for`,
 `while`, `foreach` s `break` a `continue`; vlastní metody, třídy, záznamy
 (i s `with`), konstruktory, předci, **rozhraní s více třídami**, vlastní typy
 s operátory (Peníze + Peníze), `async` a `await`; pole i tabulky `[,]`,
-seznamy, slovníky, n-tice; běžný LINQ (`Where`, `Select`, `Sum`, `Min`, `Max`,
-`Any`, `All`, `First`, `Skip`, `Take`, `TakeWhile`, řazení podle čísla);
-`Math.*`; soubor čtený uvnitř výpočtu; seznam chyb, který se plní a na konci
-vyhodí výjimku; chybové kódy.
+seznamy (i objektů s datem a částkami), slovníky, množiny, n-tice, `yield`;
+běžný LINQ (`Where`, `Select`, `Sum`, `Min`, `Max`, `Any`, `All`, `First`,
+`Single`, `Skip`, `Take`, `TakeWhile`, `Aggregate`, `MaxBy`, řazení podle čísla
+nebo data); `GroupBy`, `ToDictionary` a `Zip` nad tím, co je vypsané v kódu;
+čísla, která mohou chybět (`decimal?`); `Enum.Parse`, `int.TryParse`, skládané
+texty; seznam pravidel za společným rozhraním; `Array.Copy`; `Math.*`; soubor
+čtený uvnitř výpočtu; seznam chyb, který se plní a na konci vyhodí výjimku;
+chybové kódy.
 
-Nerozumí (a řekne to): rekurze, regulární výrazy, delegáty a `Func` předávané
-jako údaj, zjišťování typu za běhu, `try/catch` uvnitř výpočtu, slovník plněný
-během výpočtu, méně obvyklé LINQ (`GroupBy`, `Zip`, `Aggregate`), databáze
+Nerozumí (a řekne to): rekurze, regulární výrazy, `goto`, `StringBuilder`,
+`Hashtable`, `Queue`, generické metody (`T : INumber<T>`), `try/catch`, který
+počítá dál, slovník plněný ve smyčce, `GroupBy` podle vypočtené hodnoty, řady
+s proměnlivým počtem objektů, složitější práce s texty pevné šířky, databáze
 a síť. Část z toho umí vyřešit stupeň 2.
 
 Vůbec převést nejde metoda, jejíž výsledek závisí na něčem jiném než na
@@ -185,7 +219,7 @@ python pv.py rozeber stare/TarifAdapter --jako 11-nazev \
 - `--kultura cs-CZ` (výchozí), `en-US` nebo `neutralni`: s jakým jazykovým
   nastavením kód běží v provozu. Záleží na tom třeba u čtení „1,25“. Pro
   `rozdil` se totéž píše do `rozdil/<Jednotka>.toml` (klíč `kultura`).
-- `--ai` dovolí stupeň 2, `--popis` doplnění názvů, `--zkus` jen vyzkouší
+- `--ai` dovolí stupeň 2 (přepis místa a hledání vstupů), `--popis` doplnění názvů, `--zkus` jen vyzkouší
   a nic nezapíše, `--kontrola` porovná uloženou specifikaci s kódem.
 
 Dál je postup stejný jako po extrakci od AI: přečíst poznámky, `zpracuj`,
@@ -200,4 +234,6 @@ python pv.py zmer C:\cesta\ke\zdrojakum
 Kód jen přečte. Nic nepřekládá, nespouští a nikam neposílá. Vypíše, kolik
 metod je bez známé překážky a na čem by ostatní skončily.
 `build/mereni/souhrn.md` obsahuje jen počty; tabulky vedle něj obsahují jména
-a úryvky kódu, ty z firmy neposílej. Je to horní odhad.
+a úryvky kódu, ty z firmy neposílej. Je to hrubý odhad: některé překážky se
+ukážou až při `rozeber`, a naopak zápisy, které stroj umí od třetího kola
+zkoušek, může `zmer` ještě hlásit jako překážku.

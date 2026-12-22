@@ -52,6 +52,7 @@ class _Kod:
         self.mista: list = []          # výrazy, které mohou spadnout
         self.zaokrouhleni: list = []
         self.vztahy: list = []         # porovnání: [vztah] – dají se přepnout a zkusit, jestli si toho příklady všimnou
+        self.vztahy_e: list = []       # totéž porovnání jako výraz modelu
         self.cela: list = []           # celá čísla zapsaná v kódu
 
     def c(self, o, p):
@@ -126,6 +127,7 @@ class _Kod:
             op, x, y = a
             if self.pokryti and x.t in V.CISLA and y.t in V.CISLA:
                 self.vztahy.append(op)
+                self.vztahy_e.append(e)
                 j = len(self.vztahy) - 1
                 return f"vztah({j}, {self.g(x)}, {self.g(y)})"
             if x.t in V.NECELE or y.t in V.NECELE: return f"(porovnej({self.g(x)}, {self.g(y)}) {op} 0)"
@@ -378,7 +380,7 @@ class Vypocet:
         self.zdroj = kod.sestav()
         self.mista, self.zaokrouhleni = kod.mista, kod.zaokrouhleni
         self.rezimy = [e.a[2] for e in kod.zaokrouhleni]     # dá se přepnout a zkusit, co by udělal jiný směr
-        self.vztahy, self.cela = kod.vztahy, kod.cela
+        self.vztahy, self.vztahy_e, self.cela = kod.vztahy, kod.vztahy_e, kod.cela
         self.znamenka: set = set()          # (porovnání, −1/0/1), kterých běh dosáhl
         self.pulky: set = set()             # zaokrouhlení, u kterých hodnota ležela přesně v půli
         self.vynucene: dict[int, bool] = {} # větev → výsledek podmínky, který se má předstírat

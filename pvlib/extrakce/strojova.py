@@ -17,12 +17,14 @@ from .. import Chyba
 from . import nalezy, preklad, prepis, vyrazy as V, zapis
 from .aritmetika import Nejiste
 from .most import Most
+from .resic import Resic, najdi_z3
 from .vykladac import NemajiSpolecne, Nepodporovano, Vykladac, je_rada
 from .vypocet import DataChyba, Vypocet
 from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, losuj, obory, prahy
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
+TEXTU = 24                # kolik různých hodnot textových vstupů se řešičem projde
 ROZPOCET = 200_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
 
 
@@ -71,7 +73,6 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     try: stroj = Vypocet(m, "stroj", most.data, pokryti=True)
     except (NotImplementedError, KeyError, AttributeError) as e: raise Nerozumi(f"{jmena}: hodnotu „{e}“ stroj neumí spočítat.") from e
     presne = Vypocet(m, "presne", most.data)
-    zlomky = None
 
     def stary(vstupy):
         """Pro každý vstup seznam hodnot všech výstupů, nebo None, když ho starý kód odmítne."""
@@ -149,12 +150,15 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         with stroj.jen_potrebne(): blizke = k_rovnosti(stroj, j, ob, [z["vstup"] for z in _vzorek(okolni, 20)], max(rozpocet // len(stroj.vztahy), rozpocet // 50))
         for x, h in zip(blizke, stary(blizke)): zkus(None, x, h)
 
+    # co pokusy nevyvolaly, zkusí najít řešič (nebo dokáže, že to nastat nemůže)
+    zlomky = Vypocet(m, "zlomky", most.data)
+    nemozne = _resicem(Resic(najdi_z3(), m, zlomky, ob), stroj, potrebne, zaznamy, celkem, lambda x: zkus(None, x, stary([x])[0]))
+
     # přesný výpočet: co ze starého kódu způsobila jen přesnost čísel
     k_presnemu = [z for z in zaznamy[:pocet * 2 // 3] if z["h"] is not None] + [z for z in zaznamy[pocet:] if z["h"] is not None]
     for z in k_presnemu:
         try: druh, h = presne.spocti_vse(z["vstup"])
         except Nejiste:
-            zlomky = zlomky or Vypocet(m, "zlomky", most.data)
             druh, h = zlomky.spocti_vse(z["vstup"])
         z["presne"] = h if druh == "hodnota" else None
     ven = []
@@ -171,7 +175,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
             moje.append(y)
         zap = [(z["vstup"], j + v.prvni_rok, h) for z in moje if z["h"] is not None for j, h in enumerate(z["h"]) if h < 0]
         v.zaporny = zap[0] if zap else None
-        v.nehledane = nehledane
+        v.nehledane, v.nemozne = nehledane, nemozne
         v.nepokryte = [(stroj.vetve[j], c) for j, s in enumerate(celkem) for c in (True, False) if c not in s]
         v.zkouseno, v.platnych, v.stroj, v.presne = len(zaznamy), sum(z["h"] is not None for z in zaznamy), stroj, presne
         v.rozpocet, v.obory = rozpocet // len(skupina), ob
@@ -182,6 +186,50 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
             for misto in sorted(z["preteklo"]): v.preteceni.setdefault(misto, z)
         ven.append(moje)
     return ven, pady
+
+
+def _resicem(resic: Resic, stroj: Vypocet, potrebne: set, zaznamy: list[dict], celkem: list[set], zkus) -> set:
+    """Pro všechno, co se zatím nevyvolalo, hledá vstup řešičem Z3. Vrátí cíle, u kterých dokázal, že žádný není."""
+    platne = sorted((z for z in zaznamy if z["h"] is not None), key=lambda z: z["kroku"])
+    texty = [i for i, (_, t) in enumerate(resic.model.vstupy) if t == "string"]
+    znama = set().union(*[z["znamenka"] for z in zaznamy])
+    podle_e: dict = {}
+    for j, e in enumerate(stroj.vztahy_e): podle_e.setdefault(e, set()).add(j)
+    cile = []                                 # (druh, výraz, požadovaný výsledek, vzory, je splněno?)
+    for j, vetev in enumerate(stroj.vetve):
+        for c in (True, False):
+            if vetev.id in potrebne and c not in celkem[j]:
+                cile.append(("vetev", vetev, c, [z for z in platne if (j, not c) in z["kryje"]] or platne, lambda j=j, c=c: c in celkem[j]))
+    for e, js in podle_e.items():
+        if any((j, 0) in znama for j in js) or not any(j in js for j, _ in znama): continue
+        cile.append(("rovnost", e, None, [z for z in platne if any(j in js for j, _ in z["znamenka"])] or platne, lambda js=js: any((j, 0) in zaznamy[-1]["znamenka"] for j in js)))
+    pulky = set().union(*[z["pulky"] for z in zaznamy])
+    for i, e in enumerate(stroj.zaokrouhleni):
+        if e.a[2] in ("kSude", "odNuly") and i not in pulky: cile.append(("pulka", e, None, platne, lambda i=i: i in zaznamy[-1]["pulky"]))
+    preteklo = set().union(*[z["preteklo"] for z in zaznamy])
+    for i, e in enumerate(stroj.mista):
+        if e.t in V.CELE and e.op in ("+", "-", "*", "neg", "prevod") and i not in preteklo:
+            cile.append(("preteceni", e, None, platne, lambda i=i: i in zaznamy[-1]["preteklo"] or zaznamy[-1]["druh"] == "spadne"))
+
+    nemozne = set()
+    for druh, e, chci, vzory, splneno in cile:
+        if druh == "vetev" and splneno(): continue
+        podle_textu: dict = {}
+        for z in vzory: podle_textu.setdefault(tuple(z["vstup"][i] for i in texty), z)
+        skupiny = [podle_textu[k] for k in sorted(podle_textu, key=lambda k: podle_textu[k]["kroku"])[:TEXTU]]
+        skupiny += [z for z in vzory[:: max(1, len(vzory) // 3)] if z not in skupiny][:max(0, 3 - len(skupiny))]
+        hotovo, dokazane = False, set()
+        for z in skupiny:
+            klic = tuple(z["vstup"][i] for i in texty)
+            if klic in dokazane: continue
+            for x in resic.najdi(z["vstup"], druh, e, chci):
+                if x == "ne": dokazane.add(klic); break
+                zkus(x)
+                if splneno(): hotovo = True; break
+            if hotovo: break
+        mozne = {tuple(z["vstup"][i] for i in texty) for z in platne}
+        if not hotovo and mozne <= dokazane: nemozne.add((druh, e.id, chci))
+    return nemozne
 
 
 def _vzorek(serazene: list, pocet: int) -> list:
@@ -583,10 +631,14 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=()) -> str:
     for s in dict.fromkeys(v.stroj for v in vypocty):
         v = next(v for v in vypocty if v.stroj is s)
         rovne, vsechny = map(len, v.rovnosti)
+        nejde = sum(("rovnost", s.vztahy_e[j].id, None) in v.nemozne for j in v.rovnosti[1] - v.rovnosti[0])
         t.append(f"- Hranice: v kódu se porovnávají dvě čísla na {vsechny} místech; " + ("všude se vyzkoušela i přesná rovnost." if rovne == vsechny else
-                 f"na {rovne} se vyzkoušela i přesná rovnost, na ostatních jen nejbližší hodnoty, které se našly."))
+                 f"na {rovne} se vyzkoušela i přesná rovnost" + (f", na {nejde} řešič dokázal, že nastat nemůže" if nejde else "")
+                 + (", na ostatních jen nejbližší hodnoty, které se našly." if rovne + nejde < vsechny else ".")))
         pul = {e: i for i, e in enumerate(s.zaokrouhleni) if e.a[2] in ("kSude", "odNuly")}
-        bez = [kde for w in vypocty if w.stroj is s for kde, e, _, _ in zapis._zaokrouhleni(w) if e in pul and pul[e] not in v.pulky]
+        bez = [(kde, ("pulka", e.id, None) in v.nemozne) for w in vypocty if w.stroj is s for kde, e, _, _ in zapis._zaokrouhleni(w) if e in pul and pul[e] not in v.pulky]
+        nikdy, bez = [k for k, nejde in bez if nejde], [k for k, nejde in bez if not nejde]
+        if nikdy: t.append(f"- Hodnota přesně v půli (2,5) u {', '.join(f'`{k}`' for k in dict.fromkeys(nikdy))} nastat nemůže (dokázal řešič), takže na směru zaokrouhlení poloviny tam nezáleží.")
         if bez: t.append(f"- Hodnota přesně v půli (2,5) při zkoušení nenastala u {', '.join(f'`{k}`' for k in dict.fromkeys(bez))}; "
                          "jestli se polovina zaokrouhluje nahoru, nebo k sudé, je tam jen přečtené z kódu.")
     t = [x for i, x in enumerate(t) if not x or x not in t[:i]]

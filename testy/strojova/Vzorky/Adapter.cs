@@ -31,6 +31,8 @@ public static class Adapter
     public static decimal Novejsi(string tarif, int vek, decimal castkaKc, int den) => _stara!.Novejsi(tarif, vek, castkaKc, den);
     public static decimal BonusCelkem(string odpovedi, int roky, decimal vkladKc) => new Bonusy().Spocti(odpovedi, roky, vkladKc).Celkem;
     public static decimal[] BonusPoLetech(string odpovedi, int roky, decimal vkladKc) => new Bonusy().Spocti(odpovedi, roky, vkladKc).PoLetech;
+    public static decimal Vzacna(decimal castkaKc, int vek, int doba) => Resitelne.Vzacna(castkaKc, vek, doba);
+    public static decimal Mrtva(decimal castkaKc, int vek) => Resitelne.Mrtva(castkaKc, vek);
     public static decimal Pamatuje(decimal x) => _stara!.Pamatuje(x);
     public static decimal SeStavem(decimal x) => _s!.SeStavem(x);
 }

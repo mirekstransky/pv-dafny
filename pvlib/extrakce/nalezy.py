@@ -8,7 +8,7 @@ from .vzorky import _projdi_vse, atomy, linearni_atom
 from .zapis import REZIM, _zaokrouhleni, cislo, mist_slovy, nevejde
 
 
-DULEZITOST = ["kultura", "preteceni", "nevyzkousene", "dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske", "text-kultura",
+DULEZITOST = ["kultura", "preteceni", "nevyzkousene", "mrtva-vetev", "dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske", "text-kultura",
               "mezivysledek", "celociselne", "useknuti", "nepouzity", "bez-kontroly"]
 
 
@@ -158,6 +158,10 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
             if any(V.obsahuje(u.podm, lambda x: x is c or x is V.ne(c)) for u in v.model.odmitnuti): continue
             # když ji jiný výpočet téhož kódu vyvolal, není co hlásit
             if any((t, chybi) not in z and any(v2.zapis.x(d) == t for d in v2.stroj.vetve) for z, v2 in zip(zkousene, vypocty)): continue
+            if ("vetev", c.id, chybi) in v.nemozne:
+                pridej("mrtva-vetev", "", f"Podmínka `{t}`{_ve_funkci(c)} nemůže nikdy {'platit' if chybi else 'neplatit'}: řešič Z3 dokázal, že takový platný vstup neexistuje"
+                       + (" (s dnešními daty)" if v.model.zdroje else "") + ". Ta větev je v kódu zbytečná, nebo měla podmínka znít jinak.")
+                continue
             pridej("nevyzkousene", "", f"Podmínka `{t}`{_ve_funkci(c)} na zkoušených vstupech nikdy {'neplatila' if chybi else 'nepřestala platit'} "
                                        + ("(cíleně se už nehledala, výpočet je na to pomalý)" if (c.id, chybi) in v.nehledane else "a nepomohlo ani cílené hledání")
                                        + ". Větev je buď nedosažitelná, nebo vzácná; model se v ní s kódem neporovnal a příklad pro ni chybí.")

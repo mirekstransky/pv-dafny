@@ -703,7 +703,7 @@ def chudi(vypocet, obory: list[Obor], vstupy: list[list[str]], platne: list[list
         if t != "string": continue
         platnych = {}
         for x in platne: platnych[x[i]] = platnych.get(x[i], 0) + 1
-        ruzne = [h for h in dict.fromkeys(x[i] for x in vstupy) if platnych.get(h, 0) < CHUDY]
+        ruzne = [h for h in dict.fromkeys(x[i] for x in vstupy) if platnych.get(h, 0) < CHUDY and h in obory[i].zname]
         hodnoty += [(i, h) for h in ruzne[:CHUDYCH]]
     with vypocet.jen_kratke(KRATKY): return _chudi(vypocet, obory, vstupy, hodnoty, kroku)
 
@@ -715,8 +715,10 @@ def _chudi(vypocet, obory, vstupy, hodnoty, kroku):
         mery = {vypocet.jak_daleko(x) for x in zacatky}
         # neznámý kód odmítne vždycky tatáž podmínka, ať jsou čísla jakákoli: hledat nemá cenu
         if len(mery) > 1: nadejne.append((max(m[0] for m in mery), -poradi, i, zacatky))
-    for zbyva, (_, _, i, zacatky) in zip(range(len(nadejne), 0, -1), sorted(nadejne, reverse=True)):
-        ven += [x for x in najdi_platne(vypocet, obory, zacatky, kroku // zbyva, 6, i, 60_000 // zbyva) if x not in ven]
+    konec, pokusu = vypocet.kroky[0] + kroku, 40_000
+    for _, _, i, zacatky in sorted(nadejne, reverse=True):   # každá další hodnota dostane polovinu toho, co zbývá
+        ven += [x for x in najdi_platne(vypocet, obory, zacatky, (konec - vypocet.kroky[0]) // 2, 6, i, pokusu // 2) if x not in ven]
+        pokusu //= 2
     return ven
 
 

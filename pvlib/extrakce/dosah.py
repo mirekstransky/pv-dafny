@@ -14,7 +14,7 @@ from . import vyrazy as V
 from .resic import Resic, vsude
 from .vykladac import Definice, Smycka, Stav
 from .vypocet import Vypocet
-from .vzorky import KRATKY, dohledej
+from .vzorky import dohledej
 
 
 def _kompilator(model, data):
@@ -64,7 +64,7 @@ def _zvladne(sestav, cile: list, vstup: list[str]) -> list:
         return _zvladne(sestav, cile[:pul], vstup) + _zvladne(sestav, cile[pul:], vstup)
 
 
-def spust_vsechny(body: dict, model, data, resic: Resic, obory: list, zaznamy: list[dict], rozpocet: int, zkus) -> dict:
+def spust_vsechny(body: dict, model, data, resic: Resic, obory: list, zaznamy: list[dict], rozpocet: int, kratky: int, zkus) -> dict:
     """Pro větve, jejichž podmínku žádný zkoušený vstup nesplnil, najde vstup cíleně a vyzkouší ho (zkus).
     Vrátí větve, u kterých ví, který zkoušený vstup je měl spustit (místo → vstup, None = žádný)."""
     vetve = {}                                              # místo → [(podmínka, totéž pro celý výpočet)]
@@ -77,22 +77,28 @@ def spust_vsechny(body: dict, model, data, resic: Resic, obory: list, zaznamy: l
     vetve = {misto: v for misto, v in vetve.items() if all(c in umi for _, c in v)}
 
     def splnene(stroj, cile, x):
-        druh, h = stroj.spocti_vse(x)
-        if druh == "hodnota": return {c for c, y in zip(cile, h) if y[0]}
+        r = stroj.kratce(stroj.spocti_vse, x)
+        if r is None: return set()
+        if r[0] == "hodnota": return {c for c, y in zip(cile, r[1]) if y[0]}
         ven = set()                                          # některá podmínka u tohohle vstupu spadne: počítají se po jedné
         for i, c in enumerate(cile):
-            druh, h = stroj.pro(i).spocti(x)
-            if druh == "hodnota" and h[0]: ven.add(c)
+            r = stroj.kratce(stroj.pro(i).spocti, x)
+            if r is not None and r[0] == "hodnota" and r[1][0]: ven.add(c)
         return ven
     vstupy, spusti = [z["vstup"] for z in zaznamy], dict.fromkeys(vetve)
-    for od, do in ((0, 60), (60, 300), (300, len(vstupy))):  # jakmile je podmínka splněná, dál se nepočítá
+    poradi, od = sorted(range(len(vstupy)), key=lambda i: (zaznamy[i]["kroku"], i)), 0       # krátké výpočty napřed
+    for do in (60, 300, 1000, len(vstupy)):                  # jakmile je podmínka splněná, dál se nepočítá
         cile = list(dict.fromkeys(c for misto, v in vetve.items() if spusti[misto] is None for _, c in v))
         if not cile: return spusti
-        stroj, ma = sestav(cile), {}
-        for x in vstupy[od:do]:
-            for c in splnene(stroj, cile, x): ma.setdefault(c, x)
-        for misto, v in vetve.items():
-            if spusti[misto] is None: spusti[misto] = next((ma[c] for _, c in v if c in ma), None)
+        stroj, chybi = sestav(cile), {misto for misto in vetve if spusti[misto] is None}
+        with stroj.jen_kratke(kratky):
+            for i in poradi[od:do]:
+                if not chybi: break
+                splneno = splnene(stroj, cile, vstupy[i])
+                for misto in [m for m in chybi if any(c in splneno for _, c in vetve[m])]:
+                    spusti[misto] = vstupy[i]
+                    chybi.remove(misto)
+        od = do
 
     platne = [z["vstup"] for z in sorted((z for z in zaznamy if z["h"] is not None), key=lambda z: z["kroku"])]
     seminka = platne[:20] + platne[20::max(1, len(platne) // 40)][:40]
@@ -101,7 +107,7 @@ def spust_vsechny(body: dict, model, data, resic: Resic, obory: list, zaznamy: l
     for misto, v in zbyva.items():
         stroj, nalez = sestav(v), None
         kroku = max(3 * rozpocet // len(zbyva), rozpocet // 5) // len(v)
-        with stroj.jen_kratke(KRATKY):
+        with stroj.jen_kratke(kratky):
             for c in v:
                 j = next((j for j, vetev in enumerate(stroj.vetve) if vetev is c or vetev is V.ne(c)), None)
                 if j is None: continue

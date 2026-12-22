@@ -21,7 +21,7 @@ from .most import Most
 from .resic import Resic, najdi_z3
 from .vykladac import NemajiSpolecne, Nepodporovano, Vykladac, je_rada
 from .vypocet import DataChyba, Vypocet
-from .vzorky import Nahoda, _projdi_vse, chudi, dohledej, hranice, k_rovnosti, kolem, losuj, najdi_platne, obory, prahy
+from .vzorky import KRATKY, Nahoda, _projdi_vse, chudi, dohledej, hranice, k_rovnosti, kolem, losuj, najdi_platne, obory, prahy
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
@@ -120,14 +120,17 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     stare = stary(vstupy)
     platne = [x for x, h in zip(vstupy, stare) if h is not None]
     if len(platne) < 10:                                # náhoda na platné vstupy skoro nenarazila: hledají se cíleně
-        nalezene = najdi_platne(stroj, ob, vstupy[:400], rozpocet)
+        with stroj.jen_kratke(KRATKY): nalezene = najdi_platne(stroj, ob, vstupy[:400], rozpocet)
         platne += [x for x, h in zip(nalezene, stary(nalezene)) if h is not None]
     if platne and len(platne) * 2 < len(vstupy):        # platných je málo: část vzorku se nahradí obměnami platných
         dil = pocet // 2
         vstupy = vstupy[:pocet - dil] + kolem(ob, platne, nahoda, dil)
         stare = stary(vstupy)
-    if nalezene := chudi(stroj, ob, vstupy, [x for x, h in zip(vstupy, stare) if h is not None], 2 * rozpocet):
-        nalezene += kolem(ob, nalezene, nahoda, OBMEN * len(nalezene) // 2)
+    if nalezene := chudi(stroj, ob, vstupy, [x for x, h in zip(vstupy, stare) if h is not None], rozpocet):
+        kroku = stroj.kroky[0]
+        for x in nalezene: stroj.spocti_vse(x)
+        naraz = max(1, (stroj.kroky[0] - kroku) // len(nalezene))
+        nalezene += kolem(ob, nalezene, nahoda, min(OBMEN * len(nalezene) // 2, rozpocet // 8 // naraz))
         vstupy, stare = vstupy + nalezene, stare + stary(nalezene)
     zaklady = _ruzne([x for x, h in zip(vstupy, stare) if h is not None], m)
     if not zaklady: raise Chyba(f"{jmena}: mezi {len(vstupy)} zkoušenými vstupy nebyl žádný platný; rozsahy vstupů se z kódu nepodařilo odhadnout.")
@@ -163,6 +166,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     potrebne = {c.id for v in skupina for c in nalezy._potrebne_vetve(v)}
     platne = sorted((z for z in zaznamy if z["h"] is not None), key=lambda z: z["kroku"])       # krátké výpočty se hledají rychleji
     seminka, nehledane = [z["vstup"] for z in _vzorek(platne, 60)], set()
+    kratky = max(KRATKY, 3 * platne[len(platne) * 9 // 10]["kroku"])        # o moc delší výpočty než obvykle se při hledání nedělají
     chybi = [(j, c) for j, vetev in enumerate(stroj.vetve) for c in (True, False) if vetev.id in potrebne and c not in celkem[j]]
     konec = stroj.kroky[0] + rozpocet
     for j, c in chybi:
@@ -170,7 +174,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         if stroj.kroky[0] >= konec:
             nehledane.add((stroj.vetve[j].id, c))
             continue
-        with stroj.jen_potrebne(): x = dohledej(stroj, j, c, ob, seminka, max(rozpocet // len(chybi), rozpocet // 20))
+        with stroj.jen_potrebne(), stroj.jen_kratke(kratky): x = dohledej(stroj, j, c, ob, seminka, max(rozpocet // len(chybi), rozpocet // 20))
         if x is not None: zkus(None, x, stary([x])[0])
     # hranice, které závisí na mezivýsledku: vstup, při kterém jsou si obě strany porovnání přesně rovny
     znama = set().union(*[z["znamenka"] for z in zaznamy])
@@ -181,7 +185,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         if not {(j, 0), (j, 1), (j, -1)} & znama: continue
         okolni = [z for z in platne if any(k == j for k, _ in z["znamenka"])]
         if not okolni: continue
-        with stroj.jen_potrebne(): blizke = k_rovnosti(stroj, j, ob, [z["vstup"] for z in _vzorek(okolni, 20)], max(rozpocet // len(stroj.vztahy), rozpocet // 50))
+        with stroj.jen_potrebne(), stroj.jen_kratke(kratky): blizke = k_rovnosti(stroj, j, ob, [z["vstup"] for z in _vzorek(okolni, 20)], max(rozpocet // len(stroj.vztahy), rozpocet // 50))
         for x, h in zip(blizke, stary(blizke)): zkus(None, x, h)
 
     # co pokusy nevyvolaly, zkusí najít řešič (nebo dokáže, že to nastat nemůže)
@@ -190,7 +194,7 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
     nemozne = _resicem(resic, stroj, potrebne, zaznamy, celkem, lambda x: zkus(None, x, stary([x])[0]))
 
     # větve původního kódu, které v modelu nejsou vidět (třeba důvod odmítnutí)
-    spusti = dosah.spust_vsechny(skupina[0].body, m, most.data, resic, ob, zaznamy, rozpocet, lambda x: zkus(None, x, stary([x])[0]))
+    spusti = dosah.spust_vsechny(skupina[0].body, m, most.data, resic, ob, zaznamy, rozpocet, kratky, lambda x: zkus(None, x, stary([x])[0]))
 
     # přesný výpočet: co ze starého kódu způsobila jen přesnost čísel
     k_presnemu = [z for i, z in enumerate(zaznamy) if z["h"] is not None and (not pocet * 2 // 3 <= i < pocet or z["pulky"] or any(s == 0 for _, s in z["znamenka"]))]

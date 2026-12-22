@@ -660,6 +660,12 @@ class Vypocet:
             puvodni[0] = self.kroky[0]
             self.kroky = self._jmenny["KROKY"] = puvodni
 
+    def kratce(self, spocti, vstupy: list[str]):
+        """Výsledek, nebo None, když by výpočet uvnitř jen_kratke trval moc dlouho."""
+        if isinstance(self.kroky, _Omezene): self.kroky.strop = self.kroky[0] + self.kroky.nejvic
+        try: return spocti(vstupy)
+        except PrilisDlouhy: return None
+
     def jak_daleko(self, vstupy: list[str]) -> tuple:
         """(kolikáté odmítnutí vstup zastavilo, jak daleko od jeho podmínky je); platný vstup je (konec, 0). Větší pořadí je lepší."""
         self.merit[:] = [True, 0.0]

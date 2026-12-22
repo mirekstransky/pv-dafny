@@ -291,7 +291,7 @@ class Vykladac:
                 jednotlive[-1].soubor = getattr(u, "soubor", None)
         self.model.odmitnuti = _spolecna_odmitnuti(jednotlive)
         # na pořadí odmítnutí nezáleží, takže nejdřív ta nejjednodušší
-        serazena = sorted(self.model.odmitnuti, key=lambda u: (_hloubka_zaznamu(u.podm), _velikost(u.podm)))
+        serazena = sorted(self.model.odmitnuti, key=lambda u: (_hloubka_zaznamu(u.podm), _ze_smycky(u.podm), _velikost(u.podm)))
         self.model.podle_velikosti = [u for u in serazena]       # v tomhle pořadí se musí i počítat: pozdější podmínky spoléhají na dřívější
         for u in serazena:
             u.podm = uprav(u.podm)
@@ -2451,6 +2451,21 @@ def _hloubka_zaznamu(e) -> int:
         elif x.op == "def": fronta.append(x.a[0].vyraz)
         fronta += V.deti(x)
     return nejvic
+
+
+def _ze_smycky(e) -> int:
+    """Potřebuje podmínka výsledek smyčky? (2 = smyčky, která končí až podmínkou: s neplatným vstupem by nemusela skončit)"""
+    ven, fronta, videno = 0, [e], set()
+    while fronta:
+        x = fronta.pop()
+        if x.id in videno: continue
+        videno.add(x.id)
+        if x.op == "def": fronta.append(x.a[0].vyraz)
+        for a in x.a:
+            q = a if isinstance(a, Smycka) else a.smycka if isinstance(a, Stav) else None
+            if q is not None: ven = max(ven, 1 if q.dokud is None else 2)
+        fronta += V.deti(x)
+    return ven
 
 
 def _velikost(e) -> int: return 1 + sum(_velikost(x) for x in V.deti(e))

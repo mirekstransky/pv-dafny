@@ -7,8 +7,8 @@ from .vzorky import _projdi_vse, atomy, linearni_atom
 from .zapis import REZIM, _zaokrouhleni, cislo, mist_slovy
 
 
-DULEZITOST = ["dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske",
-              "mezivysledek", "celociselne", "useknuti", "nepouzity", "bez-kontroly", "nevyzkousene"]
+DULEZITOST = ["nevyzkousene", "dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske",
+              "mezivysledek", "celociselne", "useknuti", "nepouzity", "bez-kontroly"]
 
 
 def _radky(strom, pouzite):
@@ -173,6 +173,7 @@ def _dira(v, e, pridej):
     ats = [a for c in podminky for a in atomy(c)]
     if any(a.op != "cmp" or not V.je_konst(a.a[2]) or a.a[1].t not in V.CISLA for a in ats) or len({a.a[1] for a in ats}) != 1: return
     if any(a.a[0] in ("==", "!=") for a in ats): return
+    if x is ats[0].a[1]: return             # omezení hodnoty zdola a shora: „jinak“ zůstane, jak je
     cele, meze = ats[0].a[1].t in CELE, sorted({a.a[2].a[0] for a in ats})
     if len(meze) < 2: return
 

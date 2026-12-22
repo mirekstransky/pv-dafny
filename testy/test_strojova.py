@@ -32,7 +32,7 @@ class StrojovaExtrakce(unittest.TestCase):
         strojova.sestav(KOREN, najdi("dotnet"), VZORKY)
 
     def test_model_souhlasi_se_starym_kodem(self):
-        for v in ("Splatka", "Zhodnoceni@1", "DobaSplaceni", "Prirazka", "Souhrn", "Zpetne", "Uver@1", "PrvniRok", "Stara", "Novejsi"):
+        for v in ("Splatka", "Zhodnoceni@1", "DobaSplaceni", "Prirazka", "Souhrn", "Zpetne", "Uver@1", "PrvniRok", "Stara", "Novejsi", "BonusCelkem"):
             with self.subTest(v):
                 r = rozeber(f"V{v.split('@')[0]}={v}")
                 x = r.vypocty[0]
@@ -43,6 +43,16 @@ class StrojovaExtrakce(unittest.TestCase):
         for v in ("SeStavem", "Pamatuje"):
             with self.subTest(v), self.assertRaisesRegex(Chyba, "z předchozího volání"):
                 rozeber(f"V{v}={v}")
+
+    def test_ruzne_vystupy_jednoho_vypoctu(self):
+        """Společný výpočet se vyloží jednou a ve specifikaci je jeden postup; seznam chyb se přečte jako obyčejné podmínky."""
+        r = rozeber("VCelkem=BonusCelkem", "VPoLetech=BonusPoLetech@1")
+        self.assertIs(r.vypocty[0].stroj, r.vypocty[1].stroj)
+        t = r.specifikace()
+        self.assertNotIn("— VCelkem —", t)
+        self.assertIn("nejméně 1 včetně, nejvýše 20 včetně", t)
+        self.assertIn("nejméně 100 včetně", t)
+        self.assertNotIn("nevyzkousene", {n["druh"] for n in r.nalezy})         # i rok s odpovědí „N“ se vyvolal
 
     def test_dvakrat_totez(self):
         a, b = rozeber("VStara=Stara"), rozeber("VStara=Stara")

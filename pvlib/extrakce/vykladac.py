@@ -491,6 +491,7 @@ class Vykladac:
             o = tok.heap[h.a[0]]
             if "$" in o: return self._zmraz(o["$"], tok)
             return E("zaznam", (o["$typ"], tuple(sorted((k, self._zmraz(v, tok)) for k, v in o.items() if k != "$typ"))), o["$typ"])
+        h = _vypsane_pripojeni(h)
         if h.op in ("radaPrvku", "slovnik"):
             return E(h.op, [self._zmraz(x, tok) if isinstance(x, E) else x for x in h.a], h.t)
         return h
@@ -1575,6 +1576,7 @@ class Vykladac:
 
     def _vypsana(self, rada, tok):
         """Řada s prvky vypsanými v kódu → [(podmínka, prvek)], jinak None."""
+        rada = _vypsane_pripojeni(rada)
         if rada.op == "radaPrvku" and len(rada.a) <= 40: return [(ANO, x) for x in rada.a]
         if rada.op == "vybrane": return list(zip(rada.a[::2], rada.a[1::2]))
         return None
@@ -1701,6 +1703,13 @@ def _typy_slovniku(t):
         if z == "," and hloubka == 0: casti.append("")
         else: casti[-1] += z
     return [holy_typ(c) for c in casti]
+
+
+def _vypsane_pripojeni(rada) -> E:
+    """Seznam naplněný voláním Add po jednom (new() { a, b }) → totéž jako vypsaná řada."""
+    prvky, r = [], rada
+    while r.op == "pripoj": prvky, r = [r.a[1], *prvky], r.a[0]
+    return E("radaPrvku", [*r.a, *prvky], rada.t) if prvky and r.op == "radaPrvku" else rada
 
 
 def _je_nic(e) -> E:

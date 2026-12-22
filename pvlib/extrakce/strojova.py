@@ -563,6 +563,7 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=()) -> str:
         bez = [kde for w in vypocty if w.stroj is s for kde, e, _, _ in zapis._zaokrouhleni(w) if e in pul and pul[e] not in v.pulky]
         if bez: t.append(f"- Hodnota přesně v půli (2,5) při zkoušení nenastala u {', '.join(f'`{k}`' for k in dict.fromkeys(bez))}; "
                          "jestli se polovina zaokrouhluje nahoru, nebo k sudé, je tam jen přečtené z kódu.")
+    t = [x for i, x in enumerate(t) if not x or x not in t[:i]]
     t += ["", "Je to měření, ne důkaz.", ""]
     if prepis_ai:
         t += ["## Co ze starého kódu přepsala AI", "", "Těmto místům stroj nerozuměl, proto je AI zapsala jednodušeji (`extrakce/" + jmeno + "-prepis/`). "

@@ -209,6 +209,12 @@ def _projdi_vse(model, vsechny_vystupy=False):
     return ven
 
 
+def _slovo(znaky: list[str], nahoda: Nahoda) -> str:
+    """Náhodný text ze znaků, na které se kód ptá; jeden znak převažuje, aby vznikaly i delší stejné úseky."""
+    hlavni = nahoda.vyber(znaky)
+    return "".join(hlavni if nahoda.cele(0, 99) < 60 else nahoda.vyber(znaky) for _ in range(nahoda.cele(0, 45) if nahoda.cele(0, 1) else nahoda.cele(0, 8)))
+
+
 def _jen_vstup(e):
     """Text odvozený z jediného textového vstupu (velká písmena, oříznutí) → jméno vstupu."""
     while e.op == "fce" and e.a[0] in ("velka", "mala", "orez") or e.op == "def": e = e.a[1] if e.op == "fce" else e.a[0].vyraz
@@ -262,11 +268,17 @@ def obory(model, most, slozka: Path) -> list[Obor]:
                     if isinstance(h, dict) and "s" in h:
                         if h["s"] not in (o.hodnoty or []): o.hodnoty = (o.hodnoty or []) + [h["s"]]
                     elif isinstance(h, str) and o.t in V.CISLA and Fraction(h) not in o.konstanty and len(o.konstanty) < 60: o.konstanty.append(Fraction(h))
+    znaky = sorted({q.a[0] for x in vse if x.op == "cmp" for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1]))
+                    if p.op == "fce" and p.a[0] == "vyrez" and V.je_konst(q) and isinstance(q.a[0], str) and len(q.a[0]) == 1})
     for o in ven.values():
         if o.t == "bool": o.hodnoty = ["true", "false"]
         elif o.t == "string":
             zname = o.hodnoty or []
             o.zname = list(zname)
+            if not zname and znaky:             # kód čte text po znacích (třeba odpovědi „ANNA“)
+                nah = Nahoda(11)
+                zname = o.hodnoty = [_slovo(znaky, nah) for _ in range(30)]
+                o.znaky = znaky
             o.hodnoty = zname + [z.lower() for z in zname[:1] if z.lower() not in zname] + [f" {z}" for z in zname[:1]] + [NEZNAMY, ""]
     _sir_meze(ven, meze)
     for o in ven.values():
@@ -446,6 +458,7 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int, prahy=()) -> list[list[
         radek = []
         for o in obory:
             if o.t in V.CISLA: radek.append(_zapis(o, zvolene[o.jmeno]))
+            elif getattr(o, "znaky", None) and (poslusne or nahoda.cele(0, 2)): radek.append(_slovo(o.znaky, nahoda))
             elif o.t == "string" and getattr(o, "zname", None) and (poslusne or nahoda.cele(0, 2)): radek.append(nahoda.vyber(o.zname))
             else: radek.append(nahoda.vyber(o.hodnoty))
         ven.append(radek)

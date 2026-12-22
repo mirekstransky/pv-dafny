@@ -128,6 +128,7 @@ class Obor:
         self.dole = self.nahore = None        # platné meze, když jdou z podmínek zjistit
         self.dole_z_kodu = self.nahore_z_kodu = False
         self.konstanty: list[Fraction] = []   # čísla, se kterými kód vstup porovnává
+        self.vycet: list[Fraction] = []       # jediné povolené hodnoty (kód odmítá všechno, co není v seznamu)
         self.bezne = None                     # užší rozsah, když jsou platné meze nesmyslně široké (rok 1 až 9999)
 
 
@@ -187,6 +188,10 @@ def obory(model, most, slozka: Path) -> list[Obor]:
         for x in (u.podm.a if u.podm.op == "nebo" else (u.podm,)):
             a = linearni_atom(x) if x.op == "cmp" else None
             if a: meze.append((V._OPACNE[a[0]], a[1], a[2]))
+        casti = u.podm.a if u.podm.op == "a" else ()
+        if len(casti) > 1 and all(x.op == "cmp" and x.a[0] == "!=" and x.a[1] is casti[0].a[1] and V.je_konst(x.a[2]) for x in casti):
+            a = linearni_atom(casti[0])
+            if a and len(a[1]) == 1 and casti[0].a[1].op == "vstup": ven[casti[0].a[1].a[0]].vycet = [Fraction(x.a[2].a[0]) for x in casti]
     for x in [z for y in vse if y.op == "cmp" for z in _rozvin_tabulky(y)]:
         a = linearni_atom(x)
         if a and len(a[1]) == 1:
@@ -374,7 +379,8 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int, prahy=()) -> list[list[
                 uzsi = max(dole, o.bezne[0]), min(nahore, o.bezne[1])
                 if uzsi[0] <= uzsi[1]: dole, nahore = uzsi
             los, sire = nahoda.cele(0, 99), nahore - dole
-            if o.konstanty and los < 12:
+            if o.vycet and poslusne: h = nahoda.vyber(o.vycet)
+            elif o.konstanty and los < 12:
                 h = nahoda.vyber(o.konstanty) + nahoda.cele(-1, 1) * o.krok
                 if poslusne: h = min(max(h, dole), nahore)
             elif not poslusne and los < 30:
@@ -404,6 +410,40 @@ def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int, prahy=()) -> list[list[
             else: radek.append(nahoda.vyber(o.hodnoty))
         ven.append(radek)
     return ven
+
+
+def dohledej(vypocet, vetev: int, vysledek: bool, obory: list[Obor], zaklady: list[list[str]], pokusu: int) -> list[str] | None:
+    """Cílené hledání vstupu, který vyvolá nevyzkoušenou větev: po jednom vstupu se blíží k její podmínce."""
+    # Podmínka se může vyhodnotit víckrát (v každém kroku smyčky). „Těsně vedle“ (rovnost místo ostré nerovnosti)
+    # umí být slepá ulička, proto se hledá i podle nejbližšího místa, kde je vzdálenost opravdová.
+    prosta = lambda d: d[0]
+    dalsi = lambda d: 0.0 if d[0] == 0 else min((y for y in d if y > 1e-6), default=float("inf"))
+    zmerene = [(vypocet.vzdalenosti(x, vetev, vysledek), i) for i, x in enumerate(zaklady)]
+    pokusu -= len(zaklady)
+    for metrika in (dalsi, prosta):
+        zebricek = sorted((metrika(d), i, d) for d, i in zmerene)
+        zbyva = pokusu // 2
+        for _, i, d in [z for z in zebricek if z[0] != float("inf")][:5]:
+            x = list(zaklady[i])
+            while d[0] > 0 and zbyva > 0:
+                lepsi = None
+                for j, o in enumerate(obory):
+                    if o.t in V.CISLA:
+                        h = Fraction(x[j])
+                        skoky = [Fraction(math.floor(Fraction(y) / o.krok + k)) * o.krok for y in (*d[:4], *d[-2:]) if y < 1e12 for k in (0, 1)]
+                        skoky += [k * o.krok for k in (1, 10, 100, 10_000)] + [(o.nahore - o.dole) / 7]
+                        moznosti = [_zapis(o, h + z * s) for s in skoky for z in (1, -1) if o.dole <= h + z * s <= o.nahore] + [_zapis(o, k) for k in o.vycet]
+                    else: moznosti = o.hodnoty
+                    for m in dict.fromkeys(moznosti):
+                        if m == x[j] or zbyva <= 0: continue
+                        y = [*x[:j], m, *x[j + 1:]]
+                        zbyva -= 1
+                        d2 = vypocet.vzdalenosti(y, vetev, vysledek)
+                        if d2[0] == 0: return y
+                        if metrika(d2) < (metrika(lepsi[0]) if lepsi else metrika(d)): lepsi = (d2, y)
+                if lepsi is None: break
+                d, x = lepsi
+    return None
 
 
 def prahy(model) -> list[tuple]:

@@ -21,7 +21,7 @@ from .aritmetika import Nejiste
 from .most import Most
 from .vykladac import Nepodporovano, Vykladac, je_rada
 from .vypocet import DataChyba, Vypocet
-from .vzorky import Nahoda, _projdi_vse, hranice, losuj, obory, prahy
+from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, losuj, obory, prahy
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
@@ -92,7 +92,8 @@ def _porovnej(v: Vyp, most: Most, data: Path):
 
     zaznamy, celkem = [], [set() for _ in stroj.vetve]
     pady: dict = {}
-    for i, ((puvod, x), h) in enumerate(zip(vstupy, stare)):
+
+    def zkus(puvod, x, h):
         for s in stroj.pokryto: s.clear()
         druh, ma = stroj.spocti(x)
         if (ma if druh == "hodnota" else None) != h:
@@ -104,6 +105,18 @@ def _porovnej(v: Vyp, most: Most, data: Path):
         kryje = frozenset((j, c) for j, s in enumerate(stroj.pokryto) for c in s)
         for j, c in kryje: celkem[j].add(c)
         zaznamy.append({"puvod": puvod, "vstup": x, "h": h, "kryje": kryje, "druh": druh, "ok": True})
+
+    for (puvod, x), h in zip(vstupy, stare): zkus(puvod, x, h)
+    # větve, které náhoda nevyvolala, se zkusí najít cíleně
+    potrebne = {c.id for c in nalezy._potrebne_vetve(v)}
+    pokusu = min(1500, max(200, pocet // 2))
+    dobre = [z["vstup"] for z in zaznamy if z["h"] is not None]
+    seminka = dobre[:: max(1, len(dobre) // 60)][:60]
+    for j, vetev in enumerate(stroj.vetve):
+        for c in (True, False):
+            if c in celkem[j] or vetev.id not in potrebne: continue
+            x = dohledej(stroj, j, c, ob, seminka, pokusu)
+            if x is not None: zkus(None, x, _ma_byt(most.volej(v.metoda, [x])[0]))
     for j, s in enumerate(celkem):
         for c in (True, False):
             if c not in s: v.nepokryte.append((stroj.vetve[j], c))

@@ -113,7 +113,7 @@ class _Kod:
             c = self.g(a[0])
             if self.pokryti:
                 if a[0] not in self.vetve: self.vetve.append(a[0])
-                c = f"kryj({self.vetve.index(a[0])}, {c})"
+                c = f"kryj({self.vetve.index(a[0])}, {c}, lambda: {self.vzdalenost(a[0], True)}, lambda: {self.vzdalenost(a[0], False)})"
             return f"({self.g(a[1])} if {c} else {self.g(a[2])})"
         if o == "zaokr":
             if e not in self.zaokrouhleni: self.zaokrouhleni.append(e)
@@ -171,6 +171,7 @@ class _Kod:
             q = self.c(a[0], "q")
             return f"any({q}_telo(i)[{self.slot(a[0], a[1])}]() for i in range(len({self.g(a[0].pres)})))"
         if o == "stary": return "None"
+        if o == "soa": return f"([None] * max(0, {self.g(a[2])}))"
         if o == "soubor": return f"soubor({self.g(a[0])})"
         if o == "klice": return f"list({self.g(a[0])}.keys())"
         if o == "hodnoty": return f"list({self.g(a[0])}.values())"
@@ -180,6 +181,17 @@ class _Kod:
             return f"agreguj({a[0]!r}, {self.g(a[1])}, {t!r})"
         if o == "text": return "'?'"
         raise NotImplementedError(o)
+
+    def vzdalenost(self, c, ma_platit) -> str:
+        """Jak daleko je podmínka od toho, aby platila (nebo neplatila); 0 = už to tak je."""
+        if c.op == "ne": return self.vzdalenost(c.a[0], not ma_platit)
+        if c.op in ("a", "nebo"):
+            vsechny = (c.op == "a") == ma_platit
+            return f"{'sum' if vsechny else 'min'}(({', '.join(self.vzdalenost(x, ma_platit) for x in c.a)},))"
+        if c.op == "cmp" and c.a[1].t in V.CISLA and c.a[2].t in V.CISLA:
+            op = c.a[0] if ma_platit else V._OPACNE[c.a[0]]
+            return f"dalka({op!r}, {self.g(c.a[1])}, {self.g(c.a[2])})"
+        return f"(0.0 if {'' if ma_platit else 'not '}{self.g(c)} else 1e9)"
 
     def r(self, odsazeni, text): self.radky.append("    " * odsazeni + text)
 
@@ -375,9 +387,20 @@ class Vypocet:
             if od < 0 or od > len(s) or (n is not None and (n < 0 or od + n > len(s))): raise Selhani("výřez mimo text")
             return s[od:] if n is None else s[od:od + n]
 
-        def kryj(i, c):
+        self.cil, self.dalky = None, []
+
+        def kryj(i, c, kdyz_ano, kdyz_ne):
             self.pokryto[i].add(bool(c))
+            if self.cil is not None and self.cil[0] == i:
+                d = 0.0 if bool(c) == self.cil[1] else (kdyz_ano if self.cil[1] else kdyz_ne)()
+                if d not in self.dalky and len(self.dalky) < 400: self.dalky.append(d)
             return c
+
+        def dalka(op, x, y):
+            d = float(x) - float(y)
+            if op in ("<", "<="): return 0.0 if d < 0 or d == 0 and op == "<=" else d + 1e-9
+            if op in (">", ">="): return 0.0 if d > 0 or d == 0 and op == ">=" else -d + 1e-9
+            return abs(d) if op == "==" else 0.0 if d else 1e-9
 
         def mensi_vetsi(n, a, b):
             c = A.porovnej(a, b)
@@ -412,7 +435,7 @@ class Vypocet:
         jmenny = {"KROKY": self.kroky, "Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
                   "deleno": s_mistem(A.deleno), "zbyt": s_mistem(A.zbyt), "Selhani": Selhani,
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
-                  "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "kryj": kryj, "mensi_vetsi": mensi_vetsi,
+                  "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "kryj": kryj, "dalka": dalka, "mensi_vetsi": mensi_vetsi,
                   "agreguj": agreguj, "cisloDne": cislo_dne, "soubor": soubor, "na_cislo": na_cislo,
                   "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici}
         for n in ("plus", "minus", "krat", "mocni", "preved", "na_cele", "zaokr", "porovnej", "fce", "z_celeho"):
@@ -437,6 +460,14 @@ class Vypocet:
                 return {k: self._preved(v, pole[k]["t"]) for k, v in h["zaznam"].items() if k in pole}
         if isinstance(h, bool): return h
         return self._A.z_textu(h, "decimal") if t in V.NECELE else int(h)
+
+    def vzdalenosti(self, vstupy: list[str], vetev: int, vysledek: bool) -> list[float]:
+        """Jak daleko byla podmínka větve pokaždé, když na ni výpočet narazil, od žádaného výsledku (vzestupně)."""
+        self.cil, self.dalky = (vetev, vysledek), []
+        try:
+            druh, _ = self.spocti(vstupy)
+            return sorted(self.dalky) if druh == "hodnota" and self.dalky else [float("inf")]
+        finally: self.cil = None
 
     def spocti(self, vstupy: list[str]):
         """Vrátí ("hodnota", [čísla]) / ("odmitnuto", pořadí) / ("spadne", důvod)."""

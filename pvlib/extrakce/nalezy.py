@@ -7,7 +7,7 @@ from .vzorky import _projdi_vse, atomy, linearni_atom
 from .zapis import REZIM, _zaokrouhleni, cislo, mist_slovy
 
 
-DULEZITOST = ["dira", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske",
+DULEZITOST = ["dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske",
               "mezivysledek", "celociselne", "useknuti", "nepouzity", "bez-kontroly", "nevyzkousene"]
 
 
@@ -83,6 +83,24 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
     for v in vypocty:
         for e in _projdi_vse(v.model):
             if e.op == "kdyz": _dira(v, e, pridej)
+    # výčet hodnot, který je v jednom větvení neúplný proti ostatním
+    for v in vypocty:
+        vycty: dict = {}
+        for e in _projdi_vse(v.model):
+            if e.op != "kdyz": continue
+            hodnoty, co, x = [], None, e
+            while x.op == "kdyz" and x.a[0].op == "cmp" and x.a[0].a[0] == "==" and V.je_konst(x.a[0].a[2]) and (co is None or x.a[0].a[1] is co):
+                co = x.a[0].a[1]
+                hodnoty.append(x.a[0].a[2])
+                x = x.a[2]
+            if co is not None and len(hodnoty) > 1: vycty.setdefault(co, []).append((frozenset(hodnoty), x))
+        for co, seznamy in vycty.items():
+            vsechny = frozenset().union(*[s for s, _ in seznamy])
+            for s, jinak in seznamy:
+                chybi = vsechny - s
+                if chybi and not any(s < s2 and jinak is j2 for s2, j2 in seznamy):
+                    pridej("chybi-vetev", "", f"Větvení podle `{v.zapis.x(co)}` má v jednom místě vlastní hodnotu pro {', '.join(sorted(v.zapis.x(h) for h in s))}, "
+                                              f"ale pro {', '.join(sorted(v.zapis.x(h) for h in chybi))} ne (použije se `{v.zapis.x(jinak)}`), i když jinde ji má.")
     # náhradní hodnota místo chybějícího údaje
     for v in vypocty:
         for c in v.potrebne:
@@ -114,8 +132,8 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
             if any(V.obsahuje(u.podm, lambda x: x is c or x is V.ne(c)) for u in v.model.odmitnuti): continue
             # když ji jiný výpočet téhož kódu vyvolal, není co hlásit
             if any((t, chybi) not in z and any(v2.zapis.x(d) == t for d in v2.stroj.vetve) for z, v2 in zip(zkousene, vypocty)): continue
-            pridej("nevyzkousene", "", f"Podmínka `{t}`{_ve_funkci(c)} na zkoušených vstupech nikdy {'neplatila' if chybi else 'nepřestala platit'}. "
-                                       "Větev je buď nedosažitelná, nebo vzácná; příklad pro ni chybí.")
+            pridej("nevyzkousene", "", f"Podmínka `{t}`{_ve_funkci(c)} na zkoušených vstupech nikdy {'neplatila' if chybi else 'nepřestala platit'} "
+                                       "a nepomohlo ani cílené hledání. Větev je buď nedosažitelná, nebo vzácná; model se v ní s kódem neporovnal a příklad pro ni chybí.")
     # 5. pády místo odmítnutí
     for v in vypocty:
         for t in v.pady_nalez: pridej("pad", "", t)

@@ -117,8 +117,21 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
         if (prim is not null)
             foreach (var p in prim.Parameters)
                 if (!pole.ContainsKey(p.Name)) pole[Zachyceny(p)] = Clen(p.Type, false, true, false, null, null);
+        // která metoda se zavolá přes rozhraní nebo přes předka
+        var plni = new JsonObject();
+        if (t.TypeKind is TypeKind.Class or TypeKind.Struct && !t.IsAbstract)
+        {
+            foreach (var m in t.AllInterfaces.SelectMany(i => i.GetMembers()).OfType<IMethodSymbol>())
+                if (t.FindImplementationForInterfaceMember(m) is IMethodSymbol splneni) plni[Klic(m)] = Klic(splneni);
+            for (var predek = t; predek is not null; predek = predek.BaseType)
+                foreach (var m in predek.GetMembers().OfType<IMethodSymbol>().Where(m => m.IsOverride))
+                    for (var p = m.OverriddenMethod; p is not null; p = p.OverriddenMethod)
+                        if (!plni.ContainsKey(Klic(p))) plni[Klic(p)] = Klic(m);
+        }
+
         return new JsonObject
         {
+            ["plni"] = plni, ["predek"] = t.BaseType is { SpecialType: SpecialType.None } b0 ? b0.ToDisplayString() : null,
             ["druh"] = t.TypeKind.ToString(), ["pole"] = pole, ["jeZaznam"] = t.IsRecord,
             ["hlavicka"] = prim is null ? null : new JsonArray(prim.Parameters.Select(p => (JsonNode)p.Name).ToArray()),
         };
@@ -230,7 +243,9 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
 
     private JsonNode Uzel(IOperation op)
     {
-        if (op.ConstantValue.HasValue && op is not IVariableDeclaratorOperation) return Konst(op.ConstantValue.Value, op.Type);
+        // 11m / 24m překladač spočítá předem na 28 míst; pro přesný výpočet se dělení nechá, jak je napsané
+        var deleni = op is IBinaryOperation { OperatorKind: BinaryOperatorKind.Divide, Type.SpecialType: SpecialType.System_Decimal or SpecialType.System_Double };
+        if (op.ConstantValue.HasValue && op is not IVariableDeclaratorOperation && !deleni) return Konst(op.ConstantValue.Value, op.Type);
         switch (op)
         {
             case IBlockOperation b:
@@ -393,6 +408,20 @@ internal sealed class Zapisovac(CSharpCompilation preklad, string koren)
         IBinaryPatternOperation b => new JsonObject { ["k"] = b.OperatorKind == BinaryOperatorKind.And ? "A" : "Nebo", ["a"] = Vzor(b.LeftPattern), ["b"] = Vzor(b.RightPattern) },
         INegatedPatternOperation n => new JsonObject { ["k"] = "Ne", ["a"] = Vzor(n.Pattern) },
         IDiscardPatternOperation => new JsonObject { ["k"] = "Cokoli" },
+        IRecursivePatternOperation { DeclaredSymbol: null } r when r.PropertySubpatterns.Length == 0 && r.DeconstructionSubpatterns.Length > 0
+                                                                   && r.InputType.IsTupleType =>
+            new JsonObject { ["k"] = "NticeVzor", ["p"] = new JsonArray(r.DeconstructionSubpatterns.Select(Vzor).ToArray()) },
+        IRecursivePatternOperation { DeclaredSymbol: null } r when r.DeconstructionSubpatterns.Length == 0
+                                                                   && r.PropertySubpatterns.All(p => p.Member is IMemberReferenceOperation) =>
+            new JsonObject
+            {
+                ["k"] = "ClenVzor",
+                ["p"] = new JsonArray(r.PropertySubpatterns.Select(p => (JsonNode)new JsonObject
+                {
+                    ["n"] = ((IMemberReferenceOperation)p.Member).Member.Name, ["typ"] = ((IMemberReferenceOperation)p.Member).Member.ContainingType.ToDisplayString(),
+                    ["t"] = p.Member.Type?.ToDisplayString(), ["vzor"] = Vzor(p.Pattern),
+                }).ToArray()),
+            },
         IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol l, MatchesNull: true } => new JsonObject { ["k"] = "Pojmenuj", ["n"] = Lok(l) },
         _ => new JsonObject { ["k"] = "Nezname", ["druh"] = p.Kind.ToString(), ["zdroj"] = p.Syntax.ToString() },
     };

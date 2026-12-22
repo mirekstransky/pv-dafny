@@ -348,6 +348,7 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                 {
                     ["k"] = p.Arguments.Length > 0 ? "Index" : "Clen", ["o"] = D(p.Instance), ["n"] = p.Property.Name,
                     ["typ"] = p.Property.ContainingType.ToDisplayString(), ["i"] = p.Arguments.Length > 0 ? D(p.Arguments[0].Value) : null,
+                    ["zaklad"] = p.Instance?.Syntax is BaseExpressionSyntax,
                 };
             case IImplicitIndexerReferenceOperation x when x.Argument.Type?.ToDisplayString() == "System.Index":
                 return new JsonObject { ["k"] = "Prvek", ["o"] = D(x.Instance), ["i"] = D(x.Argument) };
@@ -360,6 +361,7 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                 return new JsonObject
                 {
                     ["k"] = "Volani", ["m"] = Klic(v.TargetMethod), ["vlastni"] = v.TargetMethod.DeclaringSyntaxReferences.Length > 0,
+                    ["zaklad"] = v.Instance?.Syntax is BaseExpressionSyntax,      // base.Metoda(): předefinovaná se nehledá
                     ["n"] = v.TargetMethod.Name, ["typ"] = v.TargetMethod.ContainingType?.ToDisplayString(),
                     ["o"] = D(v.Instance),
                     ["arg"] = new JsonArray(v.Arguments.OrderBy(a => a.Parameter?.Ordinal ?? 0).Select(a => D(a.Value)).ToArray()),
@@ -373,6 +375,8 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                     ["arg"] = new JsonArray(n.Arguments.OrderBy(a => a.Parameter?.Ordinal ?? 0).Select(a => D(a.Value)).ToArray()),
                     ["naplneni"] = n.Initializer is null ? null : Pole(n.Initializer.Initializers),
                 };
+            case IMemberInitializerOperation m:       // { Rizika = { a, b } }: naplnění seznamu, který už objekt má
+                return new JsonObject { ["k"] = "NaplnClen", ["clen"] = D(m.InitializedMember), ["naplneni"] = Pole(m.Initializer.Initializers) };
             case IArrayCreationOperation a:
                 return new JsonObject { ["k"] = "NovePole", ["n"] = Pole(a.DimensionSizes), ["prvky"] = a.Initializer is null ? null : Pole(a.Initializer.ElementValues) };
             case IArrayInitializerOperation a: return new JsonObject { ["k"] = "NovePole", ["n"] = null, ["prvky"] = Pole(a.ElementValues) };
@@ -388,7 +392,12 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
             case IDelegateCreationOperation d: return D(d.Target)!;
             case IMethodReferenceOperation m:
                 if (m.Method.DeclaringSyntaxReferences.Length > 0) Metoda(m.Method.OriginalDefinition);
-                return new JsonObject { ["k"] = "OdkazMetoda", ["m"] = Klic(m.Method), ["o"] = D(m.Instance) };
+                return new JsonObject
+                {
+                    ["k"] = "OdkazMetoda", ["m"] = Klic(m.Method), ["o"] = D(m.Instance), ["n"] = m.Method.Name, ["typ"] = m.Method.ContainingType?.ToDisplayString(),
+                    ["vlastni"] = m.Method.DeclaringSyntaxReferences.Length > 0, ["vraci"] = m.Method.ReturnType.ToDisplayString(),
+                    ["typy"] = new JsonArray(m.Method.Parameters.Select(p => (JsonNode)p.Type.ToDisplayString()).ToArray()),
+                };
             case ILocalFunctionOperation l:
                 Metoda(l.Symbol);
                 return new JsonObject { ["k"] = "Nic" };

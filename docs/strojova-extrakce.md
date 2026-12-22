@@ -45,33 +45,52 @@ strom kódu
    ▼
 model výpočtu (vzorce, podmínky, smyčky, zaokrouhlení, odmítnutí)
    │  3. porovnání: model a starý kód dostanou stejné vstupy
+   │     řešič Z3 k tomu dopočítá vstupy pro vzácné větve a přesné hranice
    │     jediný rozdíl = nic se nezapíše
    ▼
 ověřený model
    │  4. výběr příkladů, hledání podezřelých míst, zápis češtinou
    ▼
+český text
+   │  5. zpětné čtení: jiný program si text přečte a počítá jen podle něj
+   │     jediný rozdíl = nic se nezapíše
+   ▼
 specifikace/NN-nazev.md + extrakce/NN-nazev-poznamky.md
 ```
 
 1. **Rozbor** (`dotnet/Pv.Rozbor`). Používá překladač, který je součástí
-   .NET SDK. Žádné balíčky navíc.
+   .NET SDK. Žádné balíčky navíc. Nastavení překladu (`#if`, kontrola
+   přetečení, knihovny) si vezme přesně z projektu, ne odhadem.
 2. **Výklad** (`pvlib/extrakce/vykladac.py`). Provádí metodu symbolicky:
    místo „vek = 40“ nese výraz „vek“. Volané metody vkládá na místo, nebo je
    nechá jako pojmenované funkce. Různé výstupy téhož výpočtu vyloží jednou.
-3. **Porovnání** (`strojova.py`, `vypocet.py`, `vzorky.py`). Model počítá se
-   stejnou aritmetikou jako C# (`decimal` na 28 číslic, `double`), takže
-   správný model dá přesně stejný výsledek. Vstupy nejsou jen náhodné:
+3. **Porovnání** (`strojova.py`, `vypocet.py`, `vzorky.py`, `resic.py`). Model
+   počítá se stejnou aritmetikou jako C# (`decimal` na 28 číslic, `double`,
+   přetečení celých čísel), takže správný model dá přesně stejný výsledek.
+   Vstupy nejsou jen náhodné:
    - náhodné vzorky s kulatými čísly, mezemi z kódu a jejich sousedy,
    - obě strany každé hranice, i když je to hranice mezivýsledku (hledá se
      půlením),
-   - cílené hledání větví, které náhoda nevyvolala.
+   - cílené hledání větví, které náhoda nevyvolala,
+   - **řešič Z3** (přibalený k Dafny): co nenajde ani hledání, to dopočítá.
+     Najde vstup přesně na hranici, na polovině haléře nebo do vzácné větve,
+     případně dokáže, že takový vstup neexistuje.
 
-   Potom se totéž spočítá přesnými zlomky. Když se výsledek liší, je to
-   nepřesnost čísel ve starém kódu a zapíše se do poznámek.
+   Tři pojistky navíc:
+   - Starý kód se spustí s českým nastavením (`--kultura`) a pro kontrolu
+     ještě s jiným. Když se výsledky liší, je to první věc v poznámkách.
+   - Do původního kódu se vloží počítadla a změří se, které jeho větve se
+     opravdu spustily. Nevychází se jen z toho, co si myslí model.
+   - Totéž se spočítá přesnými zlomky. Když se výsledek liší, je to
+     nepřesnost čísel ve starém kódu a zapíše se do poznámek.
 4. **Příklady** se vybírají tak, aby poznaly chybu v každém pravidle: do
    modelu se postupně vkládají chyby (jiná hranice, jiné číslo, jiné
    zaokrouhlení) a ke každé se najde vstup, na kterém je vidět.
 5. **Zápis** (`zapis.py`). Text skládá program podle pevných pravidel.
+6. **Zpětné čtení** (`cteni.py`). Samostatná čtečka, která model nezná, si
+   vezme hotový český text a spočítá podle něj všechny příklady a k nim
+   stovky až tisíce dalších vstupů. Když text říká něco jiného než kód, zapíše se
+   opatrněji; když nepomůže ani to, nezapíše se nic.
 
 ### Stupeň 2: přepis jednoho místa
 
@@ -84,7 +103,8 @@ specifikace/NN-nazev.md + extrakce/NN-nazev-poznamky.md
    jiného, třeba adaptér, nepřevezme nic.
 4. Stroj začne od začátku: model sestaví z přepisu, ale porovná ho
    s **původním** přeloženým programem. Přepis, který něco změnil, neprojde.
-5. Do poznámek se vypíše, co se přepsalo, jako rozdíl řádek po řádku.
+5. Číslo, které v původním souboru není, stroj v přepisu odmítne.
+6. Do poznámek se vypíše, co se přepsalo, jako rozdíl řádek po řádku.
 
 AI tedy nic netvrdí a nic neschvaluje. Její chyba skončí stejně jako chyba
 výkladu: rozdíl proti starému kódu a nic se nezapíše.
@@ -94,7 +114,8 @@ výkladu: rozdíl proti starému kódu a nic se nezapíše.
 - Žádná náhoda zvenku: vlastní generátor vzorků s pevným začátkem.
 - Rozsah zkoušení se řídí počtem kroků výpočtu, ne časem, takže nezáleží na
   rychlosti počítače.
-- Nic nezávisí na pořadí v paměti, jazyku systému ani časovém pásmu.
+- Nic nezávisí na pořadí v paměti, jazyku systému ani časovém pásmu. I řešič
+  má omezený počet kroků, ne čas.
 - Co napsala AI (přepis, popisy), je uložené v repozitáři a při dalším běhu
   se jen čte.
 
@@ -116,8 +137,9 @@ Není zaručené:
 - **Shoda je změřená, ne dokázaná.** Zkouší se stovky až tisíce vstupů.
   Vzácnou odchylku může minout; proto po zpracování následuje
   `python pv.py rozdil` na 20 000 vstupech.
-- **Převod modelu na češtinu nikdo nedokazuje.** Chybu by zachytily kontrolní
-  příklady při zpracování a rozdílový test.
+- **Převod modelu na češtinu je také jen změřený.** Kontroluje ho zpětné
+  čtení, kontrolní příklady při zpracování a rozdílový test. Čtečka rozumí jen
+  větám, které zápis používá; že je člověk pochopí stejně, nezaručí.
 - **Stroj neví, co je věcně správně.** Pozná díru ve větvení, záporný
   výsledek, různá zaokrouhlení nebo tiché nahrazení chybějících dat. Nepozná,
   že komentář říká něco jiného než kód nebo že se na něco zapomnělo. Na to je
@@ -125,17 +147,27 @@ Není zaručené:
 
 ## 6. Čemu stroj rozumí
 
-Rozumí: čísla, texty, výčty; `if`, `switch`, `?:`; `for`, `while`, `foreach`
-s `break` a `continue`; vlastní metody, třídy, záznamy, konstruktory, předci,
-rozhraní s jedinou třídou; pole, seznamy, slovníky, n-tice; běžný LINQ
-(`Where`, `Select`, `Sum`, `Min`, `Max`, `Any`, `All`, `First`, `Skip`,
-`Take`, `TakeWhile`); `Math.*`; datum z roku, měsíce a dne; soubor čtený uvnitř
-výpočtu; seznam chyb, který se plní a na konci vyhodí výjimku; chybové kódy.
+Rozumí: čísla, texty, výčty, **data** (i jako vstup, `AddMonths`, `AddYears`,
+rozdíl dnů, datum jako text v pevném tvaru); `if`, `switch`, `?:`; `for`,
+`while`, `foreach` s `break` a `continue`; vlastní metody, třídy, záznamy
+(i s `with`), konstruktory, předci, **rozhraní s více třídami**, vlastní typy
+s operátory (Peníze + Peníze), `async` a `await`; pole i tabulky `[,]`,
+seznamy, slovníky, n-tice; běžný LINQ (`Where`, `Select`, `Sum`, `Min`, `Max`,
+`Any`, `All`, `First`, `Skip`, `Take`, `TakeWhile`, řazení podle čísla);
+`Math.*`; soubor čtený uvnitř výpočtu; seznam chyb, který se plní a na konci
+vyhodí výjimku; chybové kódy.
 
-Nerozumí (a řekne to): třídění, rekurze, regulární výrazy, **datum jako text
-nebo jako vstup** (`DateTime.TryParseExact`), `AddMonths` ve smyčce, seznam
-objektů sestavovaný ve smyčce, `with` u záznamů ve smyčce, databáze a síť.
-Většinu z toho umí vyřešit stupeň 2; datum jako vstup zatím ne.
+Nerozumí (a řekne to): rekurze, regulární výrazy, delegáty a `Func` předávané
+jako údaj, zjišťování typu za běhu, `try/catch` uvnitř výpočtu, slovník plněný
+během výpočtu, méně obvyklé LINQ (`GroupBy`, `Zip`, `Aggregate`), databáze
+a síť. Část z toho umí vyřešit stupeň 2.
+
+Vůbec převést nejde metoda, jejíž výsledek závisí na něčem jiném než na
+vstupech (dnešní datum, náhoda, databáze, paměť mezi voláními). Taková část se
+musí nejdřív oddělit a hodnota předat jako vstup.
+
+Kolik metod v konkrétním kódu narazí a na čem, spočítá
+`python pv.py zmer <složka>`.
 
 ## 7. Použití
 
@@ -148,8 +180,24 @@ python pv.py rozeber stare/TarifAdapter --jako 11-nazev \
   s jednotlivými vstupy a nic nepočítá. Stejný adaptér pak použije `rozdil`.
 - `--vypocet JmenoVeSpecifikaci=MetodaAdapteru`; řada po letech, která začíná
   rokem 1, končí `@1`.
+- Adaptér smí brát `int`, `decimal`, `string`, `bool`, `DateTime`, `DateOnly`
+  a výčty.
+- `--kultura cs-CZ` (výchozí), `en-US` nebo `neutralni`: s jakým jazykovým
+  nastavením kód běží v provozu. Záleží na tom třeba u čtení „1,25“. Pro
+  `rozdil` se totéž píše do `rozdil/<Jednotka>.toml` (klíč `kultura`).
 - `--ai` dovolí stupeň 2, `--popis` doplnění názvů, `--zkus` jen vyzkouší
   a nic nezapíše, `--kontrola` porovná uloženou specifikaci s kódem.
 
 Dál je postup stejný jako po extrakci od AI: přečíst poznámky, `zpracuj`,
 `rozdil`, `schval`.
+
+### Než začneš: změř svůj kód
+
+```
+python pv.py zmer C:\cesta\ke\zdrojakum
+```
+
+Kód jen přečte. Nic nepřekládá, nespouští a nikam neposílá. Vypíše, kolik
+metod je bez známé překážky a na čem by ostatní skončily.
+`build/mereni/souhrn.md` obsahuje jen počty; tabulky vedle něj obsahují jména
+a úryvky kódu, ty z firmy neposílej. Je to horní odhad.

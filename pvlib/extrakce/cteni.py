@@ -485,6 +485,7 @@ def _ciselne(x) -> bool: return isinstance(x, (int, Decimal)) and not isinstance
 
 
 def _rovno(a, b) -> bool:
+    if type(a) is int and type(b) is int: return a == b
     if _ciselne(a) and _ciselne(b): return a == b if isinstance(a, int) and isinstance(b, int) else CTX.subtract(Decimal(a), Decimal(b)).copy_abs() < MALO
     return a == b
 
@@ -519,19 +520,31 @@ class Pocitac:
             m.kroky[klic] = Misto(q.telo or Blok(), m, {q.jmeno: i if q.pres is None else prvek})
         return m.kroky[klic]
 
-    def meze(self, m: Misto, q: Smycka):
-        """Kroky smyčky, postupně (u „dokud“ se neví dopředu, kolik jich bude)."""
+    def meze(self, m: Misto, q: Smycka, od: int = 0):
+        """Kroky smyčky od daného pořadí; u „dokud“ se neví dopředu, kolik jich bude. Co už se zjistilo, se nepočítá znovu."""
+        stav = m.pamet.setdefault((id(q), "kroky"), {"kroky": [], "konec": False})
+        while True:
+            if od < len(stav["kroky"]):
+                yield stav["kroky"][od]
+                od += 1
+            elif stav["konec"] or not self.dalsi_krok(m, q, stav): return
+
+    def dalsi_krok(self, m: Misto, q: Smycka, stav: dict) -> bool:
+        kroky, i = stav["kroky"], len(stav["kroky"])
         if q.pres is not None:
-            for i, x in enumerate(self.h(q.pres, m)): yield i, self.krok(m, q, i, x)
-            return
-        i = self.cele(self.h(q.od, m))
-        do = self.cele(self.h(q.do, m)) if q.do is not None else None
-        while do is None or i <= do:
-            k = self.krok(m, q, i)
-            if q.dokud is not None and not self.h(q.dokud, k): return
-            yield i, k
-            if q.zastav is not None and self.h(q.zastav, k): return
-            i += 1
+            for j, x in enumerate(self.h(q.pres, m)):
+                if j >= i: kroky.append((j, self.krok(m, q, j, x)))
+            stav["konec"] = True
+            return len(kroky) > i
+        dal = True
+        if i and q.zastav is not None and self.h(q.zastav, kroky[-1][1]): dal = False
+        i = self.cele(self.h(q.od, m)) + i
+        if dal and q.do is not None and i > self.cele(self.h(q.do, m)): dal = False
+        k = self.krok(m, q, i) if dal else None
+        if dal and q.dokud is not None and not self.h(q.dokud, k): dal = False
+        if dal: kroky.append((i, k))
+        else: stav["konec"] = True
+        return dal
 
     @staticmethod
     def cele(x) -> int:
@@ -647,9 +660,11 @@ class Pocitac:
         if i in rada: return rada[i]
         if jm not in b.kroky: raise Odmitnout("index mimo řadu")
         q, index, h = b.kroky[jm]
-        for _, krok in self.meze(p, q):          # popořadě, ať se nezanořuje do hloubky
+        poradi = p.pamet.setdefault((jm, "poradi"), [0])
+        for _, krok in self.meze(p, q, poradi[0]):          # popořadě, ať se nezanořuje do hloubky
             k = self.cele(self.h(index, krok))
             if k not in rada: rada[k] = self.hodnota(h, krok)
+            poradi[0] += 1
             if k == i: return rada[i]
         raise Odmitnout("index mimo řadu")
 
@@ -764,7 +779,8 @@ class Pocitac:
         if op == "=": return _rovno(a, b)
         if op == "≠": return not _rovno(a, b)
         if not _ciselne(a) or not _ciselne(b): raise Neprectu(f"porovnává se {a!r} a {b!r}")
-        return {"<": _mensi(a, b), "≤": not _mensi(b, a), ">": _mensi(b, a), "≥": not _mensi(a, b)}[op]
+        if op in "<≥": return _mensi(a, b) == (op == "<")
+        return _mensi(b, a) == (op == ">")
 
     def volani(self, jm, arg):
         if jm in self.spec.data: return self.spec.data[jm](*arg)

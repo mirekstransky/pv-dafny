@@ -101,3 +101,12 @@ def strom(dotnet: str, dll: Path, soubor_zadani: Path, vystup: Path) -> dict:
     beh = subprocess.run([dotnet, str(dll), "strom", str(soubor_zadani), str(vystup)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if beh.returncode: raise Chyba("Rozbor kódu selhal:\n" + (beh.stdout + beh.stderr)[-3000:])
     return json.loads(vystup.read_text(encoding="utf-8"))
+
+
+def s_pocitadlem(dotnet: str, dll: Path, soubor_zadani: Path, adapter_dll: Path, kam: Path) -> tuple[Path, list] | None:
+    """Starý kód přeložený znovu s počítadlem v každé větvi; None, když se takhle přeložit nedá."""
+    mapa = kam.with_suffix(".json")
+    beh = subprocess.run([dotnet, str(dll), "pokryti", str(soubor_zadani), str(adapter_dll.parent), str(kam), str(mapa)],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if beh.returncode: return None
+    return kam / adapter_dll.name, json.loads(mapa.read_text(encoding="utf-8"))

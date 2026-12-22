@@ -42,6 +42,10 @@ class Most:
             vysledky += self._dotaz({"co": "volej", "metoda": metoda, "davka": davka[i:i + 500]})["h"]
         return vysledky
 
+    def pokryti(self) -> dict:
+        """Větve původního kódu, které se zatím vykonaly (jen u knihoven přeložených s počítadlem)."""
+        return self._dotaz({"co": "pokryti"})["h"]
+
     def data(self, jmeno, arg):
         klic = (jmeno, tuple(str(x) for x in arg))
         if klic not in self._pamet:

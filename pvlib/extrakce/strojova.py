@@ -465,7 +465,8 @@ def _ukazka_dat(z: dict, jmeno: str, model, most, zaznamy_klicu, slozka: Path) -
 
 class Vysledek:
     """Hotový rozbor. Text se z něj dá napsat opakovaně, pokaždé s jinými popisy."""
-    def __init__(self, vypocty, nal, jmeno, zdroje, prepis_ai=()):
+    def __init__(self, vypocty, nal, jmeno, zdroje, prepis_ai=(), pokryti=None):
+        self.pokryti = pokryti                    # (počet větví starého kódu, nespuštěné), None = nešlo změřit
         self.vypocty, self.nalezy, self.jmeno, self.zdroje, self.prepis_ai = vypocty, nal, jmeno, zdroje, list(prepis_ai)
         self.spec = self._spec({})
 
@@ -474,7 +475,7 @@ class Vysledek:
         return zapis.Specifikace(self.vypocty, popis, autor, {"cislo": self.jmeno[:2], "jmeno": self.jmeno, "prepis": bool(self.prepis_ai)})
 
     def specifikace(self, popis: dict | None = None) -> str: return self._spec(popis or {}).text()
-    def poznamky(self, popis: dict | None = None) -> str: return _poznamky(self.vypocty, self.nalezy, popis or {}, self.jmeno, self.zdroje, self.prepis_ai)
+    def poznamky(self, popis: dict | None = None) -> str: return _poznamky(self.vypocty, self.nalezy, popis or {}, self.jmeno, self.zdroje, self.prepis_ai, self.pokryti)
     def znacky(self) -> list[str]: return _znacky(self.spec)
     def vstupy(self) -> list[str]: return list(self.spec.sloupce)
 
@@ -507,6 +508,8 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
             zaznamy, pady = _porovnej(skupina, most, data, ROZPOCET // len(skupiny), bool(prepisy))
             souhrny += [(z, pady) for z in zaznamy]
         _jina_kultura(vypocty, souhrny, kultura, lambda k: Most(dotnet, dll, adapter_dll, trida, data, k))
+        pokryti = _pokryti_kodu(vypocty, souhrny, preklad.s_pocitadlem(dotnet, dll, zadani_rozboru, adapter_dll, build / f"pokryti-{jmeno}"),
+                                lambda d: Most(dotnet, dll, d, trida, data, kultura), strom, pouzite, set(prepisy or {}))
         zpet = {b: a for a, b in prepsane.items()}
         zdroje_kodu = sorted({zpet.get(s, s) for k in pouzite if (s := strom["metody"][k]["soubor"])}, key=lambda s: ("Adapter" in s, s))
         for v in vypocty:
@@ -518,7 +521,7 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
             v.soubory = {}
             for e in _projdi_vse(v.model):
                 if e.op == "soubor" and e.a[0].op == "fce" and V.je_konst(e.a[0].a[-1]): v.soubory[e.a[0].a[-1].a[0]] = _ukazka_souboru(data / e.a[0].a[-1].a[0])
-        vysledek = Vysledek(vypocty, [], jmeno, zdroje_kodu, prepis.rozdil(koren, adapter, prepisy) if prepisy else [])
+        vysledek = Vysledek(vypocty, [], jmeno, zdroje_kodu, prepis.rozdil(koren, adapter, prepisy) if prepisy else [], pokryti)
         for v, (zaznamy, pady) in zip(vypocty, souhrny):
             most.zdroje = v.model.zdroje
             _popis_padu(v, pady)
@@ -527,7 +530,7 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
             delky = sorted({len(z["h"]) for z in zaznamy if z["h"] is not None}) if v.rada else []
             v.delka_slovy = f"{delky[0]} až {delky[-1]} hodnot podle vstupů" if len(delky) > 1 else f"{delky[0]} hodnot" if delky else ""
             if v.rada: v.delka_slovy = _delka(v) or v.delka_slovy
-        vysledek.nalezy = nalezy.najdi(vypocty, strom, pouzite)
+        vysledek.nalezy = nalezy.najdi(vypocty, strom, pouzite, pokryti)
         return vysledek
     finally:
         most.zavri()
@@ -581,6 +584,22 @@ def _spust_stary_kod(dotnet, dll, adapter_dll, trida, data, kultura) -> Most:
     return most
 
 
+def _pokryti_kodu(vypocty: list[Vyp], souhrny: list, knihovna, spust, strom: dict, pouzite: set, prepsane: set):
+    """Zopakuje všechny vyzkoušené vstupy na starém kódu s počítadlem. Vrátí (počet větví, nespuštěné větve)."""
+    if knihovna is None: return None
+    adapter_dll, body = knihovna
+    # u přepisu od AI patří k výpočtu i metody, které v přepsaném souboru nezbyly
+    body = [b for b in body if b["metoda"] in pouzite or b["soubor"] in prepsane and b["metoda"] not in strom["metody"]]
+    most = spust(adapter_dll)
+    try:
+        for v, (zaznamy, _) in zip(vypocty, souhrny):
+            if [_ma_byt(h) for h in most.volej(v.metoda, [z["vstup"] for z in zaznamy])] != [z["h"] for z in zaznamy]: return None
+        zasahy = most.pokryti()
+    except Chyba: return None
+    finally: most.zavri()
+    return len(body), [b for b in body if zasahy[str(b["projekt"])][b["cislo"]] == "0"]
+
+
 def _jina_kultura(vypocty: list[Vyp], souhrny: list, kultura: str, spust):
     """Tytéž vstupy ještě jednou s jinou kulturou. Když vyjde něco jiného, výsledek závisí na nastavení serveru."""
     jina = "" if kultura else "cs-CZ"
@@ -620,7 +639,7 @@ def _znacky(spec) -> list[str]:
     return list(dict.fromkeys(ven))
 
 
-def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=()) -> str:
+def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=(), pokryti=None) -> str:
     komentare = popis.get("podezrele") or {}
     t = [f"# {jmeno[:2]} – poznámky ke strojové extrakci", "", f"Zdroj: {', '.join(zdroje)}", "",
          "Vzorce, rozsahy a příklady sestavil stroj, ne AI. Text označený „AI:“ je komentář, který na výpočet nemá vliv.", "",
@@ -642,6 +661,13 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=()) -> str:
         if bez: t.append(f"- Hodnota přesně v půli (2,5) při zkoušení nenastala u {', '.join(f'`{k}`' for k in dict.fromkeys(bez))}; "
                          "jestli se polovina zaokrouhluje nahoru, nebo k sudé, je tam jen přečtené z kódu.")
     t = [x for i, x in enumerate(t) if not x or x not in t[:i]]
+    if pokryti is None: t.append("- Kolik větví původního kódu se při zkoušení spustilo, se tady nepodařilo změřit.")
+    else:
+        celkem, nespustene = pokryti
+        t.append(f"- Původní kód (měřeno přímo v něm, ne v modelu): z {celkem} větví použitých metod se spustilo {celkem - len(nespustene)}"
+                 + (". Nespustily se:" if nespustene else "."))
+        t += [f"  - {b['soubor']}, řádek {b['radek']}: {b['popis']}" for b in nespustene[:30]]
+        if len(nespustene) > 30: t.append(f"  - a dalších {len(nespustene) - 30}")
     t += ["", "Je to měření, ne důkaz.", ""]
     if prepis_ai:
         t += ["## Co ze starého kódu přepsala AI", "", "Těmto místům stroj nerozuměl, proto je AI zapsala jednodušeji (`extrakce/" + jmeno + "-prepis/`). "

@@ -34,6 +34,7 @@ internal sealed class Most
                     "volej" => Volej((string)d["metoda"]!, d["davka"]!.AsArray()),
                     "data" => Data(d),
                     "ahoj" => new JsonObject(),
+                    "pokryti" => Zasahy(),
                     _ => throw new InvalidOperationException("neznámý dotaz"),
                 };
             }
@@ -46,6 +47,15 @@ internal sealed class Most
         }
 
         return 0;
+    }
+
+    // Které větve se od spuštění vykonaly (jen v knihovnách přeložených s počítadlem, viz Pokryti.cs).
+    private static JsonNode Zasahy()
+    {
+        var ven = new JsonObject();
+        foreach (var t in AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).SelectMany(a => a.DefinedTypes).Where(t => t.Name.StartsWith("PvPokryti_")))
+            ven[t.Name["PvPokryti_".Length..]] = new string(((bool[])t.GetField("Zasahy", Vse)!.GetValue(null)!).Select(z => z ? '1' : '0').ToArray());
+        return new JsonObject { ["h"] = ven };
     }
 
     private JsonNode Volej(string metoda, JsonArray davka)

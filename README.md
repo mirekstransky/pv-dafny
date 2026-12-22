@@ -10,11 +10,11 @@ Nástroj `pv.py` umí dvě cesty a obě jsou stejně platné:
 | | Cesta A: od specifikace ke kódu | Cesta B: od kódu ke specifikaci a zpátky |
 |---|---|---|
 | kdy | vzniká **nová** metoda | metoda **už existuje v C#** a přijde tiket nebo požadavek na rozšíření |
-| začíná | matematik napíše specifikaci | agent vytáhne specifikaci ze starého kódu |
+| začíná | matematik napíše specifikaci | stroj sestaví specifikaci ze starého kódu; AI jen když stroj nestačí |
 | pokračuje | AI napíše kód a důkaz | chyba se najde a opraví ve specifikaci, AI napíše kód a důkaz |
 | navíc zaručuje | – | mimo vymezenou oblast je výsledek stejný jako před opravou (důkaz pro všechny vstupy) |
 | jak na to | [Cesta A](#cesta-a-od-specifikace-ke-kódu) | [Cesta B](#cesta-b-od-kódu-ke-specifikaci-a-zpátky) |
-| ověření | [Ověření produkční varianty](#ověření-produkční-varianty) | [Pilot cesty B](#pilot-cesty-b) |
+| ověření | [Ověření produkční varianty](#ověření-produkční-varianty) | [Pilot cesty B](#pilot-cesty-b), [Strojová extrakce](#strojová-extrakce) |
 
 Obě cesty mají společný formát specifikace, důkazy, příjem, schválení
 i vydání. Metoda převzatá cestou B je pak v repozitáři stejná jako metoda
@@ -31,7 +31,7 @@ píše AI? Samotná AI kód napíše, ale nikdo neví, jestli je správně. Prot
 tu AI nepíše jen kód, ale i **formální důkaz**, že kód dělá přesně to, co
 říká specifikace, a ten důkaz kontroluje stroj (Dafny), ne člověk ani AI.
 
-Repozitář vznikal v šesti krocích:
+Repozitář vznikal v sedmi krocích:
 
 1. **Pilot.** Řetězec od české specifikace po C# knihovnu, tři učebnicové
    výpočty, jeden příkaz, který všechno ověří.
@@ -49,6 +49,10 @@ Repozitář vznikal v šesti krocích:
 6. **Opačný směr (cesta B).** Ze starého kódu v C# se vytáhne specifikace,
    chyba se opraví v ní a stroj dokáže, že se oprava nedotkla ničeho jiného.
    Vyzkoušeno [pilotem](#pilot-cesty-b).
+7. **Strojová extrakce.** Specifikaci ze starého kódu sestaví program místo
+   AI: za desítky vteřin místo čtvrthodiny a pokaždé znak po znaku stejně.
+   AI se pustí jen na místo, kterému stroj nerozumí, a výsledek zase ověří
+   stroj ([co vyšlo](#strojová-extrakce)).
 
 Jak dopadlo ověření produkční varianty, je v oddílu
 [Ověření produkční varianty](#ověření-produkční-varianty); starší testy
@@ -141,7 +145,9 @@ bez CI/CD.
 python pv.py over                  ověří celý řetězec (asi 40 vteřin)
 python pv.py stav                  co je zpracované, schválené a co čeká
 python pv.py zpracuj …             cesta A: AI udělá ze specifikace dokázaný kód
-python pv.py extrahuj …            cesta B: AI napíše specifikaci ze starého kódu
+python pv.py rozeber …             cesta B: stroj sestaví specifikaci ze starého kódu
+python pv.py rozeber … --ai        cesta B: totéž, AI smí přepsat místo, kterému stroj nerozumí
+python pv.py extrahuj …            cesta B: celou specifikaci napíše AI (poslední možnost)
 python pv.py diagnostikuj …        cesta B: AI najde příčinu tiketu
 python pv.py zapracuj …            cesta B: AI zapracuje schválenou změnu
 python pv.py rozdil <Jednotka>     cesta B: rozdílový test proti starému kódu
@@ -218,20 +224,42 @@ si z ní jen to, co ke kroku patří. Žádný agent neschvaluje vlastní práci
 
 ### Převzetí metody (jednou)
 
-1. **Extrakce.** Agent přečte starý kód a napíše českou specifikaci toho, co
-   kód dělá, včetně chyb. Nic neopravuje; podezřelá místa vypíše. Starý kód
-   musí být v repozitáři a musí jít spustit z příkazové řádky (vzor
-   `stare/Spust`).
+1. **Extrakce.** Vývojář napíše krátký adaptér ke staré metodě (vzor
+   `stare/TarifAdapter`): jak ji zavolat s jednotlivými vstupy. Pak specifikaci
+   toho, co kód dělá, včetně chyb, sestaví **stroj bez AI**:
 
    ```
-   python pv.py extrahuj stare/StaraKnihovna/TarifniSluzba.cs \
-       --metoda TarifniSluzba.Vypocti --jako 11-nazev --vypocet JmenoVypoctu
+   python pv.py rozeber stare/TarifAdapter --jako 11-nazev \
+       --vypocet JmenoVypoctu=MetodaAdapteru
    ```
 
-   `--vypocet` jde uvést víckrát, `--spusteni "…"` agentovi řekne, jak starý
-   kód spustit. Převezme se jen `specifikace/11-nazev.md`
-   a `extrakce/11-nazev-poznamky.md`; když agent změní cokoli jiného nebo
-   některému výpočtu chybí příklady, nepřevezme se nic.
+   `--vypocet` jde uvést víckrát; řada po letech, která začíná rokem 1, končí
+   `@1`. Vznikne `specifikace/11-nazev.md` a `extrakce/11-nazev-poznamky.md`
+   s podezřelými místy. Zapíšou se, jen když model sestavený z kódu dává na
+   všech zkoušených vstupech přesně totéž co starý kód.
+
+   **AI jen když stroj nestačí.** Když stroj některému místu nerozumí, nic
+   nezapíše a řekne řádek. Pak jsou dvě možnosti, v tomhle pořadí:
+
+   - `rozeber … --ai`: AI zapíše jednodušeji jen to místo a stroj výsledek
+     ověří proti původnímu kódu. Přepis se uloží do
+     `extrakce/11-nazev-prepis/`, takže další běhy AI nepotřebují.
+   - `extrahuj`: celou specifikaci napíše AI. Trvá to déle a dva běhy dají
+     pokaždé jiný text.
+
+     ```
+     python pv.py extrahuj stare/StaraKnihovna/TarifniSluzba.cs \
+         --metoda TarifniSluzba.Vypocti --jako 11-nazev --vypocet JmenoVypoctu
+     ```
+
+     `--spusteni "…"` agentovi řekne, jak starý kód spustit (vzor
+     `stare/Spust`). Když změní cokoli mimo specifikaci a poznámky nebo
+     některému výpočtu chybí příklady, nepřevezme se nic.
+
+   `rozeber … --popis` nechá AI doplnit názvy a komentáře k podezřelým místům
+   (vzorce ani příklady změnit nemůže). `rozeber … --kontrola` ověří, že
+   uložená specifikace pořád odpovídá kódu. Návrh a záruky:
+   `docs/strojova-extrakce.md`.
 
 2. **Dokázaný kód** stejně jako v cestě A:
 
@@ -239,8 +267,8 @@ si z ní jen to, co ke kroku patří. Žádný agent neschvaluje vlastní práci
    python pv.py zpracuj specifikace/NN-nazev.md
    ```
 
-3. **Rozdílový test.** Vývojář napíše krátký adaptér ke staré metodě (vzor
-   `stare/TarifAdapter`) a nastavení `rozdil/<Jednotka>.toml`. Pak:
+3. **Rozdílový test.** Ke stejnému adaptéru přibude nastavení
+   `rozdil/<Jednotka>.toml`. Pak:
 
    ```
    python pv.py rozdil <Jednotka>

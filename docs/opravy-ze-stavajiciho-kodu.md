@@ -60,9 +60,12 @@ neschvaluje vlastní práci.
 1. **Vymezení.** Vývojář určí metodu a napíše krátký adaptér: jak se stará
    metoda zavolá s jednotlivými vstupy (`rozdil/<Jednotka>.toml`). Načítání
    dat z requestu a katalogu zůstává ve starém kódu.
-2. **Extrakce.** Extraktor napíše `specifikace/NN-nazev.md` podle
-   `docs/extrakce-specifikace.md`. Kontrolní příklady počítá spuštěním
-   starého kódu. Vrátí seznam podezřelých míst.
+2. **Extrakce.** `specifikace/NN-nazev.md` sestaví stroj příkazem `rozeber`
+   (návrh v `docs/strojova-extrakce.md`). Když některému místu nerozumí, smí ho
+   s přepínačem `--ai` jednodušeji zapsat AI; teprve když nepomůže ani to,
+   napíše celou specifikaci extraktor podle `docs/extrakce-specifikace.md`
+   (`extrahuj`). Kontrolní příklady vždy počítá starý kód. Vrátí se i seznam
+   podezřelých míst.
 3. **Zpracování.** `python pv.py zpracuj` + `prijmi`, beze změny proti
    produkční variantě.
 4. **Charakterizační rozdílový test.** `python pv.py rozdil <Jednotka>`:
@@ -104,6 +107,7 @@ neschvaluje vlastní práci.
 
 | část | co dělá |
 |---|---|
+| `python pv.py rozeber` | specifikaci ze starého kódu sestaví stroj, AI jen s `--ai` (místo, kterému stroj nerozumí) a `--popis` (názvy); přidáno později, viz `docs/strojova-extrakce.md` |
 | `python pv.py extrahuj`, `diagnostikuj`, `zapracuj` | pustí agenta pro daný krok v oddělené kopii a převezmou jen to, co ke kroku patří |
 | `python pv.py rozdil <Jednotka>` | rozdílový test dokázané knihovny proti starému kódu podle `rozdil/<Jednotka>.toml`; hlásí rozdíly v hodnotách a v odmítání, u otevřené změny je dělí na „uvnitř oblasti“ a „mimo oblast“ |
 | `python pv.py zmena <Jednotka>` | otevře změnu: uloží předchozí formální specifikaci jako modul `<Nazev>PredSpec` |

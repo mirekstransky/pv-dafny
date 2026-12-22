@@ -405,6 +405,30 @@ Pilot je snadnější než provoz: starý kód je krátký, čistý a v `decimal
 chyba byla nedůslednost viditelná v kódu a matematika hrál autor testu.
 Podrobně, včetně toho, co nástroj neumí, ve zprávě o pilotu.
 
+## Strojová extrakce
+
+Podrobně v `docs/testy/strojova-extrakce-vysledky.md`; návrh v
+`docs/strojova-extrakce.md`, kritéria sepsaná předem.
+
+Extrakce od AI trvala čtvrthodinu a dva běhy daly pokaždé jiný text. Nový
+postup se řídí jedním pravidlem: **co jde udělat strojem, dělá stroj; AI se
+pustí, jen když stroj narazí, a její práci zase ověří stroj.**
+
+| | AI píše všechno (`extrahuj`) | stroj (`rozeber`) |
+|---|---|---|
+| čas na metodu | 9 až 18 minut | 8 až 87 vteřin |
+| tokeny na metodu | 114 až 168 tisíc | 0 |
+| tři běhy nad stejným kódem | pokaždé jiný text (zkoušeno dvakrát) | všech 28 souborů bajt po bajtu stejných |
+| rozdíly proti starému kódu | 0 | 0, kromě nepřesnosti čísel, kterou nástroj sám hlásí |
+| upozorní na věcnou chybu v kódu | dobře | málo (4 z 22); doplní AI v kroku `--popis` (6 ze 6) |
+
+Zkoušelo se to na 15 smyšlených metodách od čtyř agentů, kteří nástroj
+neznali. **Napoprvé stroj zvládl 5 z 15**, ostatní odmítl s uvedením řádku;
+špatnou specifikaci nevydal žádnou. Po rozšíření zvládne 12 sám, dvě
+s přepisem jednoho místa od AI (`--ai`) a jednu ne, protože bere data jako
+text. Strojová specifikace odkupného prošla celou cestou až k dokázané
+knihovně: 20 000 vstupů, 0 rozdílů proti starému kódu.
+
 ## Testy: co se zkoušelo, jak a co vyšlo
 
 Testy 05–17 běžely na pilotním uspořádání, před produkční variantou.
@@ -630,9 +654,11 @@ a výsledek má vlastnosti z oddílu „Co musí vždy platit“.
 - **Matematik** napíše specifikaci: vzorec, rozsahy vstupů, zaokrouhlení,
   „co musí vždy platit“ a kontrolní příklady včetně vstupů, které se musí
   odmítnout. Dafny nikdy nevidí.
-- **Extraktor a diagnostik** (AI, jen cesta B): první napíše specifikaci ze
-  starého kódu, druhý najde v ní příčinu tiketu a navrhne změnu. O změně
-  rozhoduje matematik.
+- **Stroj při extrakci** (jen cesta B) sestaví specifikaci ze starého kódu.
+  AI smí zapsat jednodušeji místo, kterému nerozumí, a doplnit názvy
+  a komentáře. Celou specifikaci píše AI, jen když nepomůže ani to.
+- **Diagnostik** (AI, jen cesta B) najde ve specifikaci příčinu tiketu
+  a navrhne změnu. O změně rozhoduje matematik.
 - **AI agent** podle `AGENTS.md` napíše formální specifikaci, implementaci
   s důkazem a manifest. Nic jiného. Když je zadání neúplné, vrátí otázky.
 - **Schvalovatel** (matematik nebo vývojář) přečte formální specifikaci
@@ -646,7 +672,7 @@ a výsledek má vlastnosti z oddílu „Co musí vždy platit“.
 ```
 pv.py, pvlib/         nástroj (důvěryhodná základna)
 AGENTS.md             pravidla pro AI agenta
-specifikace/          české specifikace matematika (00–09)
+specifikace/          české specifikace (00–10)
 data/                 smyšlená úmrtnostní tabulka a katalog nákladů (CSV)
 formalni/             formální specifikace v Dafny (píše agent, schvaluje člověk)
 implementace/         implementace a důkazy v Dafny (píše agent)
@@ -655,18 +681,21 @@ schvaleni/            záznamy o schválení (vzniknou příkazem `schval`)
 zmeny/                záznamy otevřených změn (zapisuje `zmena`)
 rozdil/               nastavení rozdílových testů proti starému kódu
 stare/                smyšlená „stará knihovna“ pro pilot oprav a adaptér k ní
-extrakce/             poznámky agenta k extrakci specifikace z kódu
+extrakce/             poznámky k extrakci, popisy a přepsaná místa od AI
 tikety/               tikety použité v pilotu oprav
 diagnozy/             zprávy agenta k tiketům (zapisuje `diagnostikuj`)
 dotnet/PojistnaMatematika/
     Zaklad/           ručně psaný základ: načtení dat, převody jednotek
     Generated/        vzniká při ověření: dokázaný kód a fasáda
 dotnet/Pv.Cli/        obecná konzole: kontrolní příklady a ukázka
+dotnet/Pv.Rozbor/     rozbor starého C# pro strojovou extrakci a spouštění starého kódu
+pvlib/extrakce/       strojová extrakce: výklad kódu, porovnání, zápis specifikace
 testy/                testy nástroje: skener, manifest, odolnost kontroly
 ukazky-selhani/       chybná implementace, chybná specifikace
 nastroje/             vznik tabulky, nezávislé kontrolní výpočty, mutační test, měření výkonu
 docs/produkcni-varianta.md   návrh produkční varianty a její záruky
 docs/opravy-ze-stavajiciho-kodu.md   opravy stávajících metod přes specifikaci
+docs/strojova-extrakce.md    specifikace ze starého kódu bez AI (nebo s AI jen na zaseknuté místo)
 docs/extrakce-specifikace.md, docs/oprava-chyby.md   pravidla pro extrakci a diagnózu
 docs/sablona-specifikace.md  jak má specifikace vypadat
 docs/testy/           kritéria sepsaná předem, výsledky a podklady testů
@@ -724,6 +753,9 @@ odmítne právě každý vstup mimo povolený rozsah, je dokázané.
   po vydání. U druhé opravy téže metody hlásí `rozdil` jako nečekané i rozdíly
   z první opravy, protože porovnává vždy s původním kódem. Důkaz „jinde beze
   změny“ tím dotčený není, ten porovnává s poslední přijatou verzí.
+- **Strojová extrakce: co neumí.** Data smluv jako vstup (datum se musí předat
+  jako rok, měsíc a den), třídění a rekurzi jen přes `--ai`. Část metod
+  napoprvé odmítne a je potřeba ji rozšířit. Obchodní smysl nehodnotí.
 - **Neověřeno:** skutečný aktuár, metoda a tiket z provozu, běh na Windows, příkazy
-  `zpracuj`, `extrahuj`, `diagnostikuj` a `zapracuj` se skutečným agentem
+  `zpracuj`, `rozeber --ai`, `extrahuj`, `diagnostikuj` a `zapracuj` se skutečným agentem
   (testy je zkouší s falešným), model jiného výrobce.

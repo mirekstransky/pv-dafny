@@ -11,9 +11,9 @@ from fractions import Fraction
 from pathlib import Path
 
 from . import vyrazy as V
-from .aritmetika import REZIMY, Nejiste, Selhani, celedel, zbytek
+from .aritmetika import REZIMY, Selhani, celedel, zbytek
 from .vykladac import holy_typ, prvek_typ
-from .vyrazy import CELE, E
+from .vyrazy import CELE
 
 LIMIT_KROKU = 200_000
 
@@ -220,7 +220,7 @@ class _Kod:
             self.r(o, f"def {n}_telo({n}_i):")
             self.r(o + 1, f"h = {n}_c.get({n}_i)")
             self.r(o + 1, "if h is not None: return h")
-            self.r(o + 1, f"KROKY[0] += 1")
+            self.r(o + 1, "KROKY[0] += 1")
             self.r(o + 1, f"m{o + 1} = {{}}")
             self.rozsah(q.telo, o + 1)
             casti = [self.g(e) for e in self.sloty.get(id(q), [])]

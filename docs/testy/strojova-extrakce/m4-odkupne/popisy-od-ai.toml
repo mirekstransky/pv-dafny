@@ -1,0 +1,92 @@
+# Popisy ke strojové extrakci. Výpočet nemění, jen ho vysvětlují.
+nazev = "Odkupné při stornu pojistné smlouvy podle tarifu"
+co_se_pocita = """
+Klient předčasně ukončí (stornuje) pojistnou smlouvu a výpočet určí, kolik peněz dostane.
+Rok po roce se sestaví kapitál smlouvy ze zaplaceného pojistného, srážek na náklady, ceny za riziko úmrtí a úroku; tarif JP má pojistné jednorázové, ostatní tarify (KZ1, KZ2, DP) roční.
+Od kapitálu se odečtou dosud nesplacené pořizovací náklady, storno poplatek podle tarifu a počtu dokončených let, daň a nakonec půjčka.
+`OdkupneTarif` je částka k výplatě, `OdkupnePoplatek` je stržený storno poplatek a `OdkupneDan` je stržená daň.
+Co zkratky tarifů znamenají, z kódu nejde poznat.
+"""
+# Místa v kódu, kterých si stroj nevšiml (například komentář, který neodpovídá kódu).
+dalsi = [
+  "Řádek 124: komentář říká jen „akce“, ale půlí se i výchozí poplatek ve výši celého kapitálu. Smlouva KZ2 z akce tak dostane polovinu kapitálu i v prvních letech a v roce po desátém výročí, kdy ostatní smlouvy KZ1 a KZ2 nedostanou nic. Žádný kontrolní příklad vliv akce neukazuje; jediný s počátkem v akci má nulový kapitál.",
+  "Řádek 144: zaplacené pojistné se pro daň odhaduje poměrně podle měsíců, i když podle komentáře na řádku 18 je pojistné roční a kapitál na řádku 105 roste po čtvrtletích. Základ daně se proto může lišit od rozdílu proti skutečně zaplacenému pojistnému. Metodika, na kterou odkazuje řádek 6, v kódu není, takže to musí potvrdit člověk.",
+  "Řádky 2 a 86: hlavička mluví o nové úrokové míře od roku 2004 bez výjimky, kód ale nechává začátku roku 2004 starou míru, a to jen u KZ1. Komentář „dobíhaly staré návrhy“ nevysvětluje, proč se výjimka netýká KZ2 a JP.",
+  "Řádky 65 a 66: KZ2 bere náklady z položky SMISENE-C a DP z položky SMISENE-B, takže pořadí písmen neodpovídá pořadí tarifů. DP navíc podle řádku 96 nemá riziko, a přesto používá náklady položky, jejíž název ukazuje na smíšené pojištění. Stojí za ověření, že přiřazení není prohozené.",
+  "Řádky 62 a 96: u DP se pojistná částka ve výpočtu vůbec nepoužije, přesto ji kontrola vstupů vyžaduje kladnou. Smlouvu DP bez pojistné částky kód odmítne.",
+  "Řádky 142 až 145: v kódu zůstal vypnutý starý výpočet daně, který počítal zaplacené pojistné po celých letech a zaokrouhloval na haléře. Nové pravidlo z června 2014 (řádek 6) platí bez ohledu na datum storna, tedy i pro storna před touto změnou.",
+  "Řádky 147 a 148: půjčka se odečítá až po dani, takže základ daně nesnižuje. Když je půjčka vyšší než odkupné, vyjde nula a nesplacený zbytek dluhu se nikde neukáže. Výsledek se po odečtení půjčky už nezaokrouhluje, proto může mít haléře.",
+  "Řádky 73 až 81: když položka v katalogu nákladů chybí, kód nic nenahlásí a počítá s nulovými náklady, takže odkupné vyjde vyšší. Sloupec `gama_bp` katalog obsahuje, ale výpočet ho nečte.",
+  "Řádek 38: soubor s úmrtností má v názvu „ilustrativni“ a používá se pro všechny tarify i roky počátku. Z kódu nejde poznat, jestli je to tabulka, podle které se má odkupné opravdu počítat.",
+  "Řádek 118: výchozí poplatek je celý kapitál a komentář to neříká. KZ1, KZ2 (mimo akci) ani DP proto v prvních letech nevyplatí nic; může to být záměr, ale z téže výchozí hodnoty vzniká i díra po desátém výročí.",
+  "Řádky 100 a 115: když cena rizika převýší kapitál, kapitál klesne pod nulu a záporný se přenáší a úročí do dalších let. Na nulu se srovná až na konci výpočtu, takže pozdější pojistné nejdřív splácí tento schodek.",
+  "Řádek 111: pojistná doba je pro výpočet pořizovacích nákladů shora omezená, ale komentář na řádku 107 mluví jen o době splácení. Důvod omezení v kódu není.",
+]
+
+[vstupy]
+tarif = "kód tarifu"
+vek = "vstupní věk"
+pojistnaDoba = "pojistná doba v letech"
+rokPocatku = "rok počátku"
+mesicPocatku = "měsíc počátku"
+rokStorna = "rok storna"
+mesicStorna = "měsíc storna"
+pojistneKc = "roční (u JP jednorázové) pojistné Kč"
+pojistnaCastkaKc = "pojistná částka Kč"
+pujckaKc = "půjčka Kč"
+
+[znacky]
+nMes = "počet měsíců od počátku do storna"
+nR = "počet dokončených pojistných roků"
+nZb = "měsíce navíc v rozpracovaném pojistném roce"
+dUrok_1 = "technická úroková míra podle roku počátku, před výjimkou a pozdější změnou"
+dUrok_2 = "technická úroková míra po výjimce pro staré návrhy KZ1"
+dUrok_3 = "technická úroková míra, se kterou se opravdu počítá"
+dP = "pojistné: roční, u JP jednorázové"
+dKap_1 = "kapitál na počátku smlouvy: u JP celé pojistné, jinak nic"
+dKap_2 = "kapitál při stornu, včetně části rozpracovaného roku po celých čtvrtletích"
+dKap_3 = "kapitál po odečtení nesplacených pořizovacích nákladů"
+dKap_4 = "tentýž kapitál, nejméně nula; počítá se z něj poplatek i odkupné"
+dKap_5 = "kapitál na začátku pojistného roku, před připsáním pojistného"
+dKap_6 = "kapitál po připsání ročního pojistného bez srážky na náklady"
+dKap_7 = "kapitál po připsání pojistného; u JP se v průběhu nic nepřipisuje"
+dKap_8 = "kapitál po odečtení ceny za riziko úmrtí v daném roce"
+dKap_9 = "kapitál po odečtení rizika; u DP se riziko neodečítá"
+dKap_10 = "kapitál na konci pojistného roku, po připsání úroku"
+dNakl_1 = "pořizovací náklady smlouvy celkem"
+dNakl_2 = "dosud nesplacená část pořizovacích nákladů"
+dNakl_3 = "odečítané pořizovací náklady; po skončení doby splácení nula"
+dStp_1 = "sazba storno poplatku KZ1 a KZ2 ve středních letech, každý rok klesá"
+dStp_2 = "sazba storno poplatku KZ1 a KZ2 podle dokončených let, bez akce"
+dStp_3 = "sazba storno poplatku KZ2 v akci"
+dStp_4 = "sazba storno poplatku DP v dřívějších letech, před posledním snížením"
+dStp_5 = "použitá sazba storno poplatku podle tarifu, jako podíl z kapitálu"
+mPopl = "storno poplatek"
+mOdk_1 = "kapitál po odečtení storno poplatku"
+mOdk_2 = "odkupné před daní a půjčkou, nejméně nula"
+mOdk_3 = "odkupné po odečtení daně a půjčky"
+mOdk_4 = "odkupné k výplatě, nejméně nula"
+mZakl = "základ daně: o kolik odkupné před daní převyšuje zaplacené pojistné"
+mDan_1 = "daň vypočtená ze základu"
+mDan_2 = "výsledná daň; bez kladného základu nula"
+dAlfa_1 = "sazba pořizovacích nákladů nalezená v dosud přečtených řádcích katalogu"
+dAlfa_2 = "sazba pořizovacích nákladů na právě čteném řádku katalogu"
+dAlfa_3 = "sazba pořizovacích nákladů po přečtení řádku; změní se jen na řádku, který patří k tarifu"
+dBeta_1 = "sazba srážky z ročního pojistného nalezená v dosud přečtených řádcích katalogu"
+dBeta_2 = "sazba srážky z ročního pojistného na právě čteném řádku katalogu"
+dBeta_3 = "sazba srážky z ročního pojistného po přečtení řádku; změní se jen na řádku, který patří k tarifu"
+dKapP = "předchozí hodnota kapitálu, tedy kapitál na začátku naposledy počítaného roku"
+dRiz_1 = "o kolik pojistná částka převyšuje kapitál"
+dRiz_2 = "částka v riziku: totéž, nejméně nula"
+sCesta = "složka s datovými soubory"
+aQ = "úmrtnostní tabulka: počet úmrtí na sto tisíc osob podle věku"
+
+[podezrele]
+1 = "Záleží na tom hodně: při stornu v roce po desátém výročí se u KZ1 a KZ2 použije výchozí poplatek ve výši celého kapitálu a klient nedostane nic (v akci KZ2 polovinu), i když o rok dřív je poplatek nízký a o rok později žádný. Vypadá to na chybu v hranici na řádku 123 a žádný kontrolní příklad takové storno neobsahuje."   # dira
+2 = "Nejspíš záměr: jsou to dvě nesouvisející pravidla, první pololetí roku 2004 u KZ1 (řádek 86) a první čtvrtletí roku 2007 u KZ2 (řádek 124). Obě končí celým obdobím, jen je každá hranice zapsaná jiným znaménkem."   # hranice
+3 = "V `double` se počítá kapitál a poplatek, daň a závěrečné odečty už jsou v `decimal`. Projevit se to může jen u částky těsně u hranice zaokrouhlení, zhruba o korunu; při porovnání s přesným výpočtem se žádný rozdíl nenašel."   # double
+4 = "U daně je zaokrouhlení dolů záměr, říká to komentář na řádku 141; u kapitálu a poplatku důvod v kódu není. Když poplatek sebere celý kapitál, může po zaokrouhlení vyjít o korunu vyšší než zaokrouhlený kapitál a záporné odkupné pak zachytí až řádek 139."   # ruzna-zaokrouhleni
+5 = "Projeví se jen tehdy, když poplatek vyjde přesně na půl koruny, a rozdíl je nejvýš koruna. Z kódu nejde poznat, jestli to autor chtěl, nebo čekal běžné zaokrouhlení poloviny nahoru."   # bankerske
+6 = "U daně je to nejspíš záměr, komentář na řádku 141 chce základ i daň v celých korunách. U odkupného na tom záleží proto, že se z už zaokrouhlené částky počítá daň; zaokrouhlení až na konci by mohlo dát výsledek o korunu jiný."   # mezivysledek
+7 = "Nejspíš záměr: jde o počet dokončených pojistných roků a zbylé měsíce se neztratí, počítají se zvlášť na řádku 59."   # celociselne
+8 = "Nejspíš záměr, protože následné násobení čtvrtinou odpovídá celým čtvrtletím, ale komentář na řádku 104 to neříká. Záleží na tom proto, že kapitál uvnitř čtvrtletí neroste a storno o měsíc později ho může zvýšit skokem."   # celociselne

@@ -141,7 +141,7 @@ Většinu z toho umí vyřešit stupeň 2; datum jako vstup zatím ne.
 
 ```
 python pv.py rozeber stare/TarifAdapter --jako 11-nazev \
-    --vypocet BruttoPojistne=BruttoPojistne --vypocet Rezerva=Rezervy
+    --vypocet StareBrutto=BruttoPojistne --vypocet StaraRezerva=Rezervy
 ```
 
 - `stare/TarifAdapter` je krátký projekt, který zavolá starou metodu

@@ -7,7 +7,7 @@ from fractions import Fraction
 from . import vyrazy as V
 from .vykladac import Smycka
 from .vyrazy import CELE, E, NECELE
-from .vzorky import atomy, linearni_atom
+from .vzorky import linearni_atom
 
 REZIM = {"kSude": "polovina k sudé číslici", "odNuly": "polovina směrem od nuly", "kNule": "useknutím k nule",
          "dolu": "dolů", "nahoru": "nahoru"}

@@ -21,7 +21,7 @@ from .aritmetika import Nejiste
 from .most import Most
 from .vykladac import Nepodporovano, Vykladac, je_rada
 from .vypocet import DataChyba, Vypocet
-from .vzorky import Nahoda, hranice, losuj, obory, prahy
+from .vzorky import Nahoda, _projdi_vse, hranice, losuj, obory, prahy
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
@@ -34,7 +34,7 @@ class Vyp:
         self.jmeno, self.metoda, self.prvni_rok = jmeno, metoda, prvni_rok
         self.model, self.rada, self.priklady, self.pady, self.pady_nalez = None, False, [], [], []
         self.nepokryte, self.rozdily_presnosti, self.pocet_presne, self.nejvic = [], [], 0, Fraction(0)
-        self.delka_slovy, self.vlastnosti = "", []
+        self.delka_slovy, self.vlastnosti, self.zaporny = "", [], None
 
 
 def rozloz(vypocty: list[str]) -> list[Vyp]:
@@ -121,6 +121,8 @@ def _porovnej(v: Vyp, most: Most, data: Path):
             i = next((i for i, (a, b) in enumerate(zip(z["h"], h or [])) if a != b), 0)
             v.nejvic = max(v.nejvic, abs(z["h"][i] - h[i]) if h else Fraction(0))
             v.rozdily_presnosti.append((z["vstup"] + ([f"rok {i + v.prvni_rok}"] if v.rada else []), zapis.cislo(z["h"][i]), zapis.cislo(h[i]) if h else "odmítne"))
+    zap = [(z["vstup"], i + v.prvni_rok, h) for z in zaznamy if z["h"] is not None for i, h in enumerate(z["h"]) if h < 0]
+    v.zaporny = zap[0] if zap else None
     v.zkouseno, v.platnych, v.stroj, v.presne = len(zaznamy), sum(z["h"] is not None for z in zaznamy), stroj, presne
     v.obory = ob
     return zaznamy, pady
@@ -233,9 +235,17 @@ def _zkus(vypocet, vstup):
     except Nejiste: return "nejisté"
 
 
-def _ukazka_dat(z: dict, jmeno: str, model, most, zaznamy_klicu) -> list[str]:
+def _ukazka_souboru(cesta: Path) -> list[str]:
+    try: radky = cesta.read_bytes().decode("utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError): return []
+    if len(radky) > 40: radky = radky[:40] + [f"… a dalších {len(radky) - 40} řádků"]
+    return ["Stav v době extrakce (závazný je soubor):", "", "```", *radky, "```", ""]
+
+
+def _ukazka_dat(z: dict, jmeno: str, model, most, zaznamy_klicu, slozka: Path) -> list[str]:
     """Stav dat v době extrakce: malé tabulky celé, řady zkráceně."""
     def bunka(h):
+        if isinstance(h, dict) and "s" in h and str(slozka) in h["s"]: return "(složka s daty)" + h["s"].replace(str(slozka), "")
         if isinstance(h, dict): return h.get("s") or (zapis.cislo(Fraction(h["f"])) if "f" in h else "…")
         return "…" if isinstance(h, list) else zapis.cislo(Fraction(h)) if h is not None and not isinstance(h, bool) else str(h)
     if not z["parametry"]:
@@ -324,7 +334,10 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
             klice = _klice_dat(v, most)
             for jm, z in v.model.zdroje.items():
                 most.zdroje = v.model.zdroje
-                z["ukazka"] = _ukazka_dat(z, jm, v.model, most, klice.get(jm, []))
+                z["ukazka"] = _ukazka_dat(z, jm, v.model, most, klice.get(jm, []), data)
+            v.soubory = {}
+            for e in _projdi_vse(v.model):
+                if e.op == "soubor" and e.a[0].op == "fce" and V.je_konst(e.a[0].a[-1]): v.soubory[e.a[0].a[-1].a[0]] = _ukazka_souboru(data / e.a[0].a[-1].a[0])
         vysledek = Vysledek(vypocty, [], jmeno, zdroje_kodu)
         for v, (zaznamy, pady) in zip(vypocty, souhrny):
             most.zdroje = v.model.zdroje

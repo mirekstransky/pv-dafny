@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import calendar
 import datetime
+import os
+import re
 from fractions import Fraction
+from pathlib import Path
 
 from . import vyrazy as V
 from .aritmetika import REZIMY, Nejiste, Selhani, celedel, zbytek
@@ -13,13 +16,13 @@ from .vyrazy import CELE, E
 LIMIT_KROKU = 200_000
 
 
-RIZIKA = {"prvek", "slovnikPrvek", "data", "nastav", "volani", "vkroku"}
+RIZIKA = {"prvek", "slovnikPrvek", "data", "nastav", "volani", "vkroku", "soubor"}
 
 
 def riskuje(e) -> bool:
     """Může výraz spadnout (index, chybějící klíč, dělení nulou)? Do definic nevstupuje."""
     return V.obsahuje(e, lambda x: x.op in RIZIKA or x.op in ("/", "%") and not (V.je_konst(x.a[1]) and x.a[1].a[0])
-                      or x.op == "fce" and x.a[0] in ("vyrez", "mocnina"))
+                      or x.op == "fce" and x.a[0] in ("vyrez", "mocnina", "naCislo"))
 
 
 class Odmitnuto(Exception):
@@ -127,6 +130,8 @@ class _Kod:
                 return f"mensi_vetsi({n!r}, {arg[0]}, {arg[1]})"
             if n == "abs": return f"abs({arg[0]})"
             if n == "sgn": return f"(porovnej({arg[0]}, 0 * {arg[0]}))" if a[1].t in V.NECELE else f"(({arg[0]} > 0) - ({arg[0]} < 0))"
+            if n in ("cesta", "rozdel"): return f"{n}({', '.join(arg)})"
+            if n == "naCislo": return f"na_cislo({arg[0]}, {t!r})"
             if n in ("cisloDne", "dniVMesici"): return f"{n}({', '.join(arg)})"
             if n in ("mocnina", "exp", "log", "sqrt"): return f"fce({n!r}, {', '.join(arg)})"
             if n == "velka": return f"{arg[0]}.upper()"
@@ -166,6 +171,11 @@ class _Kod:
             q = self.c(a[0], "q")
             return f"any({q}_telo(i)[{self.slot(a[0], a[1])}]() for i in range(len({self.g(a[0].pres)})))"
         if o == "stary": return "None"
+        if o == "soubor": return f"soubor({self.g(a[0])})"
+        if o == "klice": return f"list({self.g(a[0])}.keys())"
+        if o == "hodnoty": return f"list({self.g(a[0])}.values())"
+        if o == "dvojice_": return f"[{{'Key': k, 'Value': h}} for k, h in {self.g(a[0])}.items()]"
+        if o == "usek": return f"{self.g(a[0])}[{'max(0, ' + self.g(a[1]) + '):' if a[2].a[0] else ':max(0, ' + self.g(a[1]) + ')'}]"
         if o == "agreg":
             return f"agreguj({a[0]!r}, {self.g(a[1])}, {t!r})"
         if o == "text": return "'?'"
@@ -373,6 +383,21 @@ class Vypocet:
             c = A.porovnej(a, b)
             return (a if c <= 0 else b) if n == "min" else (a if c >= 0 else b)
 
+        soubory: dict = {}
+
+        def soubor(cesta):
+            if cesta not in soubory:
+                try: s = Path(cesta).read_bytes().decode("utf-8-sig")
+                except (OSError, UnicodeDecodeError): raise Selhani("soubor nejde přečíst") from None
+                s = s.replace("\r\n", "\n").replace("\r", "\n")
+                soubory[cesta] = s[:-1].split("\n") if s.endswith("\n") else s.split("\n") if s else []
+            return soubory[cesta]
+
+        def na_cislo(s, t):
+            s = s.strip()
+            if not re.fullmatch(r"[+-]?\d+" if t in CELE else r"[+-]?(\d+\.?\d*|\.\d+)", s): raise Selhani("text není číslo")
+            return int(s) if t in CELE else A.z_textu(s, t)
+
         def agreguj(n, rada, t):
             if n == "Sum":
                 h = 0 if t in CELE else A.z_celeho(0, t)
@@ -388,7 +413,8 @@ class Vypocet:
                   "deleno": s_mistem(A.deleno), "zbyt": s_mistem(A.zbyt), "Selhani": Selhani,
                   "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
                   "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "kryj": kryj, "mensi_vetsi": mensi_vetsi,
-                  "agreguj": agreguj, "cisloDne": cislo_dne, "dniVMesici": dni_v_mesici}
+                  "agreguj": agreguj, "cisloDne": cislo_dne, "soubor": soubor, "na_cislo": na_cislo,
+                  "cesta": lambda *c: os.path.join(*c), "rozdel": lambda s, o: s.split(o), "dniVMesici": dni_v_mesici}
         for n in ("plus", "minus", "krat", "mocni", "preved", "na_cele", "zaokr", "porovnej", "fce", "z_celeho"):
             jmenny[n] = getattr(A, n)
         exec(compile(self.zdroj, f"<model {rezim}>", "exec"), jmenny)

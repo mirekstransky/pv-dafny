@@ -141,6 +141,13 @@ def _spoj(op, neutral, pohlti, casti):
             if y is pohlti: return pohlti
             if y is not neutral and y not in ven: ven.append(y)
     if not ven: return neutral
+    # x = A už říká, že x ≠ B; a naopak „x = A nebo x ≠ B“ je jen x ≠ B
+    silny, slaby = ("==", "!=") if op == "a" else ("!=", "==")
+    pevne = {y.a[1]: y.a[2] for y in ven if y.op == "cmp" and y.a[0] == silny and je_konst(y.a[2]) and y.a[2].a[0] is not None}
+    if pevne:
+        if any(y.op == "cmp" and y.a[0] == silny and y.a[1] in pevne and je_konst(y.a[2]) and y.a[2].a[0] != pevne[y.a[1]].a[0] for y in ven): return pohlti
+        ven = [y for y in ven if not (y.op == "cmp" and y.a[0] == slaby and y.a[1] in pevne and je_konst(y.a[2]) and y.a[2].a[0] is not None
+                                      and y.a[2].a[0] != pevne[y.a[1]].a[0])]
     if any(ne(y) in ven for y in ven if y.op in ("cmp", "ne")): return pohlti
     return ven[0] if len(ven) == 1 else E(op, ven, "bool")
 

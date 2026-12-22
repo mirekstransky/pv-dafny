@@ -7,6 +7,10 @@ from .vzorky import _projdi_vse, atomy, linearni_atom
 from .zapis import REZIM, _zaokrouhleni, cislo, mist_slovy
 
 
+DULEZITOST = ["dira", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske",
+              "mezivysledek", "celociselne", "useknuti", "nepouzity", "bez-kontroly", "nevyzkousene"]
+
+
 def _radky(strom, pouzite):
     """Všechny uzly metod, kterými výpočet prochází, spolu s metodou."""
     for klic in sorted(pouzite):
@@ -57,9 +61,8 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
                if u["k"] == "Volani" and u["n"] == "Round" and not any(a and a["t"].endswith("MidpointRounding") for a in u["arg"])]
     for r, m in sorted(vychozi, key=lambda x: (x[1]["soubor"], x[0] or 0)):
         pridej("bankerske", f"{m['soubor']}, řádek {r}", "`Math.Round` bez uvedeného způsobu zaokrouhluje polovinu k sudé číslici (2,5 → 2), ne nahoru.")
-    for v in vypocty:
-        for kde, e, dal in _zaokrouhleni(v):
-            if dal: pridej("mezivysledek", "", f"`{kde}` se zaokrouhlí a dál se počítá ze zaokrouhlené hodnoty ({mist_slovy(e.a[1])}, {REZIM[e.a[2]]}).")
+    mezi = list(dict.fromkeys(f"`{kde}`" for v in vypocty for kde, e, dal in _zaokrouhleni(v) if dal))
+    if mezi: pridej("mezivysledek", "", f"Dál se počítá z hodnot zaokrouhlených už uprostřed výpočtu: {', '.join(mezi)}.")
     # táž sazba násobí v jednom kódu různé hodnoty téže funkce
     for v in vypocty:
         dvojice: dict = {}
@@ -76,6 +79,23 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
         for (s, f), hodnoty in dvojice.items():
             if len(hodnoty) > 1: pridej("ruzna-doba", "", f"Hodnota `{s}` se násobí funkcí `{f}` pokaždé s jiným posledním argumentem: "
                                         + ", ".join(f"`{v.zapis.x(h)}`" for h in hodnoty) + ".")
+    # díra ve větvení: hodnota uprostřed, na kterou žádná podmínka nemyslí
+    for v in vypocty:
+        for e in _projdi_vse(v.model):
+            if e.op == "kdyz": _dira(v, e, pridej)
+    # náhradní hodnota místo chybějícího údaje
+    for v in vypocty:
+        for c in v.potrebne:
+            for x in (c.a if c.op in ("a", "nebo") else (c,)):
+                x = x.a[0] if x.op == "ne" else x
+                if x.op == "slovnikMa" and not any(u.podm is V.ne(x) or u.podm.op == "existuje" and u.podm.a[1] is V.ne(x) for u in v.model.odmitnuti):
+                    pridej("nahradni-data", "", f"Když `{v.zapis.x(V.ne(x))}`, výpočet se neodmítne a počítá s náhradní hodnotou.")
+    # záporný výsledek
+    for v in vypocty:
+        if v.zaporny:
+            vz, rok, h = v.zaporny
+            pridej("zaporny", "", f"`{v.jmeno}` může vyjít záporné. Příklad: {', '.join(f'{n} = {t}' for (n, _), t in zip(v.model.vstupy, vz))}"
+                                  + (f", rok {rok}" if v.rada else "") + f": {cislo(h)}.")
     # 3. vstupy
     for v in vypocty:
         pouzite_v = {e.a[0] for e in _projdi_vse(v.model) if e.op == "vstup"}
@@ -120,7 +140,35 @@ def najdi(vypocty, strom, pouzite: set) -> list[dict]:
             pridej("presnost", "", f"Výpočet `{v.jmeno}`: na {len(v.rozdily_presnosti)} z {v.pocet_presne} porovnaných platných vstupů vrátí starý kód jinou hodnotu "
                                    f"než přesný výpočet podle téhož vzorce (nejvíc o {cislo(v.nejvic)}). Způsobuje to přesnost čísel v C#, ne vzorec. "
                                    f"Příklad: {', '.join(f'{n} = {h}' for (n, _), h in zip(v.model.vstupy, vz[0]))}: kód {vz[1]}, přesně {vz[2]}.")
-    return ven
+    return sorted(ven, key=lambda n: DULEZITOST.index(n["druh"]))
+
+
+def _dira(v, e, pridej):
+    """Větvení podle jediné hodnoty: které body mezi krajními mezemi spadnou až do „jinak“?"""
+    podminky, x = [], e
+    while x.op == "kdyz":
+        podminky.append(x.a[0])
+        x = x.a[2]
+    if len(podminky) < 2: return
+    ats = [a for c in podminky for a in atomy(c)]
+    if any(a.op != "cmp" or not V.je_konst(a.a[2]) or a.a[1].t not in V.CISLA for a in ats) or len({a.a[1] for a in ats}) != 1: return
+    if any(a.a[0] in ("==", "!=") for a in ats): return
+    cele, meze = ats[0].a[1].t in CELE, sorted({a.a[2].a[0] for a in ats})
+    if len(meze) < 2: return
+
+    def plati(c, h):
+        if c.op == "cmp": return {"<": h < c.a[2].a[0], "<=": h <= c.a[2].a[0], ">": h > c.a[2].a[0], ">=": h >= c.a[2].a[0]}[c.a[0]]
+        if c.op == "ne": return not plati(c.a[0], h)
+        return (all if c.op == "a" else any)(plati(y, h) for y in c.a)
+    body = [int(m) + d for m in meze for d in (-1, 0, 1)] if cele else [m for m in meze] + [(a + b) / 2 for a, b in zip(meze, meze[1:])]
+    spadle = sorted({b for b in body if meze[0] < b < meze[-1] or b == meze[-1]} & {b for b in body if not any(plati(c, b) for c in podminky)})
+    # „jinak“ smí být jeden souvislý kus na kraji; díra je, když po ní zase něco platí
+    dal = max(body) + 1
+    for b in spadle:
+        if any(plati(c, y) for c in podminky for y in [*body, dal] if y > b) and any(plati(c, y) for c in podminky for y in [*body, min(body) - 1] if y < b):
+            pridej("dira", "", f"Ve větvení podle `{v.zapis.x(ats[0].a[1])}` na hodnotu {cislo(b)} žádná podmínka nemyslí, i když na nižší i vyšší hodnoty ano. "
+                               "Použije se výchozí hodnota z větve „jinak“.")
+            return
 
 
 def _potrebne_vetve(v) -> list:

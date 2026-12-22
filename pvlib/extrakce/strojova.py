@@ -14,7 +14,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .. import Chyba
-from . import nalezy, preklad, prepis, vyrazy as V, zapis
+from . import cteni, nalezy, preklad, prepis, vyrazy as V, zapis
 from .aritmetika import Nejiste
 from .most import Most
 from .resic import Resic, najdi_z3
@@ -24,6 +24,7 @@ from .vzorky import Nahoda, _projdi_vse, dohledej, hranice, k_rovnosti, kolem, l
 
 NAHODNYCH = 3000          # horní mez; u výpočtů s mnoha kroky smyček méně, podle ROZPOCET
 NEJMENE = 500
+CTENYCH = 400             # kolik vstupů se spočítá i z hotového českého textu
 TEXTU = 24                # kolik různých hodnot textových vstupů se řešičem projde
 ROZPOCET = 200_000        # kroků smyček na všechny výpočty (počet, ne čas, aby to bylo opakovatelné)
 
@@ -467,15 +468,17 @@ class Vysledek:
     """Hotový rozbor. Text se z něj dá napsat opakovaně, pokaždé s jinými popisy."""
     def __init__(self, vypocty, nal, jmeno, zdroje, prepis_ai=(), pokryti=None):
         self.pokryti = pokryti                    # (počet větví starého kódu, nespuštěné), None = nešlo změřit
+        self.opatrne = False                      # vypsat i meze, které jsou skoro vždycky zbytečné
+        self.cteni = {}                           # výpočet → (ověřeno vstupů, ověřeno příkladů) nebo věta, kterou čtečka přečíst neumí
         self.vypocty, self.nalezy, self.jmeno, self.zdroje, self.prepis_ai = vypocty, nal, jmeno, zdroje, list(prepis_ai)
         self.spec = self._spec({})
 
     def _spec(self, popis):
         autor = ", ".join(z for z in self.zdroje if "Adapter" not in z) or self.zdroje[0]
-        return zapis.Specifikace(self.vypocty, popis, autor, {"cislo": self.jmeno[:2], "jmeno": self.jmeno, "prepis": bool(self.prepis_ai)})
+        return zapis.Specifikace(self.vypocty, popis, autor, {"cislo": self.jmeno[:2], "jmeno": self.jmeno, "prepis": bool(self.prepis_ai)}, self.opatrne)
 
     def specifikace(self, popis: dict | None = None) -> str: return self._spec(popis or {}).text()
-    def poznamky(self, popis: dict | None = None) -> str: return _poznamky(self.vypocty, self.nalezy, popis or {}, self.jmeno, self.zdroje, self.prepis_ai, self.pokryti)
+    def poznamky(self, popis: dict | None = None) -> str: return _poznamky(self.vypocty, self.nalezy, popis or {}, self.jmeno, self.zdroje, self.prepis_ai, self.pokryti, self.cteni)
     def znacky(self) -> list[str]: return _znacky(self.spec)
     def vstupy(self) -> list[str]: return list(self.spec.sloupce)
 
@@ -531,6 +534,10 @@ def rozeber(koren: Path, dotnet: str, adapter: Path, trida: str, data: Path, jme
             v.delka_slovy = f"{delky[0]} až {delky[-1]} hodnot podle vstupů" if len(delky) > 1 else f"{delky[0]} hodnot" if delky else ""
             if v.rada: v.delka_slovy = _delka(v) or v.delka_slovy
         vysledek.nalezy = nalezy.najdi(vypocty, strom, pouzite, pokryti)
+        try: vysledek.cteni = _precti(vysledek, souhrny, most, data)
+        except JinyText:
+            vysledek.opatrne = True
+            vysledek.cteni = _precti(vysledek, souhrny, most, data)
         return vysledek
     finally:
         most.zavri()
@@ -582,6 +589,66 @@ def _spust_stary_kod(dotnet, dll, adapter_dll, trida, data, kultura) -> Most:
         raise Chyba(f"{e}\n  S kulturou „{preklad.nazev_kultury(jina)}“ se starý kód spustí. Jakou má produkční server? Zadej ji přepínačem --kultura "
                     f"(cs-CZ má desetinnou čárku, en-US tečku{', neutrální se zapíše jako --kultura neutralni' if not jina else ''}).") from None
     return most
+
+
+def _precti(vysledek, souhrny: list, most: Most, data: Path) -> dict:
+    """Přečte hotový text samostatnou čtečkou (cteni.py) a spočítá z něj tytéž vstupy. Rozdíl = text neříká, co dělá kód."""
+    vypocty, zdroje, kratka = vysledek.vypocty, {}, {}
+    for v in vypocty:
+        for jm in v.model.zdroje: kratka.setdefault(jm.split(".")[-1], set()).add((jm, v))
+    for kratke, plna in kratka.items():
+        if len({jm for jm, _ in plna}) > 1: return {v.jmeno: f"dva zdroje dat se v textu jmenují stejně: {kratke}" for v in vypocty}
+        jm, v = min(plna, key=lambda p: p[0])
+
+        def vezmi(*arg, jm=jm, v=v):
+            try: return v.presne._jmenny["data"](jm, *arg)
+            except DataChyba: raise cteni.Odmitnout("data") from None
+        zdroje[kratke] = vezmi
+    soubor = vypocty[0].presne._jmenny["soubor"]
+    text = cteni.Text(vysledek.specifikace(), zdroje, lambda jm: soubor(str(data / jm)))
+    ven = {}
+
+    def shoda(ma, mam): return ma is None and mam is None or ma is not None and mam is not None and len(ma) == len(mam) \
+        and all(abs(Fraction(a) - b) <= Fraction(1, 10 ** 15) * (1 + abs(b)) for a, b in zip(ma, mam))
+
+    for v, (zaznamy, _) in zip(vypocty, souhrny):
+        most.zdroje = v.model.zdroje
+        if not text.cte(v.jmeno):
+            ven[v.jmeno] = "nečitelná věta: „" + "; ".join(text.neprectene)[:200] + "“" if text.neprectene else "nenašla výsledek"
+            continue
+
+        def spocti(x, rok=None):
+            vstup = {n: h if t == "string" else h == "true" if t == "bool" else int(h) if t in V.CELE else cteni.cislo(h.replace(".", ",")) for (n, t), h in zip(v.model.vstupy, x)}
+            try: h = text.spocti(v.jmeno, vstup, rok, v.prvni_rok)
+            except cteni.Odmitnout: return None
+            return h if isinstance(h, list) else [h]
+        try:
+            text.kroku, priklady = 0, 0
+            for (x, rok, h), bunky in zip(v.priklady, text.priklady[v.jmeno]):
+                if len(bunky) != len(x) + 1 + v.rada or (bunky[-1] == "ODMÍTNOUT") != (h is None): raise Chyba(f"{v.jmeno}: tabulka příkladů neodpovídá spočteným hodnotám.")
+                vyslo = spocti(x, rok)
+                if not shoda(vyslo, None if h is None else [h]) or h is not None and Fraction(cteni.cislo(bunky[-1])) != h: raise _jiny_text(v, x, rok, vyslo, h)
+                priklady += 1
+            text.kroku, kolik = 0, 0
+            for z in _vzorek([z for z in zaznamy if z["h"] is None or "presne" in z], CTENYCH):
+                if text.kroku > ROZPOCET // 4: break
+                ma = None if z["h"] is None else z["presne"]
+                vyslo = spocti(z["vstup"])
+                if not shoda(vyslo, ma): raise _jiny_text(v, z["vstup"], None, vyslo, ma)
+                kolik += 1
+            ven[v.jmeno] = kolik, priklady
+        except cteni.Neprectu as e: ven[v.jmeno] = f"nečitelná věta: „{str(e)[:200]}“"
+    return ven
+
+
+class JinyText(Chyba):
+    """Český text říká něco jiného, než počítá kód."""
+
+
+def _jiny_text(v: Vyp, x, rok, vyslo, ma) -> JinyText:
+    def ukaz(h): return "odmítne" if h is None else _ukaz([Fraction(y) for y in (h if isinstance(h, list) else [h])])
+    return JinyText(f"{v.jmeno}: český text specifikace říká něco jiného, než počítá kód; nic nezapisuji.\n  vstup: {_vstup(v.model, x)}{f', rok {rok}' if rok is not None else ''}\n"
+                 f"  podle textu: {ukaz(vyslo)}\n  podle kódu:  {ukaz(ma)}\n  Je to chyba nástroje. Použij `python pv.py extrahuj` (specifikaci napíše AI).")
 
 
 def _pokryti_kodu(vypocty: list[Vyp], souhrny: list, knihovna, spust, strom: dict, pouzite: set, prepsane: set):
@@ -639,7 +706,7 @@ def _znacky(spec) -> list[str]:
     return list(dict.fromkeys(ven))
 
 
-def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=(), pokryti=None) -> str:
+def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=(), pokryti=None, precteno=None) -> str:
     komentare = popis.get("podezrele") or {}
     t = [f"# {jmeno[:2]} – poznámky ke strojové extrakci", "", f"Zdroj: {', '.join(zdroje)}", "",
          "Vzorce, rozsahy a příklady sestavil stroj, ne AI. Text označený „AI:“ je komentář, který na výpočet nemá vliv.", "",
@@ -668,6 +735,9 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=(), pokryti=None) ->
                  + (". Nespustily se:" if nespustene else "."))
         t += [f"  - {b['soubor']}, řádek {b['radek']}: {b['popis']}" for b in nespustene[:30]]
         if len(nespustene) > 30: t.append(f"  - a dalších {len(nespustene) - 30}")
+    for jm, c in (precteno or {}).items():
+        t.append(f"- `{jm}`: český text specifikace zpátky přečetla samostatná čtečka a spočítala z něj {c[0]} vstupů a {c[1]} příkladů z tabulky; všude vyšlo totéž." if isinstance(c, tuple)
+                 else f"- `{jm}`: český text se strojem zpátky ověřit nepodařilo ({c}); přečti ho pozorněji.")
     t += ["", "Je to měření, ne důkaz.", ""]
     if prepis_ai:
         t += ["## Co ze starého kódu přepsala AI", "", "Těmto místům stroj nerozuměl, proto je AI zapsala jednodušeji (`extrakce/" + jmeno + "-prepis/`). "

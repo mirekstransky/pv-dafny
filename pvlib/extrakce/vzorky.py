@@ -358,6 +358,29 @@ def _sir_meze(ven, meze):
                 if druh in ("nahore", "obe") and (o.nahore is None or h < o.nahore): o.nahore, o.nahore_z_kodu = h, True
 
 
+def vynucene_meze(model) -> dict:
+    """Meze vstupů, které plynou jen z odmítnutí v kódu: jméno → (dole, nahoře), None = žádná."""
+    ven, meze = {n: Obor(n, t) for n, t in model.vstupy}, []
+    for u in model.odmitnuti:
+        for x in (u.podm.a if u.podm.op == "nebo" else (u.podm,)):
+            a = linearni_atom(x) if x.op == "cmp" else None
+            if a: meze.append((V._OPACNE[a[0]], a[1], a[2]))
+    _sir_meze(ven, meze)
+    return {n: (o.dole, o.nahore) for n, o in ven.items()}
+
+
+def nejmene(e, meze: dict):
+    """Dolní mez lineárního výrazu ve vstupech, nebo None."""
+    d = linearni(e)
+    if d is None: return None
+    ven = d[1]
+    for n, c in d[0].items():
+        kraj = meze[n][0 if c > 0 else 1]
+        if kraj is None: return None
+        ven += c * kraj
+    return ven
+
+
 def _mez_pro(op, c, k, n, hodnota):
     """Z c·x op k spočítá mez vstupu n; ostatní vstupy na nejpříznivější krajní hodnotě."""
     if op == "!=": return None

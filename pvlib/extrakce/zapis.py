@@ -7,7 +7,7 @@ from fractions import Fraction
 from . import vyrazy as V
 from .vykladac import Smycka
 from .vyrazy import CELE, E, NECELE
-from .vzorky import linearni_atom
+from .vzorky import linearni_atom, nejmene, vynucene_meze
 
 REZIM = {"kSude": "polovina k sudé číslici", "odNuly": "polovina směrem od nuly", "kNule": "useknutím k nule",
          "dolu": "dolů", "nahoru": "nahoru"}
@@ -73,6 +73,7 @@ class Jmena:
         self.podle: dict[int, str] = {}
 
     def pridej(self, o, jmeno):
+        jmeno = "prvni_krok" if jmeno == "$poprve" else re.sub(r"\W", "", jmeno)       # <sazba>P a podobná vnitřní jména
         self.pouzita.setdefault(jmeno, []).append(o)
 
     def uzavri(self):
@@ -85,8 +86,8 @@ class Jmena:
 class Zapis:
     """Zápis jednoho rozsahu (hlavní výpočet nebo pomocná funkce)."""
 
-    def __init__(self, model, rozsah, koreny):
-        self.model, self.rozsah = model, rozsah
+    def __init__(self, model, rozsah, koreny, opatrne=False):
+        self.model, self.rozsah, self.opatrne = model, rozsah, opatrne
         self.jmena, self.ix = Jmena(), {}
         self.potreba: set[int] = set()
         self.volane: list = []
@@ -173,13 +174,13 @@ class Zapis:
             if a[1].t == "bool" and V.je_konst(a[2]): return f"{self.x(a[1], 3)} {VZTAH[a[0]]} {self.x(a[2], 3)}", 2
             return f"{self.x(a[1], 3)} {VZTAH[a[0]]} {self.x(a[2], 3)}", 2
         if o == "ne" and a[0].op == "slovnikMa": return f"{self.x(a[0].a[0], 9)} nemá klíč {self.x(a[0].a[1], 3)}", 2
-        if o == "ne": return (f"ne {self.x(a[0])}" if a[0].op == "vstup" else f"neplatí ({self.x(a[0])})"), 2
+        if o == "ne": return (f"{self.x(a[0])} = ne" if a[0].op in ("vstup", "par") else f"neplatí ({self.x(a[0])})"), 2       # „ne x a y“ jde číst dvojím způsobem
         if o in ("a", "nebo"): return f" {'a' if o == 'a' else 'nebo'} ".join(self.x(y, 2) for y in a), 1
         if o == "kdyz": return f"když {self.x(a[0])}, pak {self.x(a[1], 2)}, jinak {self.x(a[2], 2)}", 0
         if o == "prvek" and a[0].op == "sek" and a[0].a[0].zapis_na is not None: return f"{self.jmena[a[0].a[0]]}[{self.x(a[1])}]", 9
         if o == "prvek" and a[0].op == "mapa" and a[0].a[2].op == "def": return f"{self.jmena[a[0].a[2].a[0]]}[{self.x(a[1])}]", 9
         if o == "prvek" and a[0].op == "fce" and a[0].a[0] == "rozdel":
-            return f"údaj č. {self.x(a[1], 5)} z {self.x(a[0].a[1], 9)}", 9
+            return f"údaj č. {self.x(a[1], 9)} (od nuly) řádku {self.x(a[0].a[1], 9)} děleného {self.x(a[0].a[2], 9)}", 3
         if o == "fce" and a[0] == "rozdel": return f"údaje řádku {self.x(a[1], 9)} oddělené {self.x(a[2])}", 0
         if o == "prvek" and V.je_konst(a[1]) and a[1].a[0] == 0 and a[0].op in ("klice", "hodnoty", "dvojice_"):
             return f"první z {self.x(a[0])}" if a[0].op != "dvojice_" else f"první záznam {self.x(a[0], 9)}", 3
@@ -277,7 +278,15 @@ class Zapis:
         jm = self.jmena[s]
         if i is q.konec and self._jen_konec(s) or s.zapis_na is not None: return jm, 9
         if s.druh in ("prvky", "pripojovani"): return jm, 9
-        return f"{jm}[{self.x(i.a[1] if i.op == 'mez' else i)}]", 9
+        return f"{jm}[{self.x(i.a[1] if i.op == 'mez' and self._dosahne(i.a[1], i.a[0]) else i)}]", 9
+
+    def _dosahne(self, konec, od) -> bool:
+        """Udělá smyčka vždycky aspoň nula kroků? Když ne (doba −1), je její konec dřív než začátek a musí to v textu být."""
+        if self.rozsah.druh == "funkce" and not self.opatrne: return True          # opatrne: čtečka narazila na rozdíl
+        if V.je_konst(od) and od.a[0] == 0 and self._nezaporne(konec): return True
+        if not hasattr(self, "_meze"): self._meze = vynucene_meze(self.model)
+        k = nejmene(V.E("-", (konec, od), "int"), self._meze)
+        return k is not None and k >= 0
 
     def _jen_konec(self, s) -> bool:
         """Čte se z posloupnosti jen její poslední hodnota?"""
@@ -424,14 +433,15 @@ def _deleni_podminky(p):
 class Specifikace:
     """Skládá celý text. `vypocty` je seznam (jméno výpočtu, model, příklady, první rok řady)."""
 
-    def __init__(self, vypocty, popis: dict, zdroj: str, nalezy: dict):
+    def __init__(self, vypocty, popis: dict, zdroj: str, nalezy: dict, opatrne=False):
+        self.opatrne = opatrne
         self.vypocty, self.popis, self.zdroj, self.nalezy = vypocty, popis or {}, zdroj, nalezy
         self.sloupce = {}
         for v in vypocty:
             for n, _ in v.model.vstupy: self.sloupce[n] = (self.popis.get("vstupy") or {}).get(n) or sloupec(n)
         if len(set(self.sloupce.values())) != len(self.sloupce): self.sloupce = {n: n for n in self.sloupce}
         for v in vypocty:
-            v.zapis = Zapis(v.model, v.model.rozsah, [v.model.vysledek] + [u.podm for u in v.model.odmitnuti])
+            v.zapis = Zapis(v.model, v.model.rozsah, [v.model.vysledek] + [u.podm for u in v.model.odmitnuti], opatrne)
         # výpočty stejného kódu se zapíšou jedním postupem: každý ukáže, co potřebuje kterýkoli z nich
         casti = [_vsechno(v.model.rozsah) for v in vypocty]
         if len({tuple(getattr(c, "jmeno", "smyčka") for c in cast) for cast in casti}) == 1:
@@ -461,7 +471,7 @@ class Specifikace:
         while fronta:
             f = fronta.pop(0)
             if any(g.klic == f.klic for g in funkce): continue
-            f.zapis = Zapis(self.vypocty[0].model, f.rozsah, [f.vysledek])
+            f.zapis = Zapis(self.vypocty[0].model, f.rozsah, [f.vysledek], self.opatrne)
             funkce.append(f)
             fronta += f.zapis.volane
         ven += self._data() + self._tabulky()

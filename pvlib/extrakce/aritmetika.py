@@ -26,6 +26,8 @@ class Selhani(Exception):
 KTX = decimal.Context(prec=60, rounding=decimal.ROUND_HALF_EVEN, Emax=10**6, Emin=-10**6,
                       traps=[decimal.InvalidOperation, decimal.DivisionByZero, decimal.Overflow])
 SIROKY = decimal.Context(prec=200, rounding=decimal.ROUND_HALF_EVEN, Emax=10**6, Emin=-10**6)
+# Python zaokrouhluje na 28 číslic i „-x“, abs(x) a „x - y“ bez uvedeného kontextu; tady by to skrylo rozdíly.
+decimal.setcontext(SIROKY.copy())
 BLIZKO = Decimal("1e-30")
 _REZIMY = {"kSude": decimal.ROUND_HALF_EVEN, "odNuly": decimal.ROUND_HALF_UP, "kNule": decimal.ROUND_DOWN,
            "dolu": decimal.ROUND_FLOOR, "nahoru": decimal.ROUND_CEILING}
@@ -82,7 +84,7 @@ class Presne:
     @staticmethod
     def zaokr(x, mist, rezim, t):
         y = x.scaleb(mist, context=KTX)
-        d = abs(y - y.to_integral_value(decimal.ROUND_FLOOR))
+        d = KTX.subtract(y, y.to_integral_value(decimal.ROUND_FLOOR))
         for hranice in ((Decimal("0.5"),) if rezim in ("kSude", "odNuly") else (Decimal(0), Decimal(1))):
             if d != hranice and abs(d - hranice) < BLIZKO: raise Nejiste()
         return _zaokr_dec(x, mist, rezim)

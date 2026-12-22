@@ -725,12 +725,20 @@ class Resic:
     def _nenastane(self, podm, vzory) -> bool:
         podm = self.uzavri(podm)
         casti = [p for p in (podm.a if podm.op == "a" else (podm,)) if not any(x.op in ("par", "stary") for x in vsude(p))]
-        jmena = {x.a[0] for p in casti for x in vsude(p) if x.op == "vstup"}
-        if any(x.op != "def" and any(isinstance(y, (Rozsah, Smycka, Stav, Funkce)) for y in x.a) for p in casti for x in vsude(p)):
-            jmena = {n for n, _ in self.model.vstupy}            # hodnota ze smyčky nebo funkce může záviset na čemkoli
-        texty = [i for i, (n, t) in enumerate(self.model.vstupy) if t == "string" and n in jmena]
+        vsechny = {n for n, t in self.model.vstupy if t == "string"}
+
+        def texty_v(p) -> set:
+            if any(x.op != "def" and any(isinstance(y, (Rozsah, Smycka, Stav, Funkce)) for y in x.a) for x in vsude(p)): return vsechny      # hodnota ze smyčky nebo funkce může záviset na čemkoli
+            return vsechny & {x.a[0] for x in vsude(p) if x.op == "vstup"}
+        podle_casti = [(p, texty_v(p)) for p in casti]
+        jmena = set().union(*[t for _, t in podle_casti])
+        texty = [i for i, (n, t) in enumerate(self.model.vstupy) if n in jmena]
         hodnoty = [list(dict.fromkeys(x[i] for x in vzory)) for i in texty]
-        if math.prod(map(len, hodnoty)) > TEXTU_DUKAZ: return False
+        if math.prod(map(len, hodnoty)) > TEXTU_DUKAZ:           # moc kombinací: stačí, když spolu nejdou podmínky na jeden text
+            for n in sorted(jmena):
+                jen = [p for p, t in podle_casti if t <= {n}]
+                if 0 < len(jen) < len(casti) and any(n in t for p, t in podle_casti if p in jen) and self.nenastane(V.a_(*jen), vzory): return True
+            return False
         for kombinace in itertools.product(*hodnoty):            # i ty, které se zrovna nezkusily
             vzor = list(vzory[0])
             for i, h in zip(texty, kombinace): vzor[i] = h

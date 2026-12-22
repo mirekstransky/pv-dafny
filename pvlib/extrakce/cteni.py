@@ -782,6 +782,7 @@ class Pocitac:
             p, k = m, self.cele(self.h(e[3], m))
             while p is not None:
                 smycky = [q for q in p.blok.smycky if q.jmeno == e[2]]
+                if len(smycky) > 1: smycky = [q for jm, q in p.blok.konce.items() if q in smycky and f"'{jm}'" in repr(e[3])] or smycky       # „v kroku i = konec_i_2 − 1“
                 if len(smycky) == 1: return self.h(e[1], self.krok(p, smycky[0], k))
                 if smycky: break
                 p = p.rodic

@@ -379,6 +379,15 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
                 return a.Indices.Length == 1
                     ? new JsonObject { ["k"] = "Prvek", ["o"] = D(a.ArrayReference), ["i"] = D(a.Indices[0]) }
                     : new JsonObject { ["k"] = "Prvek", ["o"] = D(a.ArrayReference), ["i"] = D(a.Indices[0]), ["dalsi"] = Pole(a.Indices.Skip(1)) };
+            case IInvocationOperation { TargetMethod: { Name: "Parse" or "TryParse", ContainingType.SpecialType: SpecialType.System_Enum, TypeArguments: [INamedTypeSymbol { TypeKind: TypeKind.Enum } vycet] } } v
+                when v.Arguments[0].Parameter?.Type.SpecialType == SpecialType.System_String:
+                return new JsonObject
+                {
+                    ["k"] = "TextNaVycet", ["a"] = D(v.Arguments[0].Value), ["zkus"] = v.TargetMethod.Name == "TryParse", ["typ"] = vycet.ToDisplayString(),
+                    ["cil"] = D(v.Arguments.FirstOrDefault(a => a.Parameter?.RefKind == RefKind.Out)?.Value),
+                    ["bezVelikosti"] = D(v.Arguments.FirstOrDefault(a => a.Parameter?.Name == "ignoreCase")?.Value),
+                    ["hodnoty"] = new JsonArray(vycet.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => (JsonNode)new JsonObject { ["n"] = f.Name, ["h"] = Convert.ToInt64(f.ConstantValue) }).ToArray()),
+                };
             case IInvocationOperation { TargetMethod: { Name: "IsDefined", ContainingType.SpecialType: SpecialType.System_Enum } } v
                 when (v.TargetMethod.TypeArguments.FirstOrDefault() ?? (v.Arguments[0].Value as ITypeOfOperation)?.TypeOperand) is INamedTypeSymbol { TypeKind: TypeKind.Enum } vycet:
                 return new JsonObject
@@ -442,8 +451,25 @@ internal sealed class Zapisovac(IEnumerable<CSharpCompilation> preklady, string 
             case ITypeOfOperation or INameOfOperation: return new JsonObject { ["k"] = "Text", ["zdroj"] = op.Syntax.ToString() };
             case IWithOperation w: return new JsonObject { ["k"] = "SeZmenou", ["a"] = D(w.Operand), ["naplneni"] = Pole(w.Initializer.Initializers) };
             case IAwaitOperation w: return new JsonObject { ["k"] = "Pockej", ["a"] = D(w.Operation) };
+            case { Syntax: CollectionExpressionSyntax c }: return Sbirka(op, c);
             default: return Nezname(op);
         }
+    }
+
+    // [a, b] a [.. řada, c]: pro překladač SDK 8 nemá vlastní druh, prvky jsou jeho potomci
+    private JsonObject Sbirka(IOperation op, CollectionExpressionSyntax c)
+    {
+        var typ = op.Type ?? op.SemanticModel?.GetTypeInfo(c).ConvertedType;
+        var prvky = op.ChildOperations.ToArray();
+        if (typ is null || prvky.Length != c.Elements.Count) return Nezname(op);
+        var ven = new JsonObject { ["k"] = "NovePole", ["n"] = null, ["t"] = typ.ToDisplayString() };
+        if (c.Elements.All(e => e is ExpressionElementSyntax)) ven["prvky"] = Pole(prvky);
+        else
+        {
+            ven["k"] = "Sbirka";
+            ven["p"] = new JsonArray(prvky.Zip(c.Elements, (p, e) => (JsonNode)new JsonObject { ["rozbal"] = e is SpreadElementSyntax, ["a"] = D(p) }).ToArray());
+        }
+        return ven;
     }
 
     private static IRangeOperation? Rozmezi(IOperation op) => op is IConversionOperation c ? Rozmezi(c.Operand) : op as IRangeOperation;

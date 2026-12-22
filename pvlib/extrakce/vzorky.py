@@ -340,7 +340,7 @@ def obory(model, most, slozka: Path) -> list[Obor]:
             o.hodnoty = zname + [z.lower() for z in zname[:1] if z.lower() not in zname] + [f" {z}" for z in zname[:1]] + [NEZNAMY, ""]
     _sir_meze(ven, meze)
     for o in ven.values():
-        if o.t in V.CISLA: _dopln_meze(o)
+        if o.t in V.CISLA: _dopln_meze(o, max([Fraction(1_000_000), *(x.nahore for x in ven.values() if x.t in V.NECELE and x.nahore is not None and x.nahore <= 10 ** 9)]))
     rozestupy = sorted({int(q.a[0]) for x in vse if x.op == "cmp" for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1]))
                         if V.je_konst(q) and q.t in CELE and 1 < q.a[0] < 4000 and _pocita_dny(p)}) if model.datumy else []
     for casti in model.datumy:
@@ -474,7 +474,8 @@ def _mez_pro(op, c, k, n, hodnota):
     return ("nahore" if nahoru else "dole"), h
 
 
-def _dopln_meze(o: Obor):
+def _dopln_meze(o: Obor, castka: Fraction = Fraction(1_000_000)):
+    """`castka`: největší částka, kterou kód u jiného vstupu připouští; bez vlastní meze se zkouší až do ní."""
     nazev = o.jmeno.lower()
     kladne = sorted(k for k in o.konstanty)
     if o.t in CELE:
@@ -486,7 +487,7 @@ def _dopln_meze(o: Obor):
             stred = uvnitr or [Fraction(2000), Fraction(2030)]
             if max(stred) - min(stred) < 200: o.bezne = max(o.dole, Fraction(math.floor(min(stred)) - 15)), min(o.nahore, Fraction(math.ceil(max(stred)) + 15))
     else:
-        vychozi = Fraction(10) if "proc" in nazev or "sazb" in nazev or "urok" in nazev or "tum" in nazev else Fraction(1_000_000)
+        vychozi = Fraction(10) if "proc" in nazev or "sazb" in nazev or "urok" in nazev or "tum" in nazev else castka
         if o.dole is None: o.dole = Fraction(0) if o.nahore is None or o.nahore > 0 else o.nahore - vychozi
         if o.nahore is None: o.nahore = max([vychozi, o.dole * 200, *[k * 3 for k in kladne]])
     if o.nahore < o.dole: o.nahore = o.dole
@@ -504,7 +505,7 @@ def _zapis(o: Obor, h) -> str: return na_text(h, o.t)
 
 def na_text(h, t: str) -> str:
     """Číslo v zápisu, ve kterém ho dostane starý kód."""
-    if t in CELE: return str(int(h))
+    if t in CELE: return str(min(max(int(h), V.MEZE[t][0]), V.MEZE[t][1]))         # mez z kódu může být int.MaxValue a zkouší se i o kus dál
     c = Fraction(h) / Fraction(1, 100)
     c = math.floor(c + Fraction(1, 2))
     z = "-" if c < 0 else ""

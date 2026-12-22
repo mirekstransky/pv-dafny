@@ -8,7 +8,7 @@ from .vzorky import _projdi_vse, atomy, linearni_atom
 from .zapis import REZIM, _zaokrouhleni, cislo, mist_slovy, nevejde
 
 
-DULEZITOST = ["kultura", "preteceni", "nevyzkousene", "mrtva-vetev", "dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske", "text-kultura",
+DULEZITOST = ["kultura", "preteceni", "nevyzkousene", "mrtva-vetev", "dira", "chybi-vetev", "zaporny", "pad", "nahradni-data", "ruzna-doba", "hranice", "presnost", "double", "ruzna-zaokrouhleni", "bankerske", "text-kultura", "vycet-cislo",
               "mezivysledek", "celociselne", "useknuti", "nepouzity", "bez-kontroly"]
 
 
@@ -37,6 +37,9 @@ def najdi(vypocty, strom, pouzite: set, pokryti=None) -> list[dict]:
         if not any(n["druh"] == druh and n["text"] == text and n["kde"] == kde for n in ven):
             ven.append({"druh": druh, "kde": kde, "text": text})
 
+    for u, m in _radky(strom, pouzite):
+        if u.get("k") == "TextNaVycet":
+            pridej("vycet-cislo", f"{m['soubor']}:{u.get('r')}", f"`Enum.{'TryParse' if u['zkus'] else 'Parse'}` přijme kromě názvů ({', '.join(h['n'] for h in u['hodnoty'][:6])}) i číslo, třeba „{u['hodnoty'][0]['h']}“. Specifikace počítá jen s názvy.")
     vse = [(v, e) for v in vypocty for e in _projdi_vse(v.model)]
     for v in vypocty: v.potrebne = _potrebne_vetve(v)
     # 0. nastavení počítače

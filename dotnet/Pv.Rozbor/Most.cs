@@ -133,7 +133,10 @@ internal sealed class Most
         var f = typ.GetField(jmeno, Vse);
         var v = f is null ? typ.GetProperty(jmeno, Vse) : null;
         var h = f is not null ? f.GetValue(f.IsStatic ? null : Najdi(typ)) : v?.GetValue(v.GetMethod!.IsStatic ? null : Najdi(typ));
-        return new JsonObject { ["h"] = h?.GetType().FullName?.Replace('+', '.') };
+        string? Jmeno(object? o) => o?.GetType().FullName?.Replace('+', '.');
+        if ((bool?)d["prvky"] == true)              // seznam objektů: třída každého prvku
+            return new JsonObject { ["h"] = h is IEnumerable e and not string and not IDictionary ? new JsonArray(e.Cast<object?>().Take(21).Select(x => (JsonNode?)Jmeno(x)).ToArray()) : null };
+        return new JsonObject { ["h"] = Jmeno(h) };
     }
 
     // Data: metoda (se jménem a argumenty) nebo pole objektu, který po inicializaci drží adaptér.
@@ -171,7 +174,10 @@ internal sealed class Most
         {
             var o = fronta.Dequeue();
             if (typ.IsInstanceOfType(o)) return o;
-            if (!videno.Add(o) || o.GetType().Assembly == typeof(object).Assembly) continue;
+            if (!videno.Add(o)) continue;
+            if (o is IList { Count: <= 100 } seznam && !(o.GetType().GetElementType()?.IsPrimitive ?? false))
+                foreach (var x in seznam.OfType<object>().Where(x => x.GetType().Assembly != typeof(object).Assembly)) fronta.Enqueue(x);
+            if (o.GetType().Assembly == typeof(object).Assembly) continue;
             for (var t = o.GetType(); t != null && t != typeof(object); t = t.BaseType)
                 foreach (var f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                     if (f.GetValue(o) is { } h && !f.FieldType.IsPrimitive) fronta.Enqueue(h);

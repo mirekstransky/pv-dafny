@@ -184,6 +184,8 @@ def _porovnej(skupina: list[Vyp], most: Most, data: Path, rozpocet: int = ROZPOC
         v.nepokryte = [(stroj.vetve[j], c) for j, s in enumerate(celkem) for c in (True, False) if c not in s]
         v.zkouseno, v.platnych, v.stroj, v.presne = len(zaznamy), sum(z["h"] is not None for z in zaznamy), stroj, presne
         v.rozpocet, v.obory = rozpocet // len(skupina), ob
+        v.rovnosti = {j for z in zaznamy for j, s in z["znamenka"] if s == 0}, {j for z in zaznamy for j, _ in z["znamenka"]}
+        v.pulky = set().union(*[z["pulky"] for z in zaznamy])
         ven.append(moje)
     return ven, pady
 
@@ -552,6 +554,15 @@ def _poznamky(vypocty, nal, popis, jmeno, zdroje, prepis_ai=()) -> str:
     for v in vypocty:
         t.append(f"- `{v.jmeno}`: {v.zkouseno} vstupů ({v.platnych} platných), 0 rozdílů při stejné přesnosti čísel; "
                  f"přesným výpočtem {v.pocet_presne} platných vstupů, rozdílů {len(v.rozdily_presnosti)}.")
+    for s in dict.fromkeys(v.stroj for v in vypocty):
+        v = next(v for v in vypocty if v.stroj is s)
+        rovne, vsechny = map(len, v.rovnosti)
+        t.append(f"- Hranice: v kódu se porovnávají dvě čísla na {vsechny} místech; " + ("všude se vyzkoušela i přesná rovnost." if rovne == vsechny else
+                 f"na {rovne} se vyzkoušela i přesná rovnost, na ostatních jen nejbližší hodnoty, které se našly."))
+        pul = {e: i for i, e in enumerate(s.zaokrouhleni) if e.a[2] in ("kSude", "odNuly")}
+        bez = [kde for w in vypocty if w.stroj is s for kde, e, _, _ in zapis._zaokrouhleni(w) if e in pul and pul[e] not in v.pulky]
+        if bez: t.append(f"- Hodnota přesně v půli (2,5) při zkoušení nenastala u {', '.join(f'`{k}`' for k in dict.fromkeys(bez))}; "
+                         "jestli se polovina zaokrouhluje nahoru, nebo k sudé, je tam jen přečtené z kódu.")
     t += ["", "Je to měření, ne důkaz.", ""]
     if prepis_ai:
         t += ["## Co ze starého kódu přepsala AI", "", "Těmto místům stroj nerozuměl, proto je AI zapsala jednodušeji (`extrakce/" + jmeno + "-prepis/`). "

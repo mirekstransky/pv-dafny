@@ -507,6 +507,31 @@ def dohledej(vypocet, vetev, vysledek, obory: list[Obor], zaklady: list[list[str
     return None
 
 
+def _pulenim(obory: list[Obor], zaklady: list[list[str]], rozdil, meze):
+    """Z daného vstupu mění vždy jeden údaj a půlením hledá místo, kde se hranice překročí nejmenším krokem toho údaje.
+    Nejdřív údaje s nejjemnějším krokem, ty se k hranici dostanou nejblíž."""
+    cisla = sorted((o.krok, j) for j, o in enumerate(obory) if o.t in V.CISLA)
+    for x in zaklady:
+        d0 = rozdil(x)
+        for _, j in cisla:
+            o = obory[j]
+            zmen = lambda h: [*x[:j], _zapis(o, h), *x[j + 1:]]
+            # konec úseku: totéž místo u ostatních vstupů, krajní hodnoty (když je krajní už neplatná, hned vedlejší)
+            for kraj in dict.fromkeys([*(Fraction(y[j]) for y in zaklady if y[j] != x[j]), o.dole, o.dole + o.krok, o.nahore, o.nahore - o.krok]):
+                if not meze.dal(): return
+                d = rozdil(zmen(kraj))
+                if d == 0: return
+                if abs(d) == float("inf") or (d > 0) == (d0 > 0): continue
+                blizko, daleko = Fraction(x[j]), kraj
+                while abs(daleko - blizko) > o.krok and meze.dal():
+                    stred = math.floor((blizko + daleko) / 2 / o.krok) * o.krok
+                    if stred in (blizko, daleko): break
+                    d = rozdil(zmen(stred))
+                    if d == 0: return
+                    if abs(d) == float("inf") or (d > 0) != (d0 > 0): daleko = stred
+                    else: blizko = stred
+
+
 def k_rovnosti(vypocet, porovnani: int, obory: list[Obor], zaklady: list[list[str]], kroku: int) -> list[list[str]]:
     """Vstupy, při kterých jsou si obě strany porovnání rovny, nebo co nejblíž z obou stran."""
     nej: dict = {}
@@ -533,6 +558,7 @@ def k_rovnosti(vypocet, porovnani: int, obory: list[Obor], zaklady: list[list[st
                     if abs(d2[0]) < 0.6 * abs(d[0]): break
             if lepsi is None: break
             d, x = lepsi
+    if 0 not in nej: _pulenim(obory, [nej[s][1] for s in (1, -1) if s in nej], lambda x: zmer(x)[0], _Meze(vypocet, kroku, 250))
     # nejbližší sousedé z obou stran a tatáž hranice s jiným textem nebo přepínačem (kde se projeví)
     ven = [nej[s][1] for s in (0, -1, 1) if s in nej]
     stred = ven[0] if ven else None

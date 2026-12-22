@@ -1,0 +1,399 @@
+"""Z modelu udělá spustitelný výpočet (Python) v jedné ze tří aritmetik."""
+from __future__ import annotations
+
+from decimal import Decimal
+from fractions import Fraction
+
+from . import vyrazy as V
+from .aritmetika import REZIMY, Nejiste, Selhani, celedel, zbytek
+from .vykladac import holy_typ, prvek_typ
+from .vyrazy import CELE, E
+
+LIMIT_KROKU = 200_000
+
+
+RIZIKA = {"prvek", "slovnikPrvek", "data", "nastav", "volani", "vkroku"}
+
+
+def riskuje(e) -> bool:
+    """Může výraz spadnout (index, chybějící klíč, dělení nulou)? Do definic nevstupuje."""
+    return V.obsahuje(e, lambda x: x.op in RIZIKA or x.op in ("/", "%") and not (V.je_konst(x.a[1]) and x.a[1].a[0])
+                      or x.op == "fce" and x.a[0] in ("vyrez", "mocnina"))
+
+
+class Odmitnuto(Exception):
+    def __init__(self, poradi): self.poradi = poradi
+
+
+class DataChyba(Exception):
+    pass
+
+
+class _Kod:
+    def __init__(self, model, rezim, pokryti):
+        self.model, self.rezim, self.pokryti = model, rezim, pokryti
+        self.radky, self.cisla, self.konstanty = [], {}, []
+        self.sloty: dict = {}
+        self.vetve: list = []          # (id, podmínka) – pro měření pokrytí
+        self._videno = set()
+        self.mista: list = []          # výrazy, které mohou spadnout
+        self.zaokrouhleni: list = []
+
+    def c(self, o, p):
+        klic = id(o)
+        if klic not in self.cisla: self.cisla[klic] = (f"{p}{len(self.cisla)}", o)
+        return self.cisla[klic][0]
+
+    # sběr výrazů, které se počítají uvnitř kroku smyčky
+    def sber(self, e):
+        fronta = [e]
+        while fronta:
+            x = fronta.pop()
+            if x is None or x.id in self._videno: continue
+            self._videno.add(x.id)
+            if x.op in ("existuje",): self.slot(x.a[0], x.a[1])
+            if x.op == "vkroku": self.slot(x.a[0], x.a[2])
+            if x.op == "mapa": self.slot(x.a[0], x.a[2])
+            fronta += V.deti(x)
+
+    def slot(self, smycka, e):
+        s = self.sloty.setdefault(id(smycka), [])
+        if e not in s: s.append(e)
+        return s.index(e)
+
+    def misto(self, e):
+        if e not in self.mista: self.mista.append(e)
+        return self.mista.index(e)
+
+    def rozsah_sber(self, r):
+        for d in r.definice:
+            self.sber(d.vyraz)
+            self.sber(d.cesta)
+        for q in r.smycky:
+            for e in (q.od, q.konec, q.dokud, getattr(q, "zastav", None), q.cesta): self.sber(e)
+            for s in q.stavy:
+                for e in (s.zacatek, s.dalsi, s.clen, getattr(s, "posun", None)): self.sber(e)
+            self.rozsah_sber(q.telo)
+
+    # ----------------------------------------------------------------------
+    def g(self, e) -> str:
+        o, a, t = e.op, e.a, e.t
+        if o == "konst":
+            if a[0] is None: return "None"
+            if t in V.NECELE:
+                self.konstanty.append((a[0], t))
+                return f"K[{len(self.konstanty) - 1}]"
+            return repr(a[0])
+        if o == "vstup": return "x_" + a[0]
+        if o == "par": return "p_" + a[1]
+        if o == "prom": return self.c(a[0], "q") + "_i"
+        if o == "def": return self.c(a[0], "d") + "()"
+        if o == "sek": return f"{self.c(a[0], 's')}({self.g(a[1])})"
+        if o in ("+", "-", "*", "/", "%"):
+            x, y = self.g(a[0]), self.g(a[1])
+            if t in CELE:
+                if o == "/": return f"celedel({x}, {y}, {self.misto(e)})"
+                if o == "%": return f"zbytek({x}, {y}, {self.misto(e)})"
+                return f"({x} {o} {y})"
+            if o in "/%": return f"{'deleno' if o == '/' else 'zbyt'}({x}, {y}, {t!r}, {self.misto(e)})"
+            return f"{ {'+': 'plus', '-': 'minus', '*': 'krat'}[o]}({x}, {y}, {t!r})"
+        if o == "neg": return f"(-{self.g(a[0])})"
+        if o == "cmp":
+            op, x, y = a
+            if x.t in V.NECELE or y.t in V.NECELE: return f"(porovnej({self.g(x)}, {self.g(y)}) {op} 0)"
+            return f"({self.g(x)} {op} {self.g(y)})"
+        if o == "ne": return f"(not {self.g(a[0])})"
+        if o in ("a", "nebo"): return "(" + (" and " if o == "a" else " or ").join(self.g(x) for x in a) + ")"
+        if o == "kdyz":
+            c = self.g(a[0])
+            if self.pokryti:
+                self.vetve.append(a[0])
+                c = f"kryj({len(self.vetve) - 1}, {c})"
+            return f"({self.g(a[1])} if {c} else {self.g(a[2])})"
+        if o == "zaokr":
+            if e not in self.zaokrouhleni: self.zaokrouhleni.append(e)
+            return f"zaokr({self.g(a[0])}, {a[1]}, Z[{self.zaokrouhleni.index(e)}], {t!r})"
+        if o == "prevod":
+            z = a[0].t
+            if t in CELE: return f"na_cele({self.g(a[0])}, {z!r})"
+            if z in CELE: return f"z_celeho({self.g(a[0])}, {t!r})"
+            return f"preved({self.g(a[0])}, {z!r}, {t!r})"
+        if o == "fce":
+            n, arg = a[0], [self.g(x) for x in a[1:]]
+            if n in ("min", "max"):
+                if t in CELE: return f"{n}({arg[0]}, {arg[1]})"
+                return f"mensi_vetsi({n!r}, {arg[0]}, {arg[1]})"
+            if n == "abs": return f"abs({arg[0]})"
+            if n == "sgn": return f"(porovnej({arg[0]}, 0 * {arg[0]}))" if a[1].t in V.NECELE else f"(({arg[0]} > 0) - ({arg[0]} < 0))"
+            if n in ("mocnina", "exp", "log", "sqrt"): return f"fce({n!r}, {', '.join(arg)})"
+            if n == "velka": return f"{arg[0]}.upper()"
+            if n == "mala": return f"{arg[0]}.lower()"
+            if n == "orez": return f"{arg[0]}.strip()"
+            if n == "zacina": return f"{arg[0]}.startswith({arg[1]})"
+            if n == "konci": return f"{arg[0]}.endswith({arg[1]})"
+            if n == "obsahuje": return f"({arg[1]} in {arg[0]})"
+            if n == "delkaTextu": return f"len({arg[0]})"
+            if n == "vyrez": return f"vyrez({', '.join(arg)})"
+        if o == "volani": return f"{self.c(a[0], 'f')}({', '.join(self.g(x) for x in a[1:])})"
+        if o == "data": return f"data({a[0]!r}{''.join(', ' + self.g(x) for x in a[1:])})"
+        if o == "dataSelhala": return f"data_selhala({a[0].a[0]!r}{''.join(', ' + self.g(x) for x in a[0].a[1:])})"
+        if o == "clen": return f"{self.g(a[0])}[{a[1]!r}]"
+        if o == "prvek": return f"prvek({self.g(a[0])}, {self.g(a[1])}, {self.misto(e)})"
+        if o == "delka": return f"len({self.g(a[0])})"
+        if o == "mez": return f"max({self.g(a[0])}, {self.g(a[1])})"
+        if o == "prvni": return self.c(a[0], "q") + "_konec()"
+        if o == "novaRada": return f"nova_rada({self.g(a[0])}, {self.g(a[1])})"
+        if o == "radaPrvku": return "[" + ", ".join(self.g(x) for x in a) + "]"
+        if o == "nastav": return f"nastav({', '.join(self.g(x) for x in a)}, {self.misto(e)})"
+        if o == "pripoj": return f"({self.g(a[0])} + [{self.g(a[1])}])"
+        if o == "rozsahCisel": return f"list(range({self.g(a[0])}, {self.g(a[0])} + {self.g(a[1])}))"
+        if o == "slovnik": return "{" + ", ".join(f"{self.g(d.a[0])}: {self.g(d.a[1])}" for d in a) + "}"
+        if o == "zaznam": return "{" + ", ".join(f"{k!r}: {self.g(x)}" for k, x in a[1]) + "}"
+        if o == "slovnikPrvek": return f"ze_slovniku({self.g(a[0])}, {self.g(a[1])}, {self.misto(e)})"
+        if o == "slovnikMa": return f"({self.g(a[1])} in {self.g(a[0])})"
+        if o == "existuje":
+            q = self.c(a[0], "q")
+            return f"any({q}_telo(i)[{self.slot(a[0], a[1])}]() for i in range({self.g(a[0].od)}, {self.g(a[0].konec)}))"
+        if o == "vkroku": return f"{self.c(a[0], 'q')}_telo({self.g(a[1])})[{self.slot(a[0], a[2])}]()"
+        if o == "mapa": return f"[{self.c(a[0], 'q')}_telo(i)[{self.slot(a[0], a[2])}]() for i in range(len({self.g(a[1])}))]"
+        if o == "agreg":
+            return f"agreguj({a[0]!r}, {self.g(a[1])}, {t!r})"
+        if o == "text": return "'?'"
+        raise NotImplementedError(o)
+
+    def r(self, odsazeni, text): self.radky.append("    " * odsazeni + text)
+
+    def rozsah(self, r, o):
+        for d in r.definice:
+            n = self.c(d, "d")
+            self.r(o, f"def {n}(_m=None):")
+            self.r(o + 1, f"if {o}_ and '{n}' in {o}_: return {o}_['{n}']".replace(f"{o}_", f"m{o}"))
+            self.r(o + 1, f"h = m{o}['{n}'] = {self.g(d.vyraz)}")
+            self.r(o + 1, "return h")
+        for q in r.smycky:
+            n = self.c(q, "q")
+            self.r(o, f"{n}_c = {{}}")
+            self.r(o, f"def {n}_telo({n}_i):")
+            self.r(o + 1, f"h = {n}_c.get({n}_i)")
+            self.r(o + 1, "if h is not None: return h")
+            self.r(o + 1, f"m{o + 1} = {{}}")
+            self.rozsah(q.telo, o + 1)
+            casti = [self.g(e) for e in self.sloty.get(id(q), [])]
+            pocet = len(casti)
+            for s in q.stavy: casti += [self.g(s.dalsi), self.g(s.clen) if s.clen is not None else "None"]
+            casti += [self.g(q.dokud) if q.dokud is not None else "True", self.g(q.zastav) if q.dokud is not None else "False"]
+            vynut = self.vynut(q.telo, o + 1)
+            if vynut: casti.append("vynut_()")
+            self.r(o + 1, f"h = {n}_c[{n}_i] = (" + ", ".join(f"lambda: {c}" for c in casti) + ",)")
+            self.r(o + 1, "return h")
+            for i, s in enumerate(q.stavy):
+                m = self.c(s, "s")
+                dalsi, clen = pocet + 2 * i, pocet + 2 * i + 1
+                self.r(o, f"{m}_c = []")
+                self.r(o, f"{m}_r = {{}}")
+                self.r(o, f"def {m}(k):")
+                self.r(o + 1, f"od = {self.g(q.od)}")
+                if s.druh in ("prvky", "pripojovani"):
+                    self.r(o + 1, f"if k in {m}_r: return {m}_r[k]")
+                    zapis = self.misto(s.dalsi)
+                    self.r(o + 1, f"h = list({self.g(s.zacatek)})")
+                    self.r(o + 1, "for i in range(od, k):")
+                    if s.druh == "prvky":
+                        # posun je mimo smyčku neměnný
+                        self.r(o + 2, f"uloz(h, i + {self.g(s.posun)}, {n}_telo(i)[{clen}](), {zapis})")
+                    else: self.r(o + 2, f"h.append({n}_telo(i)[{clen}]())")
+                    self.r(o + 1, f"{m}_r[k] = h")
+                    self.r(o + 1, "return h")
+                    continue
+                self.r(o + 1, f"if not {m}_c: {m}_c.append({self.g(s.zacatek)})")
+                if s.druh == "mocnina" and self.rezim != "stroj":
+                    self.r(o + 1, f"return {m}_c[0] if k == od else krat({m}_c[0], mocni({n}_telo(od)[{clen}](), k - od), {s.t!r})")
+                    continue
+                self.r(o + 1, f"while len({m}_c) <= k - od:")
+                self.r(o + 2, f"i = od + len({m}_c) - 1")
+                if s.druh in ("soucet", "soucin") and self.rezim != "stroj":
+                    op = "+" if s.druh == "soucet" else "*"
+                    x = f"{m}_c[-1] {op} {n}_telo(i)[{clen}]()" if s.t in CELE else \
+                        f"{'plus' if op == '+' else 'krat'}({m}_c[-1], {n}_telo(i)[{clen}](), {s.t!r})"
+                    self.r(o + 2, f"{m}_c.append({x})")
+                else: self.r(o + 2, f"{m}_c.append({n}_telo(i)[{dalsi}]())")
+                self.r(o + 1, f"return {m}_c[k - od]")
+            if q.dokud is not None:
+                self.r(o, f"def {n}_konec():")
+                self.r(o + 1, f"if 'k' in {n}_c: return {n}_c['k']")
+                self.r(o + 1, f"k = od = {self.g(q.od)}")
+                self.r(o + 1, f"while not (k > od and {n}_telo(k - 1)[{pocet + 2 * len(q.stavy) + 1}]()) and {n}_telo(k)[{pocet + 2 * len(q.stavy)}]():")
+                self.r(o + 2, "k += 1")
+                self.r(o + 2, f"if k - od > {LIMIT_KROKU}: raise Selhani('smyčka neskončila')")
+                self.r(o + 1, f"{n}_c['k'] = k")
+                self.r(o + 1, "return k")
+            q.vynuceni = vynut
+
+    def vynut(self, r, o) -> bool:
+        """C# počítá všechno po řadě, i co výsledek nepotřebuje; co může spadnout, se proto musí vyhodnotit taky."""
+        prikazy = []
+        for d in r.definice:
+            if riskuje(d.vyraz): prikazy.append((d.cesta, f"{self.c(d, 'd')}()"))
+        for q in r.smycky:
+            if q.jmeno_ix == "?": continue
+            if any(riskuje(e) for s in q.stavy for e in (s.dalsi, s.zacatek)) and q.stavy:
+                prikazy.append((q.cesta, f"[{', '.join(self.c(s, 's') + '(kon)' for s in q.stavy)}]", q))
+            if getattr(q, "vynuceni", False): prikazy.append((q.cesta, f"[{self.c(q, 'q')}_telo(i)[-1]() for i in range({self.g(q.od)}, kon)]", q))
+        if not prikazy: return False
+        self.r(o, "def vynut_():")
+        for c, p, *q in prikazy:
+            self.r(o + 1, f"if {self.g(c)}:")
+            if q: self.r(o + 2, f"kon = {self.g(q[0].konec)}")
+            self.r(o + 2, p)
+        return True
+
+    def sestav(self):
+        m = self.model
+        for f in m.funkce:
+            self.rozsah_sber(f.rozsah)
+            self.sber(f.vysledek)
+        self.rozsah_sber(m.rozsah)
+        for u in m.odmitnuti: self.sber(u.podm)
+        self.sber(m.vysledek)
+        for f in m.funkce:
+            n = self.c(f, "f")
+            self.r(0, f"{n}_c = {{}}")
+            self.r(0, f"def {n}({', '.join('p_' + p for p, _ in f.parametry)}):")
+            klic = ", ".join(f"id(p_{p})" if t.endswith("[]") else f"p_{p}" for p, t in f.parametry)
+            self.r(1, f"klic = ({klic},)")
+            self.r(1, f"if klic in {n}_c: return {n}_c[klic][0]")
+            self.r(1, "m1 = {}")
+            self.rozsah(f.rozsah, 1)
+            if self.vynut(f.rozsah, 1): self.r(1, "vynut_()")
+            self.r(1, f"h = {self.g(f.vysledek)}")
+            self.r(1, f"{n}_c[klic] = (h, {', '.join('p_' + p for p, _ in f.parametry)})")
+            self.r(1, "return h")
+        self.r(0, f"def vypocet({', '.join('x_' + n for n, _ in m.vstupy)}):")
+        for f in m.funkce: self.r(1, f"{self.c(f, 'f')}_c.clear()")
+        self.r(1, "m1 = {}")
+        self.rozsah(m.rozsah, 1)
+        for i, u in enumerate(m.odmitnuti):
+            c = self.g(u.podm)
+            self.r(1, f"if {c}: raise Odmitnuto({i})")
+        if self.vynut(m.rozsah, 1): self.r(1, "vynut_()")
+        self.r(1, f"return {self.g(m.vysledek)}")
+        return "\n".join(self.radky)
+
+
+class Vypocet:
+    """Spustitelný model. `data(jméno, argumenty)` dodá načtená data starého kódu (viz most.py)."""
+
+    def __init__(self, model, rezim, data, pokryti=False):
+        self.model, self.rezim, self._data = model, rezim, data
+        A = self._A = REZIMY[rezim]
+        kod = _Kod(model, rezim, pokryti)
+        self.zdroj = kod.sestav()
+        self.mista, self.zaokrouhleni = kod.mista, kod.zaokrouhleni
+        self.rezimy = [e.a[2] for e in kod.zaokrouhleni]     # dá se přepnout a zkusit, co by udělal jiný směr
+        self.vetve, self.pokryto = kod.vetve, [set() for _ in kod.vetve]
+        pamet: dict = {}
+
+        def vezmi(jmeno, *arg):
+            klic = (jmeno, arg)
+            if klic not in pamet:
+                try: pamet[klic] = (True, self._preved(data(jmeno, arg), model.zdroje[jmeno]['vraci']))
+                except DataChyba as e: pamet[klic] = (False, e)
+            ok, h = pamet[klic]
+            if not ok: raise h
+            return h
+
+        def selhala(jmeno, *arg):
+            try: vezmi(jmeno, *arg)
+            except DataChyba: return True
+            return False
+
+        def prvek(rada, i, misto):
+            if not 0 <= i < len(rada): raise Selhani("index mimo řadu", misto)
+            return rada[i]
+
+        def uloz(rada, i, h, misto):
+            if not 0 <= i < len(rada): raise Selhani("index mimo řadu", misto)
+            rada[i] = h
+
+        def nastav(rada, i, h, misto):
+            rada = list(rada)
+            uloz(rada, i, h, misto)
+            return rada
+
+        def s_mistem(f):
+            def g(*a):
+                try: return f(*a[:-1])
+                except Selhani as e: raise Selhani(e.args[0], a[-1]) from None
+            return g
+
+        def nova_rada(n, h):
+            if n < 0: raise Selhani("záporná délka pole")
+            return [h] * n
+
+        def ze_slovniku(s, k, misto):
+            if k not in s: raise Selhani("klíč není v tabulce", misto)
+            return s[k]
+
+        def vyrez(s, od, n=None):
+            if od < 0 or od > len(s) or (n is not None and (n < 0 or od + n > len(s))): raise Selhani("výřez mimo text")
+            return s[od:] if n is None else s[od:od + n]
+
+        def kryj(i, c):
+            self.pokryto[i].add(bool(c))
+            return c
+
+        def mensi_vetsi(n, a, b):
+            c = A.porovnej(a, b)
+            return (a if c <= 0 else b) if n == "min" else (a if c >= 0 else b)
+
+        def agreguj(n, rada, t):
+            if n == "Sum":
+                h = 0 if t in CELE else A.z_celeho(0, t)
+                for x in rada: h = h + x if t in CELE else A.plus(h, x, t)
+                return h
+            if not rada: raise Selhani("prázdná řada")
+            h = rada[0]
+            for x in rada[1:]: h = mensi_vetsi("max" if n == "Max" else "min", h, x) if t not in CELE else (max if n == "Max" else min)(h, x)
+            return h
+
+        jmenny = {"Z": self.rezimy, "K": [A.cislo(z, t) for z, t in kod.konstanty], "celedel": s_mistem(celedel), "zbytek": s_mistem(zbytek),
+                  "deleno": s_mistem(A.deleno), "zbyt": s_mistem(A.zbyt), "Selhani": Selhani,
+                  "Odmitnuto": Odmitnuto, "data": vezmi, "data_selhala": selhala, "prvek": prvek, "uloz": uloz, "nastav": nastav,
+                  "nova_rada": nova_rada, "ze_slovniku": ze_slovniku, "vyrez": vyrez, "kryj": kryj, "mensi_vetsi": mensi_vetsi,
+                  "agreguj": agreguj}
+        for n in ("plus", "minus", "krat", "mocni", "preved", "na_cele", "zaokr", "porovnej", "fce", "z_celeho"):
+            jmenny[n] = getattr(A, n)
+        exec(compile(self.zdroj, f"<model {rezim}>", "exec"), jmenny)
+        self._f = jmenny["vypocet"]
+
+    def _preved(self, h, t):
+        """Data ze starého kódu (JSON) na hodnoty zvolené aritmetiky, podle typu v C#."""
+        if h is None: return None
+        t = holy_typ(t).rstrip("?")
+        if isinstance(h, list): return [self._preved(x, prvek_typ(t)) for x in h]
+        if isinstance(h, dict):
+            if "s" in h: return h["s"]
+            if "f" in h: return self._A.z_textu(h["f"], "double")
+            if "slovnik" in h:
+                klic = "string" if "<string" in t else "int"
+                return {self._preved(k, klic): self._preved(v, prvek_typ(t)) for k, v in h["slovnik"]}
+            if "zaznam" in h:
+                pole = self.model.typy.get(t, {}).get("pole", {})
+                return {k: self._preved(v, pole[k]["t"]) for k, v in h["zaznam"].items() if k in pole}
+        if isinstance(h, bool): return h
+        return self._A.z_textu(h, "decimal") if t in V.NECELE else int(h)
+
+    def spocti(self, vstupy: list[str]):
+        """Vrátí ("hodnota", [čísla]) / ("odmitnuto", pořadí) / ("spadne", důvod)."""
+        arg = []
+        for (n, t), h in zip(self.model.vstupy, vstupy):
+            if t == "string": arg.append(h)
+            elif t == "bool": arg.append(h == "true")
+            elif t in CELE: arg.append(int(h))
+            else: arg.append(self._A.z_textu(h, t))
+        try:
+            h = self._f(*arg)
+        except Odmitnuto as e: return "odmitnuto", e.poradi
+        except Selhani as e: return "spadne", (e.args[0], e.args[1] if len(e.args) > 1 else None)
+        except DataChyba as e: return "spadne", (f"zdroj dat skončil chybou {e}", None)
+        return "hodnota", [Fraction(x) for x in h] if isinstance(h, list) else [Fraction(h)]

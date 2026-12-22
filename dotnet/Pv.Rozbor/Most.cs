@@ -1,0 +1,151 @@
+using System.Collections;
+using System.Globalization;
+using System.Reflection;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+/// <summary>Spojení se starým kódem: spočítá jeho výsledky a přečte data, která načetl.</summary>
+internal sealed class Most
+{
+    private const BindingFlags Vse = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+    private static readonly JsonSerializerOptions Zapis = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private readonly Type _trida;
+    private readonly Assembly _knihovna;
+
+    public Most(string dll, string trida, string data)
+    {
+        _knihovna = Assembly.LoadFrom(Path.GetFullPath(dll));
+        _trida = _knihovna.GetType(trida) ?? throw new InvalidOperationException($"v {Path.GetFileName(dll)} není třída {trida}");
+        _trida.GetMethod("Inicializuj", BindingFlags.Public | BindingFlags.Static, [typeof(string)])?.Invoke(null, [data]);
+    }
+
+    public int Spust()
+    {
+        string? radek;
+        while ((radek = Console.ReadLine()) != null)
+        {
+            var d = JsonNode.Parse(radek)!;
+            JsonNode odpoved;
+            try
+            {
+                odpoved = (string)d["co"]! switch
+                {
+                    "volej" => Volej((string)d["metoda"]!, d["davka"]!.AsArray()),
+                    "data" => Data(d),
+                    _ => throw new InvalidOperationException("neznámý dotaz"),
+                };
+            }
+            catch (Exception e)
+            {
+                odpoved = new JsonObject { ["chyba"] = e.GetBaseException().Message };
+            }
+
+            Console.WriteLine(odpoved.ToJsonString(Zapis));
+        }
+
+        return 0;
+    }
+
+    private JsonNode Volej(string metoda, JsonArray davka)
+    {
+        var m = _trida.GetMethod(metoda, BindingFlags.Public | BindingFlags.Static)
+                ?? throw new InvalidOperationException($"adaptér nemá metodu {metoda}");
+        var p = m.GetParameters();
+        var vysledky = new JsonArray();
+        foreach (var vstup in davka)
+        {
+            var argumenty = vstup!.AsArray().Select((v, i) => Hodnota((string)v!, p[i].ParameterType)).ToArray();
+            try
+            {
+                vysledky.Add(Ven(m.Invoke(null, argumenty), 0));
+            }
+            catch (TargetInvocationException e)
+            {
+                vysledky.Add(new JsonObject { ["vyjimka"] = e.InnerException!.GetType().Name, ["zprava"] = e.InnerException.Message });
+            }
+        }
+
+        return new JsonObject { ["h"] = vysledky };
+    }
+
+    private static object Hodnota(string s, Type t) =>
+        t == typeof(string) ? s : t == typeof(bool) ? s == "true" : Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
+
+    // Data: metoda (se jménem a argumenty) nebo pole objektu, který po inicializaci drží adaptér.
+    private JsonNode Data(JsonNode d)
+    {
+        var typ = _knihovna.GetType((string)d["typ"]!)
+                  ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType((string)d["typ"]!)).FirstOrDefault(t => t != null)
+                  ?? _knihovna.GetReferencedAssemblies().Select(a => Assembly.Load(a).GetType((string)d["typ"]!)).FirstOrDefault(t => t != null)
+                  ?? throw new InvalidOperationException($"typ {d["typ"]} jsem nenašel");
+        var jmeno = (string)d["jmeno"]!;
+        if ((string)d["druh"]! == "pole")
+        {
+            var f = typ.GetField(jmeno, Vse);
+            if (f != null) return new JsonObject { ["h"] = Ven(f.GetValue(f.IsStatic ? null : Najdi(typ)), 0) };
+            var v = typ.GetProperty(jmeno, Vse) ?? throw new InvalidOperationException($"{typ.Name}.{jmeno} neexistuje");
+            return new JsonObject { ["h"] = Ven(v.GetValue(v.GetMethod!.IsStatic ? null : Najdi(typ)), 0) };
+        }
+
+        var arg = d["arg"]!.AsArray();
+        var m = typ.GetMethods(Vse).Single(x => x.Name == jmeno && x.GetParameters().Length == arg.Count);
+        var hodnoty = m.GetParameters().Select((p, i) => Hodnota((string)arg[i]!, p.ParameterType)).ToArray();
+        try
+        {
+            return new JsonObject { ["h"] = Ven(m.Invoke(m.IsStatic ? null : Najdi(typ), hodnoty), 0) };
+        }
+        catch (TargetInvocationException e)
+        {
+            return new JsonObject { ["vyjimka"] = e.InnerException!.GetType().Name, ["zprava"] = e.InnerException.Message };
+        }
+    }
+
+    private object Najdi(Type typ)
+    {
+        var fronta = new Queue<object>(_trida.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .Select(f => f.GetValue(null)).OfType<object>());
+        var videno = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        while (fronta.Count > 0)
+        {
+            var o = fronta.Dequeue();
+            if (typ.IsInstanceOfType(o)) return o;
+            if (!videno.Add(o) || o.GetType().Assembly == typeof(object).Assembly) continue;
+            for (var t = o.GetType(); t != null && t != typeof(object); t = t.BaseType)
+                foreach (var f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                    if (f.GetValue(o) is { } h && !f.FieldType.IsPrimitive) fronta.Enqueue(h);
+        }
+
+        throw new InvalidOperationException($"objekt typu {typ.Name} adaptér po inicializaci nedrží");
+    }
+
+    private static JsonNode? Ven(object? h, int hloubka)
+    {
+        switch (h)
+        {
+            case null: return null;
+            case bool b: return b;
+            case string s: return new JsonObject { ["s"] = s };
+            case double x: return new JsonObject { ["f"] = x.ToString("R", CultureInfo.InvariantCulture) };
+            case float x: return new JsonObject { ["f"] = ((double)x).ToString("R", CultureInfo.InvariantCulture) };
+            case Enum e: return Convert.ToInt64(e).ToString(CultureInfo.InvariantCulture);
+            case decimal or int or long or short or byte: return ((IFormattable)h).ToString(null, CultureInfo.InvariantCulture);
+        }
+
+        if (hloubka > 6) throw new InvalidOperationException("data jsou moc hluboko vnořená");
+        if (h is IDictionary slovnik)
+        {
+            var o = new JsonArray();
+            foreach (DictionaryEntry z in slovnik) o.Add(new JsonArray(Ven(z.Key, hloubka + 1), Ven(z.Value, hloubka + 1)));
+            return new JsonObject { ["slovnik"] = o };
+        }
+
+        if (h is IEnumerable rada) return new JsonArray(rada.Cast<object?>().Select(x => Ven(x, hloubka + 1)).ToArray());
+        var zaznam = new JsonObject();
+        foreach (var p in h.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public).Where(p => p.GetIndexParameters().Length == 0))
+            zaznam[p.Name] = Ven(p.GetValue(h), hloubka + 1);
+        foreach (var f in h.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
+            zaznam[f.Name] = Ven(f.GetValue(h), hloubka + 1);
+        return new JsonObject { ["zaznam"] = zaznam };
+    }
+}

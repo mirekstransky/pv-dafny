@@ -1,0 +1,365 @@
+"""Vstupy, na kterých se model porovnává se starým kódem, a výběr kontrolních příkladů.
+
+Všechno je opakovatelné: rozsahy a hranice se odvozují z podmínek v kódu,
+losuje se vlastním generátorem s pevným začátkem a pořadí je dané.
+"""
+from __future__ import annotations
+
+import math
+import re
+from fractions import Fraction
+from pathlib import Path
+
+from . import vyrazy as V
+from .vyrazy import CELE, E, NECELE
+
+NEZNAMY = "NEEXISTUJE"
+
+
+class Nahoda:
+    """Vlastní generátor (xorshift64*), aby výsledek nezávisel na verzi Pythonu."""
+    def __init__(self, zacatek=1): self.s = (zacatek * 0x9E3779B97F4A7C15 + 1) & (2 ** 64 - 1)
+
+    def cele(self, od: int, do: int) -> int:
+        x = self.s
+        x ^= x >> 12; x ^= (x << 25) & (2 ** 64 - 1); x ^= x >> 27
+        self.s = x
+        return od + ((x * 0x2545F4914F6CDD1D) & (2 ** 64 - 1)) % (do - od + 1)
+
+    def vyber(self, z): return z[self.cele(0, len(z) - 1)]
+
+
+# -- lineární podmínky na vstupy ---------------------------------------------------
+
+def linearni(e, volne_indexy=False):
+    """e = Σ cᵢ·vstupᵢ + k → ({vstup: c}, k); jinak None."""
+    o, a = e.op, e.a
+    if o == "konst": return ({}, Fraction(a[0])) if isinstance(a[0], (int, Fraction)) and not isinstance(a[0], bool) else None
+    if o == "vstup": return ({a[0]: Fraction(1)}, Fraction(0)) if e.t in V.CISLA else None
+    if o == "def": return linearni(a[0].vyraz, volne_indexy)
+    if o in ("prom", "sek") and volne_indexy: return {}, Fraction(0)
+    if o == "prevod" and (e.t in NECELE or a[0].t in CELE): return linearni(a[0], volne_indexy)
+    if o == "neg":
+        x = linearni(a[0], volne_indexy)
+        return x and ({n: -c for n, c in x[0].items()}, -x[1])
+    if o in ("+", "-"):
+        x, y = linearni(a[0], volne_indexy), linearni(a[1], volne_indexy)
+        if x is None or y is None: return None
+        z = 1 if o == "+" else -1
+        c = dict(x[0])
+        for n, k in y[0].items(): c[n] = c.get(n, 0) + z * k
+        return {n: k for n, k in c.items() if k}, x[1] + z * y[1]
+    if o in ("*", "/"):
+        x, y = linearni(a[0], volne_indexy), linearni(a[1], volne_indexy)
+        if x is None or y is None: return None
+        if o == "*" and not x[0]: x, y = y, x
+        if y[0] or (o == "/" and (y[1] == 0 or e.t in CELE)): return None
+        k = y[1] if o == "*" else 1 / y[1]
+        return {n: c * k for n, c in x[0].items() if c * k}, x[1] * k
+    return None
+
+
+def atomy(podm):
+    """Jednotlivá porovnání uvnitř podmínky."""
+    ven, fronta = [], [podm]
+    while fronta:
+        x = fronta.pop(0)
+        if x.op == "cmp":
+            if x not in ven: ven.append(x)
+        elif x.op in ("a", "nebo", "ne"): fronta += V.deti(x)
+    return ven
+
+
+def linearni_atom(at):
+    """c·vstupy op k (konstanta vpravo), nebo None."""
+    op, x, y = at.a
+    if x.t not in V.CISLA or y.t not in V.CISLA: return None
+    d = linearni(E("-", (x, y), "decimal"))
+    if d is None or not d[0]: return None
+    return op, d[0], -d[1]
+
+
+def vsechny_podminky(model):
+    """Podmínky, na kterých závisí průběh výpočtu: odmítnutí a větve (i uvnitř smyček a funkcí)."""
+    odm, vetve, videno = [u.podm for u in model.odmitnuti], [], set()
+
+    def projdi(e):
+        fronta = [e]
+        while fronta:
+            x = fronta.pop(0)
+            if x is None or x.id in videno: continue
+            videno.add(x.id)
+            if x.op == "kdyz": vetve.append(x.a[0])
+            if x.op == "fce" and x.a[0] in ("min", "max"): vetve.append(E("cmp", ("<", x.a[1], x.a[2]), "bool"))
+            fronta += V.deti(x)
+
+    def rozsah(r):
+        for d in r.definice: projdi(d.vyraz)
+        for q in r.smycky:
+            for x in (q.od, q.konec, q.dokud, getattr(q, "zastav", None)): projdi(x)
+            for s in q.stavy:
+                for x in (s.zacatek, s.dalsi, s.clen): projdi(x)
+            rozsah(q.telo)
+    rozsah(model.rozsah)
+    for f in model.funkce:
+        rozsah(f.rozsah)
+        projdi(f.vysledek)
+    projdi(model.vysledek)
+    for p in odm: projdi(p)
+    return odm, vetve
+
+
+# -- obory vstupů ---------------------------------------------------------------------
+
+class Obor:
+    def __init__(self, jmeno, t):
+        self.jmeno, self.t, self.hodnoty = jmeno, t, None
+        self.krok = Fraction(1) if t in CELE else Fraction(1, 100)
+        self.dole = self.nahore = None        # platné meze, když jdou z podmínek zjistit
+        self.dole_z_kodu = self.nahore_z_kodu = False
+        self.konstanty: list[Fraction] = []   # čísla, se kterými kód vstup porovnává
+
+
+def _udaje_z_dat(slozka: Path):
+    texty, cisla = [], []
+    for s in sorted(slozka.rglob("*")):
+        if not s.is_file() or s.stat().st_size > 2_000_000: continue
+        try: obsah = s.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError: obsah = s.read_text(encoding="cp1250", errors="replace")
+        for x in re.split(r"[;,\t\r\n|\"]+", obsah):
+            x = x.strip()
+            if re.fullmatch(r"-?\d{1,6}", x):
+                if int(x) not in cisla: cisla.append(int(x))
+            elif x and len(x) <= 40 and not re.fullmatch(r"[-+\d.,% ]+", x) and x not in texty: texty.append(x)
+    return texty[:300], sorted(cisla)[:800]
+
+
+def _projdi_vse(model):
+    videno, ven = set(), []
+    def projdi(e):
+        fronta = [e]
+        while fronta:
+            x = fronta.pop(0)
+            if x is None or x.id in videno: continue
+            videno.add(x.id)
+            ven.append(x)
+            fronta += V.deti(x)
+    def rozsah(r):
+        for d in r.definice: projdi(d.vyraz)
+        for q in r.smycky:
+            for x in (q.od, q.konec, q.dokud, getattr(q, "zastav", None)): projdi(x)
+            for s in q.stavy:
+                for x in (s.zacatek, s.dalsi, s.clen): projdi(x)
+            rozsah(q.telo)
+    for u in model.odmitnuti: projdi(u.podm)
+    rozsah(model.rozsah)
+    for f in model.funkce:
+        rozsah(f.rozsah)
+        projdi(f.vysledek)
+    projdi(model.vysledek)
+    return ven
+
+
+def _jen_vstup(e):
+    """Text odvozený z jediného textového vstupu (velká písmena, oříznutí) → jméno vstupu."""
+    while e.op == "fce" and e.a[0] in ("velka", "mala", "orez") or e.op == "def": e = e.a[1] if e.op == "fce" else e.a[0].vyraz
+    return e.a[0] if e.op == "vstup" and e.t == "string" else None
+
+
+def obory(model, most, slozka: Path) -> list[Obor]:
+    from .vypocet import DataChyba
+    ven = {n: Obor(n, t) for n, t in model.vstupy}
+    vse = _projdi_vse(model)
+    texty_dat, cisla_dat = _udaje_z_dat(slozka)
+    meze: list = []                        # (op, {vstup: c}, k): platný vstup to splňuje
+    for u in model.odmitnuti:
+        for x in (u.podm.a if u.podm.op == "nebo" else (u.podm,)):
+            a = linearni_atom(x) if x.op == "cmp" else None
+            if a: meze.append((V._OPACNE[a[0]], a[1], a[2]))
+    for x in vse:
+        if x.op != "cmp": continue
+        a = linearni_atom(x)
+        if a and len(a[1]) == 1:
+            (n, c), = a[1].items()
+            if a[2] / c not in ven[n].konstanty: ven[n].konstanty.append(a[2] / c)
+        for p, q in ((x.a[1], x.a[2]), (x.a[2], x.a[1])):
+            n = _jen_vstup(p)
+            if n and V.je_konst(q) and q.a[0]:
+                o = ven[n]
+                o.hodnoty = (o.hodnoty or []) + ([q.a[0]] if q.a[0] not in (o.hodnoty or []) else [])
+    # klíče do načtených dat
+    for x in vse:
+        if x.op == "data" and len(x.a) > 1:
+            _klice_zdroje(x, ven, most, texty_dat, cisla_dat, meze)
+        if x.op in ("slovnikPrvek", "slovnikMa") and x.a[0].op == "data" and len(x.a[0].a) == 1:
+            try: h = most.data(x.a[0].a[0], ())
+            except DataChyba: continue
+            klice = [k["s"] if isinstance(k, dict) else int(k) for k, _ in h.get("slovnik", [])] if isinstance(h, dict) else []
+            _pouzij_klice(x.a[1], klice, ven, meze)
+    for o in ven.values():
+        if o.t == "bool": o.hodnoty = ["true", "false"]
+        elif o.t == "string":
+            zname = o.hodnoty or []
+            o.zname = list(zname)
+            o.hodnoty = zname + [z.lower() for z in zname[:1] if z.lower() not in zname] + [f" {z}" for z in zname[:1]] + [NEZNAMY, ""]
+    _sir_meze(ven, meze)
+    for o in ven.values():
+        if o.t in V.CISLA: _dopln_meze(o)
+    seznam = list(ven.values())
+    for o in seznam: o.podminky = meze
+    return seznam
+
+
+def _klice_zdroje(x, ven, most, texty, cisla, meze):
+    from .vypocet import DataChyba
+    druhy = [a.t for a in x.a[1:]]
+    pevne = [[a.a[0]] if V.je_konst(a) else (texty if a.t == "string" else cisla) for a in x.a[1:]]
+    if any(t not in CELE | {"string"} for t in druhy) or any(not p for p in pevne): return
+    kombinace = [()]
+    for p in pevne: kombinace = [k + (h,) for k in kombinace for h in p][:6000]
+    dobre = []
+    for k in kombinace:
+        try: most.data(x.a[0], k)
+        except DataChyba: continue
+        dobre.append(k)
+    for i, a in enumerate(x.a[1:]):
+        _pouzij_klice(a, sorted({k[i] for k in dobre}, key=lambda h: (isinstance(h, str), texty.index(h) if h in texty else h)), ven, meze)
+
+
+def _pouzij_klice(e, klice, ven, meze):
+    if not klice: return
+    if isinstance(klice[0], str):
+        n = _jen_vstup(e)
+        if n: ven[n].hodnoty = (ven[n].hodnoty or []) + [k for k in klice if k not in (ven[n].hodnoty or [])]
+        return
+    d = linearni(e, volne_indexy=True)
+    if d and len(d[0]) >= 1:
+        meze.append((">=", d[0], min(klice) - d[1]))
+        meze.append(("<=", d[0], max(klice) - d[1]))
+
+
+def _sir_meze(ven, meze):
+    """Z podmínek odvodí nejširší meze jednotlivých vstupů."""
+    for _ in range(4):
+        for op, c, k in meze:
+            for n in c:
+                d = _mez_pro(op, c, k, n, lambda m, dolni: (ven[m].dole if dolni else ven[m].nahore))
+                if d is None: continue
+                druh, h = d
+                o = ven[n]
+                if druh in ("dole", "obe") and (o.dole is None or h > o.dole): o.dole, o.dole_z_kodu = h, True
+                if druh in ("nahore", "obe") and (o.nahore is None or h < o.nahore): o.nahore, o.nahore_z_kodu = h, True
+
+
+def _mez_pro(op, c, k, n, hodnota):
+    """Z c·x op k spočítá mez vstupu n; ostatní vstupy na nejpříznivější krajní hodnotě."""
+    if op == "!=": return None
+    cn, zbytek = c[n], k
+    nahoru = (op in ("<", "<=")) == (cn > 0)     # omezuje shora?
+    for m, cm in c.items():
+        if m == n: continue
+        # chceme co nejvolnější mez
+        if op == "==": return None
+        dolni = (cm > 0) if op in ("<", "<=") else (cm < 0)
+        h = hodnota(m, dolni)
+        if h is None: return None
+        zbytek -= cm * h
+    h = zbytek / cn
+    if op == "==": return "obe", h
+    return ("nahore" if nahoru else "dole"), h
+
+
+def _dopln_meze(o: Obor):
+    nazev = o.jmeno.lower()
+    kladne = sorted(k for k in o.konstanty)
+    if o.t in CELE:
+        if o.dole is None: o.dole = min([Fraction(0), *kladne]) if o.nahore is None or o.nahore >= 0 else o.nahore - 20
+        if o.nahore is None: o.nahore = max([o.dole + 40, *[k + 5 for k in kladne]])
+        o.dole, o.nahore = Fraction(math.ceil(o.dole)), Fraction(math.floor(o.nahore))
+    else:
+        vychozi = Fraction(10) if "proc" in nazev or "sazb" in nazev or "urok" in nazev or "tum" in nazev else Fraction(1_000_000)
+        if o.dole is None: o.dole = Fraction(0) if o.nahore is None or o.nahore > 0 else o.nahore - vychozi
+        if o.nahore is None: o.nahore = max([vychozi, o.dole * 200, *[k * 3 for k in kladne]])
+    if o.nahore < o.dole: o.nahore = o.dole
+
+
+# -- losování -----------------------------------------------------------------------------
+
+def _zapis(o: Obor, h) -> str:
+    if o.t in CELE: return str(int(h))
+    c = Fraction(h) / Fraction(1, 100)
+    c = math.floor(c + Fraction(1, 2))
+    z = "-" if c < 0 else ""
+    c = abs(c)
+    return f"{z}{c // 100}.{c % 100:02d}" if c % 100 else f"{z}{c // 100}"
+
+
+def losuj(obory: list[Obor], nahoda: Nahoda, pocet: int) -> list[list[str]]:
+    ven = []
+    podle = {o.jmeno: o for o in obory}
+    cisla = [o for o in obory if o.t in V.CISLA]
+    for _ in range(pocet):
+        zvolene: dict = {}
+        poradi = list(cisla)
+        for i in range(len(poradi) - 1, 0, -1):
+            j = nahoda.cele(0, i)
+            poradi[i], poradi[j] = poradi[j], poradi[i]
+        poslusne = nahoda.cele(0, 99) < 75       # většina vstupů má být platná
+        for o in poradi:
+            dole, nahore = o.dole, o.nahore
+            if poslusne:
+                for op, c, k in o.podminky:
+                    if o.jmeno not in c: continue
+                    d = _mez_pro(op, c, k, o.jmeno, lambda m, dolni: zvolene.get(m, podle[m].dole if dolni else podle[m].nahore))
+                    if d is None: continue
+                    if d[0] in ("dole", "obe"): dole = max(dole, d[1])
+                    if d[0] in ("nahore", "obe"): nahore = min(nahore, d[1])
+                if nahore < dole: dole, nahore = o.dole, o.nahore
+            los, sire = nahoda.cele(0, 99), nahore - dole
+            if o.konstanty and los < 12:
+                h = nahoda.vyber(o.konstanty) + nahoda.cele(-1, 1) * o.krok
+                if poslusne: h = min(max(h, dole), nahore)
+            elif not poslusne and los < 30:
+                presah = max(2 * o.krok, sire / 20)
+                n = max(1, math.floor(presah / o.krok))
+                h = dole - nahoda.cele(1, n) * o.krok if nahoda.cele(0, 1) else nahore + nahoda.cele(1, n) * o.krok
+            else:
+                hruby = o.krok
+                if o.t in NECELE and los < 60:   # kulatá čísla, jaká se opravdu zadávají
+                    hruby = next(k for k in (Fraction(10000), Fraction(1000), Fraction(100), Fraction(1, 2), o.krok) if k * 20 <= sire or k == o.krok)
+                od = math.ceil(dole / hruby)
+                do = math.floor(nahore / hruby)
+                if do < od: hruby, od, do = o.krok, math.ceil(dole / o.krok), max(math.ceil(dole / o.krok), math.floor(nahore / o.krok))
+                h = nahoda.cele(od, do) * hruby
+            zvolene[o.jmeno] = Fraction(_zapis(o, h))
+        radek = []
+        for o in obory:
+            if o.t in V.CISLA: radek.append(_zapis(o, zvolene[o.jmeno]))
+            elif o.t == "string" and getattr(o, "zname", None) and (poslusne or nahoda.cele(0, 2)): radek.append(nahoda.vyber(o.zname))
+            else: radek.append(nahoda.vyber(o.hodnoty))
+        ven.append(radek)
+    return ven
+
+
+def hranice(model, obory: list[Obor], zaklady: list[list[str]]) -> list[tuple]:
+    """Ke každému lineárnímu porovnání se vstupem sousední hodnoty z obou stran."""
+    odm, vetve = vsechny_podminky(model)
+    videno, ven = [], []
+    poradi = {o.jmeno: i for i, o in enumerate(obory)}
+    for druh, seznam in (("odmitnuti", odm), ("vetev", vetve)):
+        for p in seznam:
+            for at in atomy(p):
+                a = linearni_atom(at)
+                if a is None or (a[1], a[2]) in videno: continue
+                videno.append((a[1], a[2]))
+                for n in a[1]:
+                    o = obory[poradi[n]]
+                    for zaklad in zaklady:
+                        zbytek = a[2] - sum(c * Fraction(zaklad[poradi[m]]) for m, c in a[1].items() if m != n)
+                        h = zbytek / a[1][n]
+                        stred = math.floor(h / o.krok) * o.krok
+                        for k in (-1, 0, 1):
+                            radek = list(zaklad)
+                            radek[poradi[n]] = _zapis(o, stred + k * o.krok)
+                            ven.append(((druh, at, n), radek))
+    return ven

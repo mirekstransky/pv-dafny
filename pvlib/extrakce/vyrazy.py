@@ -1,0 +1,193 @@
+"""Výrazy modelu. Neměnné uzly; stejný výraz je vždy tentýž objekt.
+
+`t` je typ v C# („int“, „decimal“, „double“, „bool“, „string“, „decimal[]“, jméno třídy).
+Podle něj se pozná, kde starý kód počítá celočíselně, v decimal a v double.
+"""
+from __future__ import annotations
+
+from fractions import Fraction
+
+CELE = {"int", "long", "short", "byte", "uint", "sbyte", "ushort"}
+NECELE = {"decimal", "double", "float"}
+CISLA = CELE | NECELE
+
+
+class E:
+    __slots__ = ("op", "a", "t", "id")
+    _sklad: dict = {}
+
+    def __new__(cls, op, a, t):
+        klic = (op, tuple((type(x).__name__, x) if not isinstance(x, E) else x.id for x in a), t)
+        e = cls._sklad.get(klic)
+        if e is None:
+            e = object.__new__(cls)
+            e.op, e.a, e.t, e.id = op, tuple(a), t, len(cls._sklad)
+            cls._sklad[klic] = e
+        return e
+
+    def __hash__(self):
+        return self.id
+
+    def __eq__(self, jine):
+        return self is jine
+
+    def __repr__(self):
+        return f"{self.op}({', '.join(map(repr, self.a))})"
+
+
+def konst(v, t):
+    if t in NECELE and not isinstance(v, Fraction):
+        v = Fraction(v)
+    return E("konst", (v,), t)
+
+
+ANO, NE = konst(True, "bool"), konst(False, "bool")
+NIC = E("konst", (None,), "nic")
+
+
+def je_konst(e):
+    return e.op == "konst"
+
+
+def deti(e):
+    return [x for x in e.a if isinstance(x, E)]
+
+
+def _oba(a, b):
+    return je_konst(a) and je_konst(b) and a.a[0] is not None and b.a[0] is not None
+
+
+def _deleni(a, b):
+    q = abs(a) // abs(b)
+    return q if (a >= 0) == (b >= 0) else -q
+
+
+def bin_(op, a, b, t):
+    """Aritmetika: + - * / %. U celých čísel je / dělení s oříznutím k nule."""
+    if t in CISLA and _oba(a, b) and t != "double" and t != "float":
+        x, y = a.a[0], b.a[0]
+        if op == "+": return konst(x + y, t)
+        if op == "-": return konst(x - y, t)
+        if op == "*": return konst(x * y, t)
+        if op == "/" and y != 0: return konst(_deleni(x, y) if t in CELE else Fraction(x) / y, t)
+    if t in CISLA:
+        if op == "+" and je_konst(a) and a.a[0] == 0: return b
+        if op in "+-" and je_konst(b) and b.a[0] == 0: return a
+        if op == "*" and je_konst(a) and a.a[0] == 1: return b
+        if op in "*/" and je_konst(b) and b.a[0] == 1: return a
+        if t in CELE and op in "+-" and je_konst(b):
+            c = b.a[0] if op == "+" else -b.a[0]
+            if a.op in "+-" and len(a.a) == 2 and je_konst(a.a[1]):
+                c += a.a[1].a[0] if a.op == "+" else -a.a[1].a[0]
+                a = a.a[0]
+                if c == 0: return a
+            if c < 0: return E("-", (a, konst(-c, t)), t)
+            return E("+", (a, konst(c, t)), t)
+        if t in CELE and op == "-" and a is b: return konst(0, t)
+    return E(op, (a, b), t)
+
+
+_OPACNE = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "=="}
+ZRCADLO = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
+
+
+def cmp_(op, a, b):
+    if a.op == "obj" or b.op == "obj":
+        stejne = a is b
+        if a.op == "obj" and b.op == "obj" or NIC in (a, b):
+            return ANO if (stejne if op == "==" else not stejne) else NE
+    if je_konst(a) and je_konst(b):
+        x, y = a.a[0], b.a[0]
+        if x is None or y is None:
+            r = (x is None and y is None)
+            return ANO if (r if op == "==" else not r) else NE
+        r = {"<": lambda: x < y, "<=": lambda: x <= y, ">": lambda: x > y, ">=": lambda: x >= y,
+             "==": lambda: x == y, "!=": lambda: x != y}[op]()
+        return ANO if r else NE
+    if a is b and a.t not in ("double", "float"):
+        return ANO if op in ("==", "<=", ">=") else NE
+    if a.t == "bool" and op in ("==", "!=") and je_konst(b):
+        return a if (b.a[0] == (op == "==")) else ne(a)
+    if je_konst(a) and not je_konst(b):
+        a, b, op = b, a, ZRCADLO[op]
+    return E("cmp", (op, a, b), "bool")
+
+
+def ne(a):
+    if a is ANO: return NE
+    if a is NE: return ANO
+    if a.op == "ne": return a.a[0]
+    if a.op == "cmp": return E("cmp", (_OPACNE[a.a[0]], a.a[1], a.a[2]), "bool")
+    if a.op == "a": return nebo(*[ne(x) for x in a.a])
+    if a.op == "nebo": return a_(*[ne(x) for x in a.a])
+    return E("ne", (a,), "bool")
+
+
+def _spoj(op, neutral, pohlti, casti):
+    ven = []
+    for x in casti:
+        for y in (x.a if x.op == op else (x,)):
+            if y is pohlti: return pohlti
+            if y is not neutral and y not in ven: ven.append(y)
+    if not ven: return neutral
+    if any(ne(y) in ven for y in ven if y.op in ("cmp", "ne")): return pohlti
+    return ven[0] if len(ven) == 1 else E(op, ven, "bool")
+
+
+def a_(*casti): return _spoj("a", ANO, NE, casti)
+def nebo(*casti): return _spoj("nebo", NE, ANO, casti)
+
+
+def kdyz(c, a, b):
+    if c is ANO or a is b: return a
+    if c is NE: return b
+    if c.op == "ne": return kdyz(c.a[0], b, a)
+    if a is ANO and b is NE: return c
+    if a is NE and b is ANO: return ne(c)
+    if a.t == "bool" and b is NE: return a_(c, a)
+    if a.t == "bool" and a is ANO: return nebo(c, b)
+    if a.t == "bool" and a is NE: return a_(ne(c), b)
+    if a.t == "bool" and b is ANO: return nebo(ne(c), a)
+    if b.op == "kdyz" and b.a[2] is a: return kdyz(a_(ne(c), b.a[0]), b.a[1], a)
+    # uvnitř větve už podmínka platí
+    if a.op == "kdyz" and a.a[0] is c: a = a.a[1]
+    if b.op == "kdyz" and b.a[0] is c: b = b.a[2]
+    if a is b: return a
+    return E("kdyz", (c, a, b), a.t if a is not NIC else b.t)
+
+
+def obsahuje(e, co, _videno=None) -> bool:
+    """Je uzel `co` (nebo některý z množiny) uvnitř e? Do definic nevstupuje."""
+    videno = set()
+    fronta = [e]
+    while fronta:
+        x = fronta.pop()
+        if x.id in videno: continue
+        videno.add(x.id)
+        if x is co or (callable(co) and co(x)): return True
+        fronta += deti(x)
+    return False
+
+
+def nahrad(e, mapa, pamet=None):
+    """Nahradí uzly podle mapy (uzel → uzel) a výraz znovu složí."""
+    pamet = {} if pamet is None else pamet
+    if e in mapa: return mapa[e]
+    if e.id in pamet: return pamet[e.id]
+    if not deti(e):
+        r = e
+    else:
+        r = sloz(e.op, [nahrad(x, mapa, pamet) if isinstance(x, E) else x for x in e.a], e.t)
+    pamet[e.id] = r
+    return r
+
+
+def sloz(op, a, t):
+    if op in ("+", "-", "*", "/", "%"): return bin_(op, a[0], a[1], t)
+    if op == "cmp": return cmp_(*a)
+    if op == "ne": return ne(a[0])
+    if op == "a": return a_(*a)
+    if op == "nebo": return nebo(*a)
+    if op == "kdyz": return kdyz(*a)
+    if op == "mez" and _oba(a[0], a[1]): return konst(max(a[0].a[0], a[1].a[0]), t)
+    return E(op, a, t)

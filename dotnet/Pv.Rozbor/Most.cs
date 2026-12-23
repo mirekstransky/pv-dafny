@@ -248,7 +248,8 @@ internal sealed class Most
     // Typ podle jména ze zdrojáku; typ uvnitř jiné třídy má za běhu místo tečky plus (Katalog.Radek → Katalog+Radek).
     private Type Typ(string jmeno)
     {
-        var knihovny = AppDomain.CurrentDomain.GetAssemblies().Prepend(_knihovna).Concat(_knihovna.GetReferencedAssemblies().Select(Assembly.Load)).Distinct().ToArray();
+        var knihovny = AppDomain.CurrentDomain.GetAssemblies().Prepend(_knihovna)
+            .Concat(_knihovna.GetReferencedAssemblies().Select(a => Path.Combine(Path.GetDirectoryName(_knihovna.Location)!, a.Name + ".dll") is var s && File.Exists(s) ? Assembly.LoadFrom(s) : Assembly.Load(a))).Distinct().ToArray();
         for (var zkouseno = jmeno; ; zkouseno = zkouseno[..zkouseno.LastIndexOf('.')] + "+" + zkouseno[(zkouseno.LastIndexOf('.') + 1)..])
         {
             if (knihovny.Select(k => k.GetType(zkouseno)).FirstOrDefault(t => t != null) is { } typ) return typ;

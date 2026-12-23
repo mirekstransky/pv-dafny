@@ -34,7 +34,7 @@ if sys.version_info < (3, 11):
     sys.exit("pv.py potřebuje Python 3.11 nebo novější (kvůli čtení souborů TOML).")
 
 from pvlib import Chyba, agenti, prijem, rozdil, rozhrani, schvaleni
-from pvlib.extrakce import mereni, prikaz as rozbor
+from pvlib.extrakce import adapter as tvorba, mereni, prikaz as rozbor
 from pvlib.retezec import Retezec, nadpis, najdi, odsad
 
 KOREN = Path(__file__).resolve().parent
@@ -222,6 +222,12 @@ def main() -> int:
     rozeber.add_argument("--zkus", action="store_true", help="jen vyzkouší, jestli stroj kódu rozumí; nic nezapíše")
     rozeber.add_argument("--kontrola", action="store_true", help="jen ověří, že uložená specifikace pořád odpovídá kódu")
     rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola, a.ai, a.zkus, a.kultura, a.ai_vzorec, a.zkus_vzorec))
+
+    adapter = prikazy.add_parser("adapter", help="cesta B: stroj napíše adaptér ke staré metodě podle její hlavičky")
+    adapter.add_argument("projekt", help="složka s projektem starého kódu (například stare/Provize)")
+    adapter.add_argument("--metoda", required=True, metavar="TRIDA.METODA", help="metoda, která počítá")
+    adapter.add_argument("--jako", metavar="JMENO", help="jméno složky a projektu adaptéru (výchozí: <Metoda>Adapter)")
+    adapter.set_defaults(f=lambda a: tvorba.prikaz_adapter(KOREN, a.projekt, a.metoda, a.jako))
 
     zmer = prikazy.add_parser("zmer", help="cesta B: spočítá, kolik metod v cizí složce s C# by stroj zvládl (kód jen čte)")
     zmer.add_argument("slozka", nargs="+", help="složka se zdrojáky; může být kdekoli na disku")

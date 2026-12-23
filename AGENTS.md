@@ -16,6 +16,7 @@ se výpočet celé smlouvy ani řetězení metod.
 | „napiš specifikaci metody … ze souboru …“ (extrakce ze starého C#) | jen `docs/extrakce-specifikace.md`; píšeš specifikaci a poznámky, žádné Dafny |
 | „diagnostikuj tiket …“ | jen `docs/oprava-chyby.md`; žádný soubor neměníš |
 | „Program (stroj, žádná AI) převádí starý výpočet … Přepiš to místo jednodušeji“ | jen to zadání; měníš jen složku `extrakce/NN-nazev-prepis/` |
+| „Přepiš výpočet ze starého programu v C# do českých vzorců“ | jen to zadání a `docs/jazyk-specifikace.md`; měníš jen `extrakce/NN-nazev-vzorec.md` a `extrakce/NN-nazev-vstupy.csv` |
 | „Doplň jen soubor `extrakce/NN-nazev-popis.toml`“ | jen to zadání; měníš jen ten soubor |
 | „Program (stroj, žádná AI) převedl starý výpočet … najdi vstupy“ | jen to zadání; měníš jen `extrakce/NN-nazev-vstupy.csv` |
 

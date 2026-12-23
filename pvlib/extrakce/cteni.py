@@ -168,6 +168,7 @@ class Veta:
             c = self.vyraz()
             self.chci(")")
             return ("ne", c)
+        if self.ber("neplatí"): return ("ne", self.soucet())
         if self.je("ne") and self.i + 1 < len(self.tok) and (self.tok[self.i + 1][0] == "slovo" and self.tok[self.i + 1][1] not in SPOJKY or self.tok[self.i + 1][1] == "("):
             self.i += 1
             return ("ne", self.soucet())
@@ -199,7 +200,7 @@ class Veta:
     def opis(self):
         """„počet záznamů X“, „první z klíčů X“, „řádky souboru X“…, jinak None."""
         for slova, druh in ((("první", "ze", "záznamů"), "prvni"), (("první", "záznam"), "prvniDvojice"), (("první", "z"), "prvni"), (("poslední", "záznam"), "posledniDvojice"),
-                            (("poslední", "z"), "posledni"), (("počet", "řádků", "souboru"), "pocetRadku"), (("počet", "záznamů"), "delka"), (("klíčů",), "klice"), (("hodnot",), "hodnoty")):
+                            (("poslední", "ze", "záznamů"), "posledni"), (("poslední", "z"), "posledni"), (("počet", "řádků", "souboru"), "pocetRadku"), (("počet", "záznamů"), "delka"), (("klíčů",), "klice"), (("hodnot",), "hodnoty")):
             if self.ber(*slova):
                 if druh == "pocetRadku": return ("fce", "delka", [("soubor", self.jmeno_souboru())])
                 return ("fce", druh, [self.opis() or self.atom()])
@@ -783,7 +784,8 @@ class Pocitac:
             return self.prvek(r, self.h(e[2], m))
         if d == "clen":
             r = self.h(e[1], m)
-            if not isinstance(r, dict) or e[2] not in r: raise Neprectu(f"údaj {e[2]} v záznamu není")
+            if isinstance(r, dict) and e[2] not in r and (n := re.fullmatch(r"Item(\d)", e[2])) and int(n[1]) <= len(r): return list(r.values())[int(n[1]) - 1]
+            if not isinstance(r, dict) or e[2] not in r: raise Neprectu(f"údaj {e[2]} v záznamu není" + (f"; má: {', '.join(map(str, list(r)[:20]))}" if isinstance(r, dict) else ", je to číslo, text nebo řada"))
             return r[e[2]]
         if d == "volani": return self.volani(e[1], [self.h(x, m) for x in e[2]])
         if d == "fce":

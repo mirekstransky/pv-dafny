@@ -90,6 +90,11 @@ mění, dej každé hodnotě vlastní jméno. Na pořadí řádků nezáleží. 
 | výsledek | `Jmeno = hodnota` (jméno výpočtu ze zadání) |
 | výsledek, který je řada | `Jmeno v roce rok = stav[rok]`; první rok je 0, když zadání neříká jinak. Nebo `Jmeno v roce rok = člen číslo rok (počítáno od 0) řady: rada` |
 
+„Součet přes … z ( … )“, součin a smyčka musí stát na vlastním řádku; ve větvi nebo uprostřed výrazu použij jeho jméno,
+nebo tvar s dvojtečkou z oddílu Tabulky: `(součet přes i = 1 … doba: splatka[i])`.
+
+Větev, do které se za provozu nikdy nedojde, do vzorců nepiš (stroj by ji neměl jak ověřit); popiš ji slovy v `Co se počítá`.
+
 Smyčku s neznámým koncem vždycky ukonči podmínkou `dokud`; hodnota po skončení je `stav[konec_k − 1]`.
 Ve smyčce jde použít hodnoty zvenku; zvenku jde na hodnoty ze smyčky jen přes index (`stav[doba]`).
 
@@ -125,13 +130,14 @@ Zaokrouhlit jde `na celé číslo`, `na 1 desetinné místo`, `na 2 desetinná m
 | počet | `počet záznamů _pasma`, `délka(rada)` |
 | vybrané záznamy | `[záznamy p z _pasma, pro které p.Od ≤ cena]` |
 | seřazené záznamy | `[záznamy p z _pasma, seřazené podle p.Od sestupně]`, `[záznamy p z _pasma, seřazené podle p.Od vzestupně, pak podle p.Do vzestupně]` |
-| první, poslední | `první ze záznamů [záznamy p z _pasma, pro které p.Od ≤ cena]`, `(první ze záznamů [záznamy p z _pasma, pro které p.Od ≤ cena]).Sazba`, `poslední z _pasma` |
+| první, poslední | `první ze záznamů [záznamy p z _pasma, pro které p.Od ≤ cena]`, `poslední ze záznamů [záznamy p z _pasma, pro které p.Od ≤ cena]`, `(první ze záznamů [záznamy p z _pasma, pro které p.Od ≤ cena]).Sazba`, `poslední z _pasma` |
 | existuje takový záznam | `pro některý záznam p z _pasma platí: p.Od > cena` |
 | existuje takové číslo | `pro některé i = 1 … doba platí: stav[i] < 0` |
 | součet, největší, nejmenší přes | `součet přes p z _pasma: p.Sazba`, `největší hodnota přes i = 1 … doba: stav[i]`, `nejmenší hodnota přes p z _pasma: p.Od` |
 | součet, největší, nejmenší z řady | `součet(rada)`, `největší hodnota(rada)`, `nejmenší hodnota(rada)` |
 | řada | `[1; 2; 3]`, `[]`, `[i · 2 pro každé i = 1 … 5]`, `řada délky 5 ze samých 0` |
 | řada po úpravě | `rada doplněná o 5`, `[rada bez prvních 2]`, `[rada jen prvních 2]` |
+| součet po skupinách | `[(součet přes q z [záznamy q z _pasma, pro které q.Kod = k]: q.Castka) pro každé k z kody]` |
 | klíče a hodnoty tabulky | `první z klíčů _sazby`, `[záznamy h z hodnot _sazby, pro které h.Prirazka > 5]` |
 | záznam z tabulky, přes kterou se jde | `[záznamy z z _sazby, pro které klíč(z) > 5]`, `hodnota(z).Prirazka` |
 
@@ -142,6 +148,9 @@ Zaokrouhlit jde `na celé číslo`, `na 1 desetinné místo`, `na 2 desetinná m
 | úpravy textu | `velkými písmeny(kod)`, `malými písmeny(kod)`, `bez krajních mezer(kod)` |
 | délka, část textu od pozice (od nuly) | `délka(kod)`, `část textu(kod; 2)`, `část textu(kod; 0; 3)` |
 | obsah textu | `začíná na(kod; „A“)`, `končí na(kod; „A“)`, `obsahuje(kod; „A“)`, `samé číslice(kod)` |
+| nahrazení, doplnění zleva | `kod s náhradou „-“ za „“`, `kod doplněný zleva znakem „0“ na délku 11` |
+| místo v textu (od nuly, -1 = není), kód znaku | `pozice v textu(kod; „A“)`, `kód znaku(kod)`, `znaky textu kod` |
+| je to celé číslo (jako `int.TryParse`) | `zapsané celé číslo(kod)` |
 | text na číslo, spojení | `číslo(část textu(kod; 0; 3))`, `za sebou(kod; „-“; doba)` |
 | rozdělení textu | `údaj č. 0 (od nuly) řádku kod děleného „;“`, `údaje řádku kod oddělené „;“` |
 | datum ze vstupů | `datum(narozeniDen. narozeniMesic. narozeniRok)`; je to pořadové číslo dne |
@@ -163,7 +172,8 @@ své údaje, data programu a jiné funkce. Smí volat sama sebe, když se jednou
 
 Každý zdroj má řádek `` `značka` – v kódu `Prostor.Trida.pole`. `` Odkaž na pole, ve kterém program data drží,
 i když jsou napsaná přímo v kódu; tabulku neopisuj. Metoda, která data čte ze souboru, má v závorce údaje:
-`` `NactiSazbu(kod)` – v kódu `Prostor.Trida.NactiSazbu`. `` Záznamy mají údaje pojmenované jako veřejné vlastnosti v C#.
+`` `NactiSazbu(kod)` – v kódu `Prostor.Trida.NactiSazbu`. `` Záznamy mají údaje pojmenované jako veřejné vlastnosti v C#, pojmenované ntice jako jejich údaje. Hodnota výčtu (`enum`) je číslo.
+Zkušební příkaz vypíše, jak každý zdroj dat vypadá.
 Metodu, která něco počítá, takhle použít nejde; rozepiš ji.
 
 Do oddílu `Pevné tabulky v kódu` patří jen hodnoty, které v žádném poli nejsou (třeba větve `switch`):
@@ -190,5 +200,5 @@ na čem program skončí výjimkou. Dělení nulou, chybějící klíč, index m
 
 ## Čísla, která v kódu nejsou
 
-Každé číslo v textu musí být v původním kódu (kromě 0 a 1). Když to nejde, přiznej ho řádkem
-``- `7`: dny v týdnu``. Dostane se do poznámek a zkontroluje ho člověk.
+Každé číslo (kromě 0 a 1) i každý text v uvozovkách musí být v původním kódu. Když to nejde, přiznej ho řádkem
+``- `7`: dny v týdnu`` nebo `- „+“: znaménko, které přijme int.Parse`. Dostane se do poznámek a zkontroluje ho člověk.

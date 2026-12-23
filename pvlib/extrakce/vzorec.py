@@ -28,13 +28,15 @@ Napiš {soubor}. Jak má vypadat a jakým větám stroj rozumí, je v docs/jazyk
 - Data, která program drží v poli nebo čte ze souboru, neopisuj, ale odkaž na ně jako na data programu.
 - Čísla smíš použít jen ta, která jsou v kódu.
 - Potřebuješ-li zkusit určitý vstup (větev, do které se stroj nedostal), přidej ho do {vstupy_soubor}: první řádek jsou názvy
-  vstupů oddělené středníkem ({hlavicka}), pod ním na každém řádku jeden vstup, desetinná čárka, ano/ne. Výsledky nepiš.
+  vstupů oddělené středníkem ({hlavicka}), pod ním na každém řádku jeden vstup, desetinná čárka (nejvýš dvě místa), ano/ne. Výsledky nepiš.
+- Když víš o vstupu, na kterém text s programem nesedí, a zkoušky ho neukázaly, napiš to do oddílu „Co se počítá“. Nezamlčuj to.
 - Nic jiného neměň. Pomocné soubory piš jen do build/pomocne/.
 
 Ověř to příkazem (ukáže, čemu nerozumí, kde text počítá něco jiného a které větve se nespustily):
 {prikaz}
 
-Hotovo je, až napíše „Text sedí s programem“. Větev, do které se žádným platným vstupem dojít nedá, nech být a napiš do odpovědi proč.
+Hotovo je, až napíše „Text sedí s programem“, nebo „Text sedí s programem, ale některé větve nikdo nevyzkoušel“ a do zbylých větví
+se žádným vstupem dojít nedá. Takovou větev do vzorců nepiš, popiš ji v oddílu „Co se počítá“ a do odpovědi napiš, proč to nejde.
 Když některou část výpočtu tímhle jazykem zapsat nejde, nehádej ji: do souboru napiš místo všeho jen řádek
 „Neumím: “ a co přesně nejde. Je to v pořádku a lepší než text, který sedí jen skoro."""
 

@@ -21,7 +21,7 @@ from .. import Chyba
 from . import cteni, doplneni, preklad, vyrazy as V, zapis, zkousky
 from .most import Most
 from .strojova import _ma_byt, _spust_stary_kod, _ukaz, rozloz
-from .vykladac import Vykladac
+from .vykladac import Vykladac, holy_typ, prvek_typ, typy_ntice
 from .vypocet import BezVelikosti, DataChyba
 
 SEMINKO, PREVZETI = 1, 90001              # první vidí AI, druhé až při převzetí
@@ -40,19 +40,24 @@ class Nesedi(Chyba):
     """Text neprošel. Zpráva je napsaná tak, aby podle ní šel opravit."""
 
 
-def _hodnota(h):
-    """Data ze starého programu (JSON) na hodnoty, se kterými počítá čtečka."""
+def _hodnota(h, t: str = "", typy: dict | None = None):
+    """Data ze starého programu (JSON) na hodnoty, se kterými počítá čtečka. `t` je typ v C#: jsou v něm jména údajů ntice."""
     if h is None or isinstance(h, bool): return h
     if isinstance(h, str): return cteni.cislo(h.replace(".", ","))
-    if isinstance(h, list): return [_hodnota(x) for x in h]
+    t, typy = holy_typ(t), typy or {}
+    if isinstance(h, list): return [_hodnota(x, prvek_typ(t), typy) for x in h]
     if "s" in h: return h["s"]
     if "d" in h: return int(h["d"])
     if "f" in h: return cteni._uklid(Decimal(h["f"]))
     if "slovnik" in h:
         klic = lambda k: tuple(_hodnota(x) for x in k["zaznam"].values()) if isinstance(k, dict) and "zaznam" in k else _hodnota(k)
-        d = {klic(k): _hodnota(x) for k, x in h["slovnik"]}
+        d = {klic(k): _hodnota(x, prvek_typ(t), typy) for k, x in h["slovnik"]}
         return BezVelikosti({k.upper(): x for k, x in d.items()}) if h.get("bezVelikosti") else d
-    return {k: _hodnota(x) for k, x in h["zaznam"].items()}
+    if t.startswith("("):                       # pojmenovaná ntice: za běhu jsou údaje jen Item1, Item2…
+        casti = list(typy_ntice(t).items())
+        if len(casti) == len(h["zaznam"]): return {jm: _hodnota(x, typ, typy) for (jm, typ), x in zip(casti, h["zaznam"].values())}
+    pole = typy.get(t, {}).get("pole", {})
+    return {k: _hodnota(x, pole.get(k, {}).get("t", ""), typy) for k, x in h["zaznam"].items()}
 
 
 class Program:
@@ -103,12 +108,12 @@ class Program:
         pole = self.strom["typy"].get(typ, {}).get("pole", {})
         if jm in pole:
             if pole[jm].get("getter"): raise Nesedi(f"`{plne}` je vypočtená vlastnost, ne data; rozepiš, jak se počítá.")
-            return {"kratke": kratke, "druh": "pole", "typ": typ, "jmeno": jm}
+            return {"kratke": kratke, "druh": "pole", "typ": typ, "jmeno": jm, "t": pole[jm]["t"]}
         w = Vykladac(self.strom)
         metody = [k for k, m in self.strom["metody"].items() if m["typ"] == typ and m["jmeno"] == jm and len(m["param"]) == parametru]
         if not metody: raise Nesedi(f"`{plne}` v kódu není. Čekám celé jméno pole (nebo metody, která čte data) i s názvem třídy a prostoru jmen.")
         if self.strom["metody"][metody[0]]["telo"] and not w.je_io(metody[0]): raise Nesedi(f"`{plne}` data nečte, ale počítá; rozepiš, co počítá.")
-        return {"kratke": kratke, "druh": "metoda", "typ": typ, "jmeno": jm}
+        return {"kratke": kratke, "druh": "metoda", "typ": typ, "jmeno": jm, "t": self.strom["metody"][metody[0]]["vraci"]}
 
     def text(self, md: str) -> cteni.Text:
         """Přečte text a napojí jeho zdroje dat na program."""
@@ -120,7 +125,7 @@ class Program:
 
             def vezmi(*arg, jm=kratke, pamet=pamet):
                 if arg not in pamet:
-                    try: pamet[arg] = _hodnota(self.most.data(jm, arg))
+                    try: pamet[arg] = _hodnota(self.most.data(jm, arg), self.most.zdroje[jm]["t"], self.strom["typy"])
                     except DataChyba: pamet[arg] = DataChyba
                 if pamet[arg] is DataChyba: raise cteni.Odmitnout("data")
                 return pamet[arg]
@@ -131,7 +136,7 @@ class Program:
         """Jak vypadá zdroj dat ve čtečce (pár prvních záznamů), ať jde poznat, jak se na něj ptát."""
         z = self.most.zdroje[kratke]
         if z["druh"] == "metoda": return "metoda; výsledek závisí na údajích v závorce"
-        try: h = _hodnota(self.most.data(kratke, ()))
+        try: h = _hodnota(self.most.data(kratke, ()), z["t"], self.strom["typy"])
         except (DataChyba, Chyba) as e: return f"nejde přečíst: {e}"
         return _popis_dat(h)
 
@@ -171,7 +176,7 @@ def _pocty_mist(text: cteni.Text):
         for u in _uzly(e):
             if u[0] == "zaokr": yield veta, u[2]
     for b in _bloky(text):
-        for h in _hodnoty_bloku(b):
+        for _, h in _jmena_hodnot(b):
             if h.zaokr: yield "zaokrouhleno na konci řádku", h.zaokr[0]
 
 
@@ -183,19 +188,20 @@ def _bloky(text):
         fronta += [q.telo for q in b.smycky if q.telo is not None]
 
 
-def _hodnoty_bloku(b):
-    yield from b.hodnoty.values()
-    for z in b.zacatky.values(): yield from (h for _, h in z)
-    for _, _, h in b.kroky.values(): yield h
+def _jmena_hodnot(b):
+    yield from b.hodnoty.items()
+    for jm, z in b.zacatky.items(): yield from ((jm, h) for _, h in z)
+    for jm, (_, _, h) in b.kroky.items(): yield jm, h
 
 
 def _over_puvod(program: Program, text: cteni.Text, md: str) -> list[str]:
     priznana = {Fraction(cteni.cislo(m[1])) for m in re.finditer(r"^- `(−?[\d ,]+)`: \S", cteni._oddil(md, "### Čísla, která v kódu nejsou"), re.M)}
+    priznane = set(re.findall(r"^- „([^“]*)“: \S", cteni._oddil(md, "### Čísla, která v kódu nejsou"), re.M))
     chyby = []
     mista = [(veta, m) for veta, m in _pocty_mist(text) if m]
     for veta, h in [(v, u[1]) for v, u in _konstanty(text)] + mista:
         if isinstance(h, str):
-            if h not in program.texty and h not in program.slova and h.upper() not in {t.upper() for t in program.texty | program.slova} and h not in program.zkousky.v_pameti["texty"]:
+            if h not in priznane and h not in program.texty and h not in program.slova and h.upper() not in {t.upper() for t in program.texty | program.slova} and h not in program.zkousky.v_pameti["texty"]:
                 chyby.append(f"text „{h}“ v původním kódu ani v datech není („{veta[:90]}“)")
         elif Fraction(h) not in program.cisla and Fraction(h) not in priznana:
             chyby.append(f"číslo {zapis.cislo(Fraction(h))} v původním kódu není („{veta[:90]}“)")
@@ -393,9 +399,9 @@ def _co_text_neukazal(program, text, stopy, z: Zprava):
                 for c, co in ((True, "první možnost (podmínka platí)"), (False, "část za „jinak“")):
                     if (id(u), c) not in stopy: z.chyby.append(f"ve větě „{veta[:140]}“ se nikdy nepoužila {co}; buď ji vyhoď, nebo přidej vstup, který ji použije")
     for b in _bloky(text):
-        for h in _hodnoty_bloku(b):
+        for jm, h in _jmena_hodnot(b):
             for i in range(len(h.vetve)) if len(h.vetve) > 1 else ():
-                if (id(h), i) not in stopy: z.chyby.append(f"{i + 1}. větev ze {len(h.vetve)} se nikdy nepoužila (první větev: {_veta(text, h.vetve[0][0])}); buď ji vyhoď, nebo přidej vstup, který ji použije")
+                if (id(h), i) not in stopy: z.chyby.append(f"`{jm}`: {i + 1}. větev z {len(h.vetve)} se nikdy nepoužila; buď ji vyhoď (a popiš ji jen v oddílu „Co se počítá“), nebo přidej vstup, který ji použije")
     for t, jm in text.cisla_tabulek.items():
         r = text.tabulky[jm]
         klice = list(r) if isinstance(r, dict) else range(len(r))
@@ -406,9 +412,6 @@ def _co_text_neukazal(program, text, stopy, z: Zprava):
 
 
 def _v_rozsahu(text, veta) -> bool: return any(veta in map(str, m) for m in text.meze.values())
-
-
-def _veta(text, e) -> str: return next((f"„{v[:80]}“" for v, x in text.vyrazy if x is e), "?")
 
 
 # -- hotová specifikace --------------------------------------------------------------------------------

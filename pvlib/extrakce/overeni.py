@@ -30,7 +30,7 @@ NEJMENE = 300                             # tolik vstupů se porovná vždycky
 OTOCENI = 80                              # kolik kombinací se zkusí při hledání, jestli rozdíl způsobila jen přesnost
 NEUMIM = re.compile(r"\s*Neumím:\s*(.+)", re.S)
 ODDILY = ["## Co se počítá", "## Vzorec", "### Data, která výpočet načítá", "### Pevné tabulky v kódu", "### Pomocné funkce", "### Postup",
-          "### Čísla, která v kódu nejsou", "## Vstupy a jejich rozsahy"]
+          "### Čísla, která v kódu nejsou", "## Vstupy a jejich rozsahy", "## Nedosažitelné větve"]
 
 
 def soubor_vzorce(koren: Path, jmeno: str) -> Path: return koren / "extrakce" / f"{jmeno}-vzorec.md"
@@ -401,7 +401,7 @@ def _co_text_neukazal(program, text, stopy, z: Zprava):
     for b in _bloky(text):
         for jm, h in _jmena_hodnot(b):
             for i in range(len(h.vetve)) if len(h.vetve) > 1 else ():
-                if (id(h), i) not in stopy: z.chyby.append(f"`{jm}`: {i + 1}. větev z {len(h.vetve)} se nikdy nepoužila; buď ji vyhoď (a popiš ji jen v oddílu „Co se počítá“), nebo přidej vstup, který ji použije")
+                if (id(h), i) not in stopy: z.chyby.append(f"`{jm}`: {i + 1}. větev z {len(h.vetve)} se nikdy nepoužila; buď ji vyhoď (a zapiš ji do oddílu „Nedosažitelné větve“), nebo přidej vstup, který ji použije")
     for t, jm in text.cisla_tabulek.items():
         r = text.tabulky[jm]
         klice = list(r) if isinstance(r, dict) else range(len(r))
@@ -446,6 +446,11 @@ def vyber_priklady(program: Program, z: Zprava) -> dict[str, list]:
 
 
 def _oddil(md: str, nadpis: str) -> str: return cteni._oddil(md, nadpis).strip("\n")
+
+
+def navrhy(md: str) -> dict[tuple[str, int], str]:
+    """Proč se podle AI do větve nedá dojít: (jméno souboru, řádek) → důvod. Nic to nepotvrzuje, jen se to nabídne člověku."""
+    return {(m[1].rsplit("/", 1)[-1], int(m[2])): m[3].strip()[:280] for m in re.finditer(r"^- `([^`:]+):(\d+)`: (.+)$", cteni._oddil(md, "## Nedosažitelné větve"), re.M)}
 
 
 def specifikace(program: Program, md: str, z: Zprava, priklady: dict) -> str:

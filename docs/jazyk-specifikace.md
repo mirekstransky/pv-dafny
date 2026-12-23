@@ -15,6 +15,7 @@ Soubor `extrakce/NN-nazev-vzorec.md` má jen tyhle nadpisy, v tomhle pořadí. C
 ### Postup
 ### Čísla, která v kódu nejsou
 ## Vstupy a jejich rozsahy
+## Nedosažitelné větve
 ```
 
 `Co se počítá` jsou dvě až pět vět běžnou řečí. Ostatní oddíly čte stroj.
@@ -93,7 +94,8 @@ mění, dej každé hodnotě vlastní jméno. Na pořadí řádků nezáleží. 
 „Součet přes … z ( … )“, součin a smyčka musí stát na vlastním řádku; ve větvi nebo uprostřed výrazu použij jeho jméno,
 nebo tvar s dvojtečkou z oddílu Tabulky: `(součet přes i = 1 … doba: splatka[i])`.
 
-Větev, do které se za provozu nikdy nedojde, do vzorců nepiš (stroj by ji neměl jak ověřit); popiš ji slovy v `Co se počítá`.
+Větev, do které se za provozu nikdy nedojde, do vzorců nepiš (stroj by ji neměl jak ověřit); napiš ji
+do posledního oddílu `Nedosažitelné větve` řádkem ``- `Soubor.cs:68`: proč se do ní nedá dojít``. Rozhodne o ní člověk.
 
 Smyčku s neznámým koncem vždycky ukonči podmínkou `dokud`; hodnota po skončení je `stav[konec_k − 1]`.
 Ve smyčce jde použít hodnoty zvenku; zvenku jde na hodnoty ze smyčky jen přes index (`stav[doba]`).

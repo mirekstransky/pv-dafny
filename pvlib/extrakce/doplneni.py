@@ -103,11 +103,13 @@ def potvrd(nespustene: list[dict], potvrzene: dict[tuple, str]) -> tuple[list[di
     return [b for b in nespustene if not b.get("duvod") and not b.get("clovek")], [k for k in potvrzene if k not in chybi]
 
 
-def zapis_vetve(cesta: Path, chybi: list[dict], potvrzene: dict[tuple, str]):
+def zapis_vetve(cesta: Path, chybi: list[dict], potvrzene: dict[tuple, str], navrhy: dict | None = None):
     """Připraví soubor, do kterého člověk dopíše důvody; co už v něm napsal, zůstane."""
     def t(s): return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
     ven = [HLAVICKA_VETVI]
     for (soubor, radek, popis), proc in [*potvrzene.items(), *((_klic(b), "") for b in chybi)]:
+        navrh = (navrhy or {}).get((soubor.rsplit("/", 1)[-1], radek))
+        if navrh and not proc: ven.append("# AI navrhuje (ověř v kódu a když souhlasíš, opiš do „proc“): " + navrh)
         ven.append(f"[[vetev]]\nsoubor = {t(soubor)}\nradek = {radek}\npopis = {t(popis)}\nproc = {t(proc)}\n")
     cesta.parent.mkdir(parents=True, exist_ok=True)
     cesta.write_text("\n".join(ven), encoding="utf-8", newline="\n")

@@ -36,7 +36,7 @@ Ověř to příkazem (ukáže, čemu nerozumí, kde text počítá něco jiného
 {prikaz}
 
 Hotovo je, až napíše „Text sedí s programem“, nebo „Text sedí s programem, ale některé větve nikdo nevyzkoušel“ a do zbylých větví
-se žádným vstupem dojít nedá. Takovou větev do vzorců nepiš, popiš ji v oddílu „Co se počítá“ a do odpovědi napiš, proč to nejde.
+se žádným vstupem dojít nedá. Takovou větev do vzorců nepiš; do oddílu „Nedosažitelné větve“ napiš, proč se do ní dojít nedá.
 Když některou část výpočtu tímhle jazykem zapsat nejde, nehádej ji: do souboru napiš místo všeho jen řádek
 „Neumím: “ a co přesně nejde. Je to v pořádku a lepší než text, který sedí jen skoro."""
 
@@ -92,8 +92,10 @@ def vydej(koren: Path, program: overeni.Program, md: str, zadane, kontrola: bool
     chybi, zbytecne = doplneni.potvrd(nespustene, potvrzene)
     for s, r, co in zbytecne: print(f"  Pozn.: potvrzení větve {s}, řádek {r} ({co}) už není potřeba, smaž ho z extrakce/{vetve.name}.")
     if chybi:
-        if not kontrola: doplneni.zapis_vetve(vetve, chybi, potvrzene)
-        raise Chyba(f"Text sedí na všech zkoušených vstupech, ale {len(chybi)} větví programu se ani jednou nespustilo:\n{_vypis_vetvi(chybi)}\n"
+        if not kontrola: doplneni.zapis_vetve(vetve, chybi, potvrzene, navrhy := overeni.navrhy(md))
+        else: navrhy = {}
+        duvody = "".join(f"  AI k {s}, řádek {r}: {d}\n" for (s, r), d in navrhy.items() if any(b["soubor"].endswith(s) and b["radek"] == r for b in chybi))
+        raise Chyba(f"Text sedí na všech zkoušených vstupech, ale {len(chybi)} větví programu se ani jednou nespustilo:\n{_vypis_vetvi(chybi)}\n{duvody}"
                     "  V těch větvích text s programem nikdo neporovnal, proto specifikaci nevydávám. Buď:\n"
                     f"    - přidej vstup, který větev spustí, do extrakce/{doplneni.soubor_vstupu(koren, jmeno).name} (první řádek: {doplneni.hlavicka_vstupu(program.vstupy).strip()}),\n"
                     f"    - nebo do extrakce/{vetve.name} napiš, proč na větvi nezáleží (soubor je připravený).")

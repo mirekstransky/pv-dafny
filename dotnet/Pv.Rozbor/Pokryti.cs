@@ -11,13 +11,31 @@ using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 /// </summary>
 internal static class Pokryti
 {
-    public static int Zapis(string zadani, string knihovny, string kam, string mapa)
+    /// <param name="zkousky">Místo pouhého počítadla měření i s místy pro vady (Zkousky.cs); mapa pak má i porovnání a vady.</param>
+    public static int Zapis(string zadani, string knihovny, string kam, string mapa, bool zkousky = false)
     {
+        // místo, které se s měřením přeložit nedá, se příště vynechá; ostatní zůstanou
+        var vynech = new HashSet<string>();
+        for (var pokus = 0; pokus < 12; pokus++)
+        {
+            var puvodne = vynech.Count;
+            if (Zapis(zadani, knihovny, kam, mapa, zkousky, vynech, out var chyba)) return 0;
+            if (vynech.Count > puvodne) continue;
+            Console.Error.WriteLine(chyba);
+            break;
+        }
+
+        return 1;
+    }
+
+    private static bool Zapis(string zadani, string knihovny, string kam, string mapa, bool zkousky, HashSet<string> vynech, out string chyba)
+    {
+        chyba = "";
         var d = JsonNode.Parse(File.ReadAllText(zadani))!;
         var koren = (string)d["koren"]!;
         if (Directory.Exists(kam)) Directory.Delete(kam, true);
         Kopie(knihovny, kam);
-        var body = new JsonArray();
+        var (body, vztahy, vady) = (new JsonArray(), new JsonArray(), new JsonArray());
         var preklady = new Dictionary<string, CSharpCompilation>(StringComparer.OrdinalIgnoreCase);
         foreach (var projekt in d["projekty"]!.AsArray())
         {
@@ -33,9 +51,10 @@ internal static class Pokryti
             var jmeno = arg.CompilationName ?? Path.GetFileName(slozka);
             var puvodni = CSharpCompilation.Create(jmeno, stromy, odkazy, volby);
             var trida = "PvPokryti_" + preklady.Count;
-            var znackovac = new Znackovac(trida, preklady.Count, koren, body);
+            if (zkousky) odkazy.Add(MetadataReference.CreateFromFile(typeof(PvBeh).Assembly.Location));
+            var znackovac = zkousky ? new Zkousky(preklady.Count, koren, body, vztahy, vady, volby.CheckOverflow, vynech) : new Znackovac(trida, preklady.Count, koren, body);
             var nove = stromy.Select(s => CSharpSyntaxTree.Create((CSharpSyntaxNode)znackovac.Projdi(s, puvodni.GetSemanticModel(s)), arg.ParseOptions, s.FilePath)).ToList();
-            nove.Add(CSharpSyntaxTree.ParseText($$"""
+            if (!zkousky) nove.Add(CSharpSyntaxTree.ParseText($$"""
                 internal static class {{trida}}
                 {
                     internal static readonly bool[] Zasahy = new bool[{{znackovac.Pocet + 1}}];
@@ -49,13 +68,33 @@ internal static class Pokryti
             {
                 var vysledek = preklad.Emit(soubor, manifestResources: arg.ManifestResources);
                 if (vysledek.Success) continue;
-                Console.Error.WriteLine(vysledek.Diagnostics.First(x => x.Severity == DiagnosticSeverity.Error));
-                return 1;
+                var chyby = vysledek.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error).ToList();
+                chyba = chyby[0].ToString();
+                foreach (var c in chyby) Vynech(c, vztahy, vady, vynech);
+                return false;
             }
         }
 
-        File.WriteAllText(mapa, body.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-        return 0;
+        JsonNode ven = zkousky ? new JsonObject { ["body"] = body, ["vztahy"] = vztahy, ["vady"] = vady } : body;
+        File.WriteAllText(mapa, ven.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        return true;
+    }
+
+    /// <summary>Která měření jsou v místě chyby překladu (nebo kolem něj): ta se příště nevloží.</summary>
+    private static void Vynech(Diagnostic c, JsonArray vztahy, JsonArray vady, HashSet<string> vynech)
+    {
+        if (c.Location.SourceTree is not { } strom) return;
+        var uzel = strom.GetRoot().FindNode(c.Location.SourceSpan, getInnermostNodeForTie: true);
+        foreach (var v in uzel.AncestorsAndSelf().TakeWhile(x => x is not StatementSyntax and not MemberDeclarationSyntax).Concat(uzel.DescendantNodes()).OfType<InvocationExpressionSyntax>())
+        {
+            if (v.Expression.ToString() is not { } jmeno || !jmeno.StartsWith("global::PvBeh.")) continue;
+            int Cislo(int i) => int.TryParse(v.ArgumentList.Arguments[i].ToString(), out var x) ? x : -1;
+            var (seznam, cislo) = jmeno["global::PvBeh.".Length..] switch
+            {
+                "P" or "M" or "K" or "S" => (vztahy, Cislo(0)), "A" or "C" or "F" => (vady, Cislo(0)), "O" => (vady, Cislo(1)), _ => (vady, -1),
+            };
+            if (cislo >= 0) vynech.Add((string)seznam[cislo]!["kde"]!);
+        }
     }
 
     private static void Kopie(string odkud, string kam)
@@ -66,13 +105,17 @@ internal static class Pokryti
     }
 }
 
-internal sealed class Znackovac(string trida, int projekt, string koren, JsonArray body) : CSharpSyntaxRewriter
+internal class Znackovac(string trida, int projekt, string koren, JsonArray body, int od = 0) : CSharpSyntaxRewriter
 {
     private SemanticModel _model = null!;
     private string? _metoda;
     private int? _uvnitr;                 // větev, ve které zrovna jsme
 
-    public int Pocet { get; private set; }
+    public int Pocet { get; private set; } = od;
+    protected SemanticModel Model => _model;
+    protected string? Metoda => _metoda;
+    protected int? Uvnitr1 => _uvnitr;
+    protected string Koren => koren;
 
     public SyntaxNode Projdi(SyntaxTree strom, SemanticModel model)
     {
@@ -120,7 +163,7 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
     // -- větve ----------------------------------------------------------------------------
 
     // „strana“: kterou větev podmínky bod znamená; spolu s místem v souboru se podle ní najde táž větev ve výkladu
-    private int Bod(SyntaxNode kde, string popis, bool strana = true)
+    protected int Bod(SyntaxNode kde, string popis, bool strana = true)
     {
         body.Add(new JsonObject
         {
@@ -140,7 +183,7 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
 
     private StatementSyntax Telo(StatementSyntax puvodni, int cislo) => Block(ExpressionStatement(Zasah(cislo)), Uvnitr(cislo, puvodni));
 
-    private static string Kratce(SyntaxNode n)
+    protected static string Kratce(SyntaxNode n)
     {
         var t = string.Join(" ", n.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return t.Length > 70 ? t[..70] + "…" : t;
@@ -159,7 +202,8 @@ internal sealed class Znackovac(string trida, int projekt, string koren, JsonArr
     public override SyntaxNode? VisitForStatement(ForStatementSyntax n)
     {
         var telo = Telo(n.Statement, Bod(n, "tělo smyčky"));
-        return ((ForStatementSyntax)base.VisitForStatement(n.WithStatement(EmptyStatement()))!).WithStatement(telo);
+        return n.WithDeclaration((VariableDeclarationSyntax?)Visit(n.Declaration)).WithInitializers(VisitList(n.Initializers))
+            .WithCondition((ExpressionSyntax?)Visit(n.Condition)).WithIncrementors(VisitList(n.Incrementors)).WithStatement(telo);
     }
 
     public override SyntaxNode? VisitForEachStatement(ForEachStatementSyntax n) =>

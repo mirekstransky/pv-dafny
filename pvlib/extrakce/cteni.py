@@ -75,7 +75,7 @@ class Veta:
             m = _TOKEN.match(text, poz)
             if not m: raise Neprectu(text)
             druh = m.lastgroup
-            self.tok.append((druh, m[druh], m.start(druh), m.end(druh)))
+            self.tok.append((druh, "−" if m[druh] == "-" else m[druh], m.start(druh), m.end(druh)))
             poz = m.end()
 
     def cely(self):
@@ -353,7 +353,13 @@ class Veta:
         return ven
 
 
-def _vyraz(t: str): return Veta(t.strip()).cely()
+_sber: list | None = None          # sem se při čtení textu ukládají všechny výrazy, aby šlo projít, která čísla v něm jsou
+
+
+def _vyraz(t: str):
+    e = Veta(t.strip()).cely()
+    if _sber is not None: _sber.append((t.strip(), e))
+    return e
 
 
 # -- řádky postupu --------------------------------------------------------------------------
@@ -384,7 +390,7 @@ class Blok:
     def zna(self, jm) -> bool: return any(jm in d for d in (self.hodnoty, self.zacatky, self.rady, self.kroky, self.soucty, self.konce))
 
 
-_DOVETEK = re.compile(r"^(.*?),  zaokrouhleno (na .+?), (.+)$")
+_DOVETEK = re.compile(r"^(.*?),\s+zaokrouhleno (na .+?), (.+)$")
 _VETEV = re.compile(r"^(.*?)\s{3,}(?:když (.+)|(jinak))$")
 _JMENO = r"[^\W\d]\w*"
 
@@ -484,7 +490,7 @@ class Postup:
         if not m: return Hodnota([(_vyraz(t), None)], zaokr)
         vetve = [(_vyraz(m[1]), _vyraz(m[2]))]
         while True:
-            if self.i >= len(self.radky) or _odsazeni(self.radky[self.i]) != predpona: raise Neprectu(t)
+            if self.i >= len(self.radky) or _odsazeni(self.radky[self.i]) <= od: raise Neprectu(f"{t} (chybí poslední větev „jinak“)")
             m = _VETEV.match(self.radky[self.i].strip())
             self.i += 1
             if not m: raise Neprectu(self.radky[self.i - 1].strip())
@@ -570,18 +576,41 @@ class Pocitac:
         return x
 
     def hodnota(self, h: Hodnota, m: Misto):
-        for e, c in h.vetve:
+        for i, (e, c) in enumerate(h.vetve):
             if c is None or self.h(c, m):
+                if self.spec.stopa is not None and len(h.vetve) > 1: self.spec.stopa.add((id(h), i))
                 x = self.h(e, m)
                 return self.zaokr(x, *h.zaokr) if h.zaokr else x
         raise Neprectu("žádná větev neplatí")
 
-    @staticmethod
-    def zaokr(x, mist, smer):
+    def zaokr(self, x, mist, smer):
         x = CTX.scaleb(Decimal(x), mist)
+        if self.spec.sledovat is not None: x = self._na_hrane(x, smer)
         blizko = _uklid(CTX.multiply(x, 2))    # půlka i celé číslo musí být přesně, ne o 1e-70 vedle
         if isinstance(blizko, int): x = CTX.divide(Decimal(blizko), 2)
         return _uklid(CTX.scaleb(x.to_integral_value(smer, CTX), -mist))
+
+    # čísla starého programu mají konečnou přesnost: kde je hodnota na hraně, mohl se rozhodnout jinak ------------
+
+    def _jinak(self, druh, presne: bool) -> bool:
+        """Zapíše rozhodnutí na hraně a řekne, jestli se má (při hledání vysvětlení rozdílu) otočit."""
+        s = self.spec.sledovat
+        s.hrany.append((druh, presne))
+        return len(s.hrany) - 1 in s.otocit
+
+    def _na_hrane(self, x, smer):
+        """x, nebo (když se má rozhodnutí otočit) hodnota kousek za hranou, u které leží."""
+        pul = smer in (decimal.ROUND_HALF_EVEN, decimal.ROUND_HALF_UP)
+        y = CTX.multiply(x, 2) if pul else x
+        c = y.to_integral_value(decimal.ROUND_HALF_EVEN, CTX)
+        d = CTX.subtract(y, c)
+        if pul and int(c) % 2 == 0 or d.copy_abs() > self.spec.sledovat.eps * (1 + y.copy_abs()): return x
+        if not self._jinak(("zaokrouhlení", smer), d.copy_abs() < MALO): return x
+        hrana = CTX.divide(c, 2) if pul else c
+        if d.copy_abs() >= MALO: nahoru = d < 0
+        elif pul: nahoru = hrana.to_integral_value(smer, CTX) < hrana
+        else: nahoru = smer == decimal.ROUND_CEILING or smer == decimal.ROUND_DOWN and hrana < 0
+        return CTX.add(hrana, Decimal("0.25") if nahoru else Decimal("-0.25"))
 
     # hledání jména ------------------------------------------------------------------------
 
@@ -689,8 +718,12 @@ class Pocitac:
             if k == i: return rada[i]
         raise Odmitnout("index mimo řadu")
 
+    def prvek(self, r, i):
+        if self.spec.stopa is not None and id(r) in self.spec.cisla_tabulek: self.spec.stopa.add((id(r), i if isinstance(r, dict) else self.cele(i)))
+        return self._prvek(r, i)
+
     @staticmethod
-    def prvek(r, i):
+    def _prvek(r, i):
         if isinstance(r, dict):
             if i not in r: raise Odmitnout("klíč není v tabulce")
             return r[i]
@@ -715,7 +748,9 @@ class Pocitac:
     def h(self, e, m: Misto):
         self.spec.prace += 1
         d = e[0]
-        if d == "konst": return e[1]
+        if d == "konst":
+            if self.spec.stopa is not None: self.spec.stopa.add(id(e))
+            return e[1]
         if d == "jmeno": return self.jmeno(e[1], m)
         if d in ("+", "−", "·", "/"): return self.pocty(d, self.h(e[1], m), self.h(e[2], m))
         if d == "minus": return self.pocty("−", 0, self.h(e[1], m))
@@ -723,7 +758,10 @@ class Pocitac:
         if d == "a": return all(self.h(x, m) for x in e[1])
         if d == "nebo": return any(self.h(x, m) for x in e[1])
         if d == "ne": return not self.h(e[1], m)
-        if d == "kdyz": return self.h(e[2] if self.h(e[1], m) else e[3], m)
+        if d == "kdyz":
+            c = bool(self.h(e[1], m))
+            if self.spec.stopa is not None: self.spec.stopa.add((id(e), c))
+            return self.h(e[2] if c else e[3], m)
         if d == "zaokr": return self.zaokr(self.h(e[1], m), e[2], e[3])
         if d == "zbytek":
             a, b = self.h(e[1], m), self.h(e[2], m)
@@ -748,7 +786,10 @@ class Pocitac:
             if not isinstance(r, dict) or e[2] not in r: raise Neprectu(f"údaj {e[2]} v záznamu není")
             return r[e[2]]
         if d == "volani": return self.volani(e[1], [self.h(x, m) for x in e[2]])
-        if d == "fce": return self.fce(e[1], [self.h(x, m) for x in e[2]])
+        if d == "fce":
+            x = [self.h(x, m) for x in e[2]]
+            if e[1] == "cela" and self.spec.sledovat is not None and isinstance(x[0], Decimal): x = [_uklid(self._na_hrane(x[0], decimal.ROUND_DOWN))]
+            return int(x[0].to_integral_value(decimal.ROUND_DOWN)) if e[1] == "cela" and isinstance(x[0], Decimal) else self.fce(e[1], x)
         if d == "maKlic": return self.h(e[2], m) in self.h(e[1], m)
         if d == "selhala":
             try: self.h(e[1], m)
@@ -814,8 +855,12 @@ class Pocitac:
         if d == "mapa": return [self.h(e, p) for _, p in mista]
         return [x for x, p in mista if self.h(e, p)]
 
-    @staticmethod
-    def vztah(op, a, b):
+    def vztah(self, op, a, b):
+        if self.spec.sledovat is not None and (isinstance(a, Decimal) or isinstance(b, Decimal)) and _ciselne(a) and _ciselne(b):
+            d = CTX.subtract(Decimal(a), Decimal(b)).copy_abs()
+            if d <= self.spec.sledovat.eps * (1 + Decimal(a).copy_abs()) and self._jinak(("porovnání", op), d < MALO):
+                if d < MALO: return {"=": False, "≠": True, "≤": False, "≥": False, "<": True, ">": True}[op]
+                return op in "=≤≥"                                      # skoro stejná čísla se programu mohla srovnat na stejná
         if op == "=": return _rovno(a, b)
         if op == "≠": return not _rovno(a, b)
         if not _ciselne(a) or not _ciselne(b): raise Neprectu(f"porovnává se {a!r} a {b!r}")
@@ -885,7 +930,7 @@ class Pocitac:
             return ven
         if n == "znaky": return list(x[0])
         if n in ("klice", "hodnoty"): return list(x[0].keys() if n == "klice" else x[0].values())
-        if n in ("prvni", "posledni"): return Pocitac.prvek(x[0], 0 if n == "prvni" else len(x[0]) - 1)
+        if n in ("prvni", "posledni"): return Pocitac._prvek(x[0], 0 if n == "prvni" else len(x[0]) - 1)
         if n in ("prvniDvojice", "posledniDvojice"):
             if not x[0]: raise Odmitnout("prázdná tabulka")
             k = list(x[0])[0 if n == "prvniDvojice" else -1]
@@ -905,6 +950,11 @@ def _tabulka(radky: list[str]) -> tuple[list[str], list[list[str]]]:
     return bunky[0], bunky[1:]
 
 
+class Sledovani:
+    """Rozhodnutí, u kterých byla hodnota na hraně (půlka, celé číslo, rovnost), a která z nich se mají otočit."""
+    def __init__(self, eps, otocit=()): self.eps, self.otocit, self.hrany = eps, frozenset(otocit), []
+
+
 class Text:
     """Přečtená specifikace. `neprectene` = věty, kterým čtečka nerozumí."""
 
@@ -913,6 +963,17 @@ class Text:
         self.neprectene: list[str] = []
         self.kroku = self.prace = 0
         self.vysledne: dict = {}
+        self.sledovat: Sledovani | None = None        # hledá se, jestli rozdíl způsobila jen přesnost čísel
+        self.stopa: set | None = None                 # co se z textu při výpočtu použilo
+        self.meze: dict[str, list] = {}               # vstup → [nejméně, nejvýše, hodnoty] z tabulky vstupů
+        self.nazvy: dict[str, str] = {}               # vstup → název sloupce
+        global _sber
+        _sber = self.vyrazy = []
+        try: self._precti(text)
+        finally: _sber = None
+        self.cisla_tabulek = {id(t): jm for jm, t in self.tabulky.items()}
+
+    def _precti(self, text: str):
         self.tabulky = self._tabulky(_oddil(text, "### Pevné tabulky v kódu"))
         self.funkce = {}
         for m in re.finditer(r"^`(\w+)\((.*?)\)`.*?\n\n```\n(.*?)\n```$", _oddil(text, "### Pomocné funkce"), re.S | re.M):
@@ -979,7 +1040,12 @@ class Text:
             podminky = []
             _, radky = _tabulka(u.splitlines())
             for r in radky:
+                if len(r) != 3:
+                    self.neprectene.append(" | ".join(r))
+                    continue
                 znacka, popis = r[1].strip("`"), r[2]
+                self.nazvy.setdefault(znacka, r[0])
+                self.meze.setdefault(znacka, [None, None, None])
                 for c in re.split(r"; |, (?=nejméně|nejvýše|ostře|právě|ne |nesmí|jedna z|hodnota, pro)", popis):
                     p = self._zkus(lambda: self._rozsah(znacka, c), c)
                     if p: podminky.append(p)
@@ -997,10 +1063,14 @@ class Text:
             op = {"nejméně": "≥", "nejvýše": "≤", "ostře více než": ">", "ostře méně než": "<", "právě": "=", "ne": "≠"}[m[1]]
             if (m[1] in ("nejméně", "nejvýše")) != bool(m[3]): raise Neprectu(c)
             hranice = _vyraz(m[2])
+            h = self._konstanta(hranice)
+            if op in "≥>=": self.meze[z][0] = h
+            if op in "≤<=": self.meze[z][1] = h
             return lambda p: p.vztah(op, p.vstup[z], p.h(hranice, p.koren))
         m = re.fullmatch(r"jedna z hodnot ((?:`[^`]*`(?:, )?)+) \((.+)\)", c)
         if m:
             hodnoty, jak = re.findall(r"`([^`]*)`", m[1]), m[2].split(", ")
+            self.meze[z][2] = hodnoty
             if not set(jak) <= {"přesná shoda", "na velikosti písmen nezáleží", "krajní mezery se ignorují"}: raise Neprectu(c)
 
             def sedi(p):

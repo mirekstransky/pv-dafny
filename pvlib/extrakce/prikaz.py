@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .. import Chyba
 from ..retezec import nacti_priklady, najdi, nadpis
-from . import doplneni, prepis, strojova
+from . import doplneni, overeni, prepis, strojova, vzorec
 from .preklad import KULTURA, nazev_kultury
 
 _JMENO = re.compile(r"\d\d-[a-z0-9]+(-[a-z0-9]+)*")
@@ -99,7 +99,7 @@ def _vypis_vetvi(vetve: list[dict]) -> str: return "\n".join(f"  - {b['soubor']}
 
 
 def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], data: str, trida: str | None, popis_ai: bool, kontrola: bool,
-                   smi_ai: bool = False, zkus: bool = False, kultura: str = KULTURA) -> int:
+                   smi_ai: bool = False, zkus: bool = False, kultura: str = KULTURA, ai_vzorec: bool = False, zkus_vzorec: bool = False) -> int:
     slozka = Path(adapter).resolve()
     if not slozka.is_dir() or koren not in slozka.parents: raise Chyba(f"Čekám složku s projektem adaptéru uvnitř repozitáře, dostal jsem: {adapter}")
     if not _JMENO.fullmatch(jmeno): raise Chyba("Jméno specifikace musí mít tvar NN-nazev bez diakritiky a přípony, například 11-odkupne-tarif.")
@@ -115,6 +115,19 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
         if existujici: raise Chyba(f"Výpočet {sorted(existujici)[0]} už v některé specifikaci je; zvol jiné jméno.")
     elif kontrola and not cil.exists(): raise Chyba(f"{cil.relative_to(koren)} neexistuje, není co kontrolovat.")
 
+    # Vzorce, které už AI napsala, se jen znovu ověří: stroj, který kódu nerozumí, by zase skončil odmítnutím.
+    napsane = overeni.soubor_vzorce(koren, jmeno)
+
+    def obracene(prace):
+        nadpis(f"Vzorce proti původnímu programu: {slozka.relative_to(koren).as_posix()}")
+        program = overeni.Program(koren, najdi("dotnet"), slozka, trida or f"{slozka.name}.Adapter", koren / data, jmeno, zadani, kultura=kultura)
+        try: return prace(program)
+        finally: program.zavri()
+    if zkus_vzorec: return obracene(lambda p: vzorec.zkus(p, napsane, doplneni.soubor_vstupu(koren, jmeno)))
+    if napsane.is_file() and not zkus:
+        try: return obracene(lambda p: vzorec.vydej(koren, p, napsane.read_text(encoding="utf-8-sig"), doplneni.nacti_vstupy(doplneni.soubor_vstupu(koren, jmeno)), kontrola))
+        except overeni.Nesedi as e: raise Chyba(f"extrakce/{napsane.name} nesedí s programem:\n{e}\n  Nic nezapisuji. Změnil se kód, data, nebo text?") from None
+
     nadpis(f"Strojová extrakce: {slozka.relative_to(koren).as_posix()}")
     print("  Rozebírám kód a porovnávám model se starým kódem. Bez AI, řádově minuta…")
     prepisy = prepis.nacti(koren, jmeno, slozka)
@@ -129,6 +142,10 @@ def prikaz_rozeber(koren: Path, adapter: str, jmeno: str, zadani: list[str], dat
     try: v = rozeber()
     except strojova.Nerozumi as e:
         if zkus: raise Chyba(f"{e}\n  Tomuto místu stroj nerozumí.") from None
+        if ai_vzorec and not kontrola:
+            print(f"\n  Stroj nestačí: {e}")
+            prikaz = _zadani_cli(slozka.relative_to(koren).as_posix(), jmeno, zadani, data, trida, kultura).replace("--zkus", "--zkus-vzorec")
+            return obracene(lambda p: vzorec.od_ai(koren, p, slozka.relative_to(koren).as_posix(), prikaz))
         if not smi_ai or kontrola:
             raise Chyba(f"{e}\n  Tomuto místu stroj nerozumí, proto nic nezapisuji (nehádám).\n"
                         "  Spusť znovu s --ai: AI zapíše jednodušeji jen tohle místo a stroj výsledek ověří proti původnímu kódu.\n"

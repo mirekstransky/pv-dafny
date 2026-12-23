@@ -110,3 +110,12 @@ def s_pocitadlem(dotnet: str, dll: Path, soubor_zadani: Path, adapter_dll: Path,
                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     if beh.returncode: return None
     return kam / adapter_dll.name, json.loads(mapa.read_text(encoding="utf-8"))
+
+
+def s_merenim(dotnet: str, dll: Path, soubor_zadani: Path, adapter_dll: Path, kam: Path) -> tuple[Path, dict]:
+    """Starý kód přeložený s měřením u každé větve a porovnání a s místy, kde jde zapnout vada (zkousky.py)."""
+    mapa = kam.with_suffix(".json")
+    beh = subprocess.run([dotnet, str(dll), "zkousky", str(soubor_zadani), str(adapter_dll.parent), str(kam), str(mapa)],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if beh.returncode: raise Chyba("Kopii starého kódu s měřením se nepodařilo přeložit:\n  " + (beh.stdout + beh.stderr).strip()[-1500:])
+    return kam / adapter_dll.name, json.loads(mapa.read_text(encoding="utf-8"))

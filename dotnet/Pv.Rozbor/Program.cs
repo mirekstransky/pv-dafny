@@ -5,6 +5,8 @@
 //       překladače jako při sestavení, a zapíše jejich významový strom
 //   Pv.Rozbor pokryti <zadání.json> <složka se sestaveným adaptérem> <kam> <mapa.json>
 //       přeloží starý kód znovu s počítadlem v každé větvi
+//   Pv.Rozbor zkousky <zadání.json> <složka se sestaveným adaptérem> <kam> <mapa.json>
+//       totéž a navíc měření u každého porovnání a místa pro vady (PvBeh.cs, Hledani.cs)
 //   Pv.Rozbor most <adaptér.dll> <plné jméno třídy> <složka s daty> <kultura>
 //       spustí starý kód s danou kulturou (desetinná čárka, řazení textů); na vstupu čte po řádcích dotazy v JSON a vrací, co starý kód spočítal
 //       ("volej"), nebo jaká data načetl ("data")
@@ -14,6 +16,7 @@ using System.Text;
 Console.OutputEncoding = new UTF8Encoding(false);
 Console.InputEncoding = new UTF8Encoding(false);
 if (args.Length == 5 && args[0] == "pokryti") return Pokryti.Zapis(args[1], args[2], args[3], args[4]);
+if (args.Length == 5 && args[0] == "zkousky") return Pokryti.Zapis(args[1], args[2], args[3], args[4], zkousky: true);
 if (args.Length == 3 && args[0] == "strom") return Strom.Zapis(args[1], args[2]);
 if (args.Length == 5 && args[0] == "most")
 {

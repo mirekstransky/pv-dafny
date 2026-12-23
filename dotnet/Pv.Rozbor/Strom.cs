@@ -22,6 +22,7 @@ internal static class Strom
         var preklady = new Dictionary<string, CSharpCompilation>(StringComparer.OrdinalIgnoreCase);
         var chyby = new JsonArray();
         var pridane = new JsonArray();
+        var konstanty = new JsonArray();
         foreach (var projekt in d["projekty"]!.AsArray())
         {
             var slozka = (string)projekt!["slozka"]!;
@@ -30,6 +31,10 @@ internal static class Strom
             foreach (var f in arg.SourceFiles)
             {
                 var puvodni = CSharpSyntaxTree.ParseText(File.ReadAllText(f.Path), arg.ParseOptions, f.Path);
+                foreach (var t in puvodni.GetRoot().DescendantTokens().Where(t => t.IsKind(SyntaxKind.NumericLiteralToken) || t.IsKind(SyntaxKind.StringLiteralToken) || t.IsKind(SyntaxKind.CharacterLiteralToken)))
+                    konstanty.Add(new JsonObject { ["soubor"] = Cesta(koren, f.Path), ["cislo"] = t.IsKind(SyntaxKind.NumericLiteralToken), ["hlaska"] = t.Parent!.Ancestors().Any(a => a is ThrowStatementSyntax or ThrowExpressionSyntax),
+                        ["hodnota"] = t.Value is IConvertible and not (string or char) && decimal.TryParse(Convert.ToString(t.Value, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var h)
+                            ? h.ToString("0.############################", CultureInfo.InvariantCulture) : t.ValueText });
                 if (!nahrady.TryGetValue(Path.GetFullPath(f.Path), out var prepis)) { stromy.Add(puvodni); continue; }
                 var novy = CSharpSyntaxTree.ParseText(File.ReadAllText(prepis), arg.ParseOptions, f.Path);
                 stromy.Add(novy);
@@ -69,6 +74,7 @@ internal static class Strom
             ["metody"] = zapisovac.Metody,
             ["chyby"] = chyby,
             ["pridane"] = pridane,
+            ["konstanty"] = konstanty,
         };
         File.WriteAllText(vystup, vysledek.ToJsonString(new JsonSerializerOptions
         {

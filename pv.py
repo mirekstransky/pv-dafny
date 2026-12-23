@@ -217,9 +217,11 @@ def main() -> int:
     rozeber.add_argument("--kultura", default="cs-CZ", metavar="KULTURA", help="jazykové nastavení produkčního serveru: cs-CZ (výchozí), en-US, neutralni…")
     rozeber.add_argument("--popis", action="store_true", help="AI doplní názvy a popisy; vzorce ani příklady měnit nemůže")
     rozeber.add_argument("--ai", action="store_true", help="když stroj některému místu nerozumí, smí ho AI zapsat jednodušeji; výsledek ověří stroj")
+    rozeber.add_argument("--ai-vzorec", action="store_true", help="když stroj kódu nerozumí, napíše vzorce česky AI; stroj je ověří proti původnímu programu")
+    rozeber.add_argument("--zkus-vzorec", action="store_true", help="jen porovná extrakce/NN-nazev-vzorec.md s programem; nic nezapíše")
     rozeber.add_argument("--zkus", action="store_true", help="jen vyzkouší, jestli stroj kódu rozumí; nic nezapíše")
     rozeber.add_argument("--kontrola", action="store_true", help="jen ověří, že uložená specifikace pořád odpovídá kódu")
-    rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola, a.ai, a.zkus, a.kultura))
+    rozeber.set_defaults(f=lambda a: rozbor.prikaz_rozeber(KOREN, a.adapter, a.jako, a.vypocet, a.data, a.trida, a.popis, a.kontrola, a.ai, a.zkus, a.kultura, a.ai_vzorec, a.zkus_vzorec))
 
     zmer = prikazy.add_parser("zmer", help="cesta B: spočítá, kolik metod v cizí složce s C# by stroj zvládl (kód jen čte)")
     zmer.add_argument("slozka", nargs="+", help="složka se zdrojáky; může být kdekoli na disku")

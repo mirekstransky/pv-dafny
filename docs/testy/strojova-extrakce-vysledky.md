@@ -92,16 +92,20 @@ její autor, a výsledek podle českého textu se porovnal se starým kódem.
 
 | metoda | výpočtů | vstupů na výpočet | rozdílů |
 |---|---|---|---|
-| Q2, Q3 | 8 | 5 000 | 0 |
+| Q2, Q3, Q5 | 12 | 5 000 | 0 |
 | Q1 | 4 | 5 000 | 41 u dvou z nich, všechny z nepřesnosti `decimal` |
 | T4 | 4 | 1 000 | 0 |
 | T5, Q4 | 8 | 600 | 0 |
+| T1 | 4 | 600 | 3 u jednoho z nich, z nepřesnosti `decimal` |
 
 U Q1 starý kód v 41 případech zaokrouhlí přesnou polovinu haléře špatně,
 protože měsíční sazba v `decimal` nemá nekonečně míst. Text říká přesný vzorec
-a na nepřesnost upozorňuje. Předem dané kritérium bylo 5 000 vstupů; u T4, T5
-a Q4 je jich míň, protože čtečka je u dlouhých cyklů pomalá. Texty T1 a Q5 se
-takhle nekontrolovaly.
+a na nepřesnost upozorňuje. **U T1 je to stejný druh rozdílu, ale poznámky ho
+nehlásí:** nástroj na něj při svém zkoušení nenarazil. Podle kritérií měl být
+ohlášený, takže u T1 splněné nejsou. Ukáže ho až `python pv.py rozdil`.
+
+Předem dané kritérium bylo 5 000 vstupů; u T1, T4, T5 a Q4 je jich míň, protože
+čtečka je u dlouhých cyklů pomalá.
 
 ### Větve, které se nespustily
 
@@ -124,7 +128,7 @@ smyček. P5 předat nešlo vůbec. Dnešní nástroj mezitím obě metody zvlád
 Napoprvé bez AI **0 z 12**, vždy odmítnutí, nic špatného se nezapsalo. S přepisem
 od AI na témže nástroji prošlo 8 z 12. U pěti z těch osmi se ale některé větve
 původního kódu nikdy nespustily a nástroj to jen poznamenal; proto vzniklo
-pravidlo o větvích. Po opravách projde 11 z 12 bez AI (S6 ne, S3 čeká na
+pravidlo o větvích. Po opravách vydá bez AI 10 z 12 (S6 odmítne, S3 čeká na
 potvrzení jedné větve); na těchto metodách se ladilo.
 
 ## První kolo: 15 metod M, N, R, T

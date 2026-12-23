@@ -80,8 +80,13 @@ class Veta:
 
     def cely(self):
         ven = self.vyraz()
-        if self.i < len(self.tok): raise Neprectu(self.text)
+        if self.i < len(self.tok): raise self._nevim()
         return ven
+
+    def _nevim(self) -> Neprectu:
+        """Chyba i s místem, u kterého čtení skončilo."""
+        t = self.dalsi()[1]
+        return Neprectu(f"{self.text}“ (zastavila se u „{t}" if t else f"{self.text}“ (čekala pokračování za koncem")
 
     # pomocné
     def je(self, *slova) -> bool:
@@ -93,13 +98,13 @@ class Veta:
         return True
 
     def chci(self, *slova):
-        if not self.ber(*slova): raise Neprectu(self.text)
+        if not self.ber(*slova): raise self._nevim()
 
     def dalsi(self): return self.tok[self.i] if self.i < len(self.tok) else (None, None, -1, -1)
 
     def slovo(self) -> str:
         t = self.dalsi()
-        if t[0] != "slovo": raise Neprectu(self.text)
+        if t[0] != "slovo": raise self._nevim()
         self.i += 1
         return t[1]
 
@@ -190,8 +195,7 @@ class Veta:
         return a
 
     def soucet(self):
-        a = self.opis() or (("minus", self.mocnina()) if self.ber("−") else self.soucin())
-        if a[0] == "minus" and self.dalsi()[1] in ("·", "/"): raise Neprectu(self.text)
+        a = self.opis() or (("minus", self.soucin()) if self.ber("−") else self.soucin())
         while self.dalsi()[1] in ("+", "−") and self.dalsi()[0] == "znak":
             self.i += 1
             a = (self.tok[self.i - 1][1], a, self.opis() or self.soucin())
@@ -222,7 +226,7 @@ class Veta:
         """Jméno souboru je napsané bez uvozovek: všechno až do mezery."""
         zac = self.dalsi()[2]
         m = re.compile(r"[^\s;\])]+").match(self.text, zac) if zac >= 0 else None
-        if not m: raise Neprectu(self.text)
+        if not m: raise self._nevim()
         while self.i < len(self.tok) and self.tok[self.i][2] < m.end(): self.i += 1
         return m[0]
 
@@ -283,7 +287,7 @@ class Veta:
                 ven.append((k, self.vyraz()))
                 if not self.je("}"): self.chci(";")
             return ("slovnik", ven)
-        if druh != "slovo": raise Neprectu(self.text)
+        if druh != "slovo": raise self._nevim()
         if self.ber("zbytek", "("):
             a = self.vyraz()
             self.chci(":")
@@ -295,17 +299,17 @@ class Veta:
             self.chci(";")
             zac = self.dalsi()[2]
             while not self.je(")"):
-                if self.i >= len(self.tok): raise Neprectu(self.text)
+                if self.i >= len(self.tok): raise self._nevim()
                 self.i += 1
             mist, smer = self.text[zac:self.dalsi()[2]].split("; ")
             self.chci(")")
             return ("zaokr", a, _zaokrouhleni(mist), _smer(smer))
         if self.ber("datum", "("):
-            d = self.mocnina()
+            d = self.soucet()
             self.chci(".")
-            m = self.mocnina()
+            m = self.soucet()
             self.chci(".")
-            r = self.mocnina()
+            r = self.soucet()
             self.chci(")")
             return ("fce", "cisloDne", [r, m, d])
         for slova, jm in FUNKCE.items():

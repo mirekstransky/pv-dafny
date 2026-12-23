@@ -35,8 +35,7 @@ Napiš {soubor}. Jak má vypadat a jakým větám stroj rozumí, je v docs/jazyk
 Ověř to příkazem (ukáže, čemu nerozumí, kde text počítá něco jiného a které větve se nespustily):
 {prikaz}
 
-Hotovo je, až napíše „Text sedí s programem“, nebo „Text sedí s programem, ale některé větve nikdo nevyzkoušel“ a do zbylých větví
-se žádným vstupem dojít nedá. Takovou větev do vzorců nepiš; do oddílu „Nedosažitelné větve“ napiš, proč se do ní dojít nedá.
+Hotovo je, až napíše „Text sedí s programem“. Větev, do které se žádným vstupem dojít nedá, do vzorců nepiš a do oddílu „Nedosažitelné větve“ napiš, proč se do ní dojít nedá.
 Když některou část výpočtu tímhle jazykem zapsat nejde, nehádej ji: do souboru napiš místo všeho jen řádek
 „Neumím: “ a co přesně nejde. Je to v pořádku a lepší než text, který sedí jen skoro."""
 
@@ -73,11 +72,18 @@ def zkus(program: overeni.Program, soubor: Path, vstupy: Path) -> int:
     if not soubor.is_file(): raise Chyba(f"extrakce/{soubor.name} neexistuje.")
     z = overeni.over(program, soubor.read_text(encoding="utf-8-sig"), doplneni.nacti_vstupy(vstupy), vady=False)
     _tiskni(z)
+    navrhy = overeni.navrhy(soubor.read_text(encoding="utf-8-sig"))
+    priznane = [b for b in z.nespustene if (b["soubor"].rsplit("/", 1)[-1], b["radek"]) in navrhy]
+    z.nespustene = [b for b in z.nespustene if b not in priznane]
     if z.nespustene: print(f"  Tyhle větve programu se nespustily (přidej vstupy do extrakce/{vstupy.name}):\n{_vypis_vetvi(z.nespustene)}")
     if z.chyby:
         nadpis("Text ještě nesedí")
         return 1
     for jm, (n, p) in z.zkouseno.items(): print(f"  {jm}: {n} vstupů ({p} platných), 0 rozdílů" + (f", {z.presnost.pocet} vysvětlila přesnost čísel" if z.presnost.pocet else ""))
+        if z.presnost.priklad:
+            v, x, ma, h = z.presnost.priklad
+            print(f"    například {v.jmeno}: {overeni._ukaz_vstup(program, x)}: program {overeni._ukaz(ma)}, text {overeni._ukaz([overeni.Fraction(y) for y in h])}")
+    if priznane: print(f"  O {len(priznane)} větvích z oddílu „Nedosažitelné větve“ rozhodne člověk.")
     nadpis("Text sedí s programem" + (", ale některé větve nikdo nevyzkoušel" if z.nespustene else ""))
     return 1 if z.nespustene else 0
 

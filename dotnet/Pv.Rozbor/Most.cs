@@ -78,6 +78,10 @@ internal sealed class Most
             {
                 vysledky.Add(new JsonObject { ["vyjimka"] = e.GetType().Name, ["zprava"] = e.Message });
             }
+            catch (Exception e) when (e is OverflowException or FormatException)        // číslo, které se do typu vstupu nevejde
+            {
+                vysledky.Add(new JsonObject { ["vyjimka"] = e.GetType().Name, ["zprava"] = e.Message });
+            }
             catch (TargetInvocationException e)
             {
                 vysledky.Add(new JsonObject { ["vyjimka"] = e.InnerException!.GetType().Name, ["zprava"] = e.InnerException.Message });
@@ -95,7 +99,7 @@ internal sealed class Most
     {
         try { return Ven(Hotove(m.M.Invoke(null, Argumenty(m.P, vstup))), 0)?.ToJsonString() ?? "null"; }
         catch (ArgumentOutOfRangeException) when (m.P.Any(x => JeDatum(x.ParameterType))) { return null; }
-        catch (TargetInvocationException) { return null; }
+        catch (Exception e) when (e is TargetInvocationException or OverflowException or FormatException) { return null; }
     }
 
     private static JsonArray Pole(string[] t) => new(t.Select(x => (JsonNode)x).ToArray());

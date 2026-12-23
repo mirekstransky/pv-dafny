@@ -89,7 +89,7 @@ mění, dej každé hodnotě vlastní jméno. Na pořadí řádků nezáleží. 
 | posloupnost | začátek `stav[0] = vklad` před smyčkou, ve smyčce `stav[i] = stav[i − 1] · 2` |
 | smyčka s neznámým koncem | `Postupně pro k = 1, 2, …, dokud na začátku kroku platí stav[k − 1] > 0:`, pod ní odsazené o dvě mezery `  konec_k je první k, pro které už se krok nedělá` a odsazené o čtyři mezery kroky |
 | výsledek | `Jmeno = hodnota` (jméno výpočtu ze zadání) |
-| výsledek, který je řada | `Jmeno v roce rok = stav[rok]`; první rok je 0, když zadání neříká jinak. Nebo `Jmeno v roce rok = člen číslo rok (počítáno od 0) řady: rada` |
+| výsledek, který je řada | `Jmeno v roce rok = stav[rok]`; `rok` je pořadí v řadě a začíná nulou, když zadání neříká jinak (od jedničky: `Jmeno v roce rok = stav[rok − 1]`). Nebo `Jmeno v roce rok = člen číslo rok (počítáno od 0) řady: rada` |
 
 „Součet přes … z ( … )“, součin a smyčka musí stát na vlastním řádku; ve větvi nebo uprostřed výrazu použij jeho jméno,
 nebo tvar s dvojtečkou z oddílu Tabulky: `(součet přes i = 1 … doba: splatka[i])`.

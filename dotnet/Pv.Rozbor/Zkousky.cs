@@ -69,6 +69,7 @@ internal sealed class Zkousky(int projekt, string koren, JsonArray body, JsonArr
         return t == Typ(m.Parameters[1].Type) ? t : null;
     }
 
+    // možnost, jejíž typ se teprve dopočítá (null, číslo jiného typu), se nechá být
     private static bool Zavadi(SyntaxNode n) => n.DescendantNodesAndSelf().Any(x => x is SingleVariableDesignationSyntax or DeclarationExpressionSyntax);
 
     // -- kde se vady nedělají -------------------------------------------------------------
@@ -142,7 +143,122 @@ internal sealed class Zkousky(int projekt, string koren, JsonArray body, JsonArr
         else if (n.IsKind(SyntaxKind.CoalesceExpression) && n.Right is not ThrowExpressionSyntax && Model.GetTypeInfo(n.Right).Type is { IsAnonymousType: false } && n.Right is not LambdaExpressionSyntax)
             return n.WithLeft((ExpressionSyntax)Visit(n.Left)!).WithRight((ExpressionSyntax)Volej("R", Cislo(Bod(n, $"{Kratce(n.Left)} chybí, bere se náhrada")), Argument((ExpressionSyntax)Visit(n.Right)!)));
 
+        else if (n.IsKind(SyntaxKind.CoalesceExpression) && n.Right is ThrowExpressionSyntax t)
+            return n.WithLeft((ExpressionSyntax)Visit(n.Left)!).WithRight(Vyhod(t, Bod(n, $"{Kratce(n.Left)} chybí, výpočet skončí")));
+
         return nove is null ? base.VisitBinaryExpression(n) : nove.WithTriviaFrom(n);
+    }
+
+    private ThrowExpressionSyntax Vyhod(ThrowExpressionSyntax t, int bod) =>
+        t.WithExpression(Volej("R", Cislo(bod), Argument(((ExpressionSyntax)Visit(t.Expression)!).WithoutTrivia())).WithTriviaFrom(t.Expression));
+
+    /// <summary>Podmínka, která zavádí proměnnou (TryGetValue(k, out var x) ? x : throw …): měří se až v obou možnostech.</summary>
+    public override SyntaxNode? VisitConditionalExpression(ConditionalExpressionSyntax n)
+    {
+        if (!Zavadi(n.Condition)) return base.VisitConditionalExpression(n);
+        ExpressionSyntax Moznost(ExpressionSyntax e, bool plati)
+        {
+            var typ = Model.GetTypeInfo(e);
+            if (e is not ThrowExpressionSyntax && (typ.Type is null || !SymbolEqualityComparer.Default.Equals(typ.Type, typ.ConvertedType))) return (ExpressionSyntax)Visit(e)!;
+            var bod = Bod(n, $"{(plati ? "platí" : "neplatí")} {Kratce(n.Condition)}", plati);
+            return e is ThrowExpressionSyntax t ? Vyhod(t, bod) : Volej("R", Cislo(bod), Argument(((ExpressionSyntax)Visit(e)!).WithoutTrivia())).WithTriviaFrom(e);
+        }
+
+        return n.WithCondition((ExpressionSyntax)Visit(n.Condition)!).WithWhenTrue(Moznost(n.WhenTrue, true)).WithWhenFalse(Moznost(n.WhenFalse, false));
+    }
+
+    // možnost, jejíž typ se teprve dopočítá (null, číslo jiného typu), se nechá být
+    private static bool Zavadi(SyntaxNode n) => n.DescendantNodesAndSelf().Any(x => x is SingleVariableDesignationSyntax or DeclarationExpressionSyntax);
+
+    // -- kde se vady nedělají -------------------------------------------------------------
+
+    public override SyntaxNode? VisitFieldDeclaration(FieldDeclarationSyntax n) => Pevne(n.Modifiers.Any(SyntaxKind.StaticKeyword), () => base.VisitFieldDeclaration(n));
+    public override SyntaxNode? VisitConstructorDeclaration(ConstructorDeclarationSyntax n) => Pevne(n.Modifiers.Any(SyntaxKind.StaticKeyword), () => base.VisitConstructorDeclaration(n));
+    public override SyntaxNode? VisitPropertyDeclaration(PropertyDeclarationSyntax n) => Pevne(n.Initializer is not null && n.Modifiers.Any(SyntaxKind.StaticKeyword), () => base.VisitPropertyDeclaration(n));
+    public override SyntaxNode? VisitCaseSwitchLabel(CaseSwitchLabelSyntax n) => n;
+    public override SyntaxNode? VisitConstantPattern(ConstantPatternSyntax n) => n;
+    public override SyntaxNode? VisitRelationalPattern(RelationalPatternSyntax n) => n;
+    public override SyntaxNode? VisitGotoStatement(GotoStatementSyntax n) => n;
+    public override SyntaxNode? VisitArrayRankSpecifier(ArrayRankSpecifierSyntax n) => n;
+    public override SyntaxNode? VisitCheckedExpression(CheckedExpressionSyntax n) => Vypni(() => base.VisitCheckedExpression(n));
+    public override SyntaxNode? VisitCheckedStatement(CheckedStatementSyntax n) => Vypni(() => base.VisitCheckedStatement(n));
+
+    private SyntaxNode? Pevne(bool ano, Func<SyntaxNode?> dal)
+    {
+        var puvodni = _pevne;
+        _pevne |= ano;
+        var ven = dal();
+        _pevne = puvodni;
+        return ven;
+    }
+
+    private SyntaxNode? Vypni(Func<SyntaxNode?> dal)
+    {
+        _zakaz++;
+        var ven = dal();
+        _zakaz--;
+        return ven;
+    }
+
+    // -- porovnání, spojky a počty -----------------------------------------------------------
+
+    public override SyntaxNode? VisitBinaryExpression(BinaryExpressionSyntax n)
+    {
+        if (!Smi(n)) return base.VisitBinaryExpression(n);
+        ExpressionSyntax? nove = null;
+        var op = n.Kind() switch
+        {
+            SyntaxKind.LessThanExpression => 0, SyntaxKind.LessThanOrEqualExpression => 1, SyntaxKind.GreaterThanExpression => 2,
+            SyntaxKind.GreaterThanOrEqualExpression => 3, SyntaxKind.EqualsExpression => 4, SyntaxKind.NotEqualsExpression => 5, _ => -1,
+        };
+        if (op >= 0)
+        {
+            var (typ, dovetek) = (Operator(n), "");
+            if (typ is null && Model.GetSymbolInfo(n).Symbol is IMethodSymbol { Parameters.Length: 2 } m && m.Parameters[0].Type.ToDisplayString() is var d
+                && d is "System.DateTime" or "System.DateOnly" or "System.TimeSpan" && Model.GetTypeInfo(n.Left).Type?.ToDisplayString() == d && Model.GetTypeInfo(n.Right).Type?.ToDisplayString() == d)
+                (typ, dovetek) = ("long", d == "System.DateOnly" ? "DayNumber" : "Ticks");
+            if (typ is not null)
+            {
+                if (typ == "int") typ = "long";
+                var vztah = Vztah(n, "vztah", Kratce(n));
+                nove = Volej("P", Cislo(vztah), Cislo(op), Cislo(Vada(n, "hranice", $"{Kratce(n)}: jiné znaménko", vztah)), Jako(n.Left, typ, dovetek), Jako(n.Right, typ, dovetek));
+            }
+        }
+        else if (n.Kind() is SyntaxKind.AddExpression or SyntaxKind.SubtractExpression or SyntaxKind.MultiplyExpression or SyntaxKind.DivideExpression)
+        {
+            if (Operator(n) is { } typ)
+            {
+                var arg = new List<ArgumentSyntax> { Cislo(Vada(n, "znak", $"{Kratce(n)}: opačný znak {n.OperatorToken.Text}")), Doslova($"'{n.OperatorToken.Text}'") };
+                if (typ is "int" or "long") arg.Add(Doslova(hlidat ? "true" : "false"));
+                nove = Volej("A", [.. arg, Jako(n.Left, typ), Jako(n.Right, typ)]);
+            }
+        }
+        else if (n.Kind() is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression)
+        {
+            var a = n.IsKind(SyntaxKind.LogicalAndExpression);
+            return n.WithLeft(Cast(n.Left, a)).WithRight(Cast(n.Right, a));
+        }
+        else if (n.IsKind(SyntaxKind.CoalesceExpression) && n.Right is not ThrowExpressionSyntax && Model.GetTypeInfo(n.Right).Type is { IsAnonymousType: false } && n.Right is not LambdaExpressionSyntax)
+            return n.WithLeft((ExpressionSyntax)Visit(n.Left)!).WithRight((ExpressionSyntax)Volej("R", Cislo(Bod(n, $"{Kratce(n.Left)} chybí, bere se náhrada")), Argument((ExpressionSyntax)Visit(n.Right)!)));
+
+        else if (n.IsKind(SyntaxKind.CoalesceExpression) && n.Right is ThrowExpressionSyntax t)
+            return n.WithLeft((ExpressionSyntax)Visit(n.Left)!).WithRight(Vyhod(t, Bod(n, $"{Kratce(n.Left)} chybí, výpočet skončí")));
+
+        return nove is null ? base.VisitBinaryExpression(n) : nove.WithTriviaFrom(n);
+    }
+
+    private ThrowExpressionSyntax Vyhod(ThrowExpressionSyntax t, int bod) =>
+        t.WithExpression(Volej("R", Cislo(bod), Argument(((ExpressionSyntax)Visit(t.Expression)!).WithoutTrivia())).WithTriviaFrom(t.Expression));
+
+    /// <summary>Podmínka, která zavádí proměnnou (TryGetValue(k, out var x) ? x : throw …): měří se až v obou možnostech.</summary>
+    public override SyntaxNode? VisitConditionalExpression(ConditionalExpressionSyntax n)
+    {
+        if (!Zavadi(n.Condition)) return base.VisitConditionalExpression(n);
+        int ano = Bod(n, $"platí {Kratce(n.Condition)}"), ne = Bod(n, $"neplatí {Kratce(n.Condition)}", false);
+        ExpressionSyntax Moznost(ExpressionSyntax e, int bod) => e is ThrowExpressionSyntax t ? Vyhod(t, bod)
+            : Model.GetTypeInfo(e).Type is { } typ && SymbolEqualityComparer.Default.Equals(typ, Model.GetTypeInfo(e).ConvertedType) ? Volej("R", Cislo(bod), Argument(((ExpressionSyntax)Visit(e)!).WithoutTrivia())).WithTriviaFrom(e)
+            : (ExpressionSyntax)Visit(e)!;
+        return n.WithCondition((ExpressionSyntax)Visit(n.Condition)!).WithWhenTrue(Moznost(n.WhenTrue, ano)).WithWhenFalse(Moznost(n.WhenFalse, ne));
     }
 
     private ExpressionSyntax Cast(ExpressionSyntax n, bool a)

@@ -174,7 +174,7 @@ internal class Znackovac(string trida, int projekt, string koren, JsonArray body
         return Pocet++;
     }
 
-    private InvocationExpressionSyntax Zasah(int cislo, ExpressionSyntax? podminka = null)
+    protected InvocationExpressionSyntax Zasah(int cislo, ExpressionSyntax? podminka = null)
     {
         var arg = new List<ArgumentSyntax> { Argument(LiteralExpression(SyntaxKind.NumericLiteralExpression, Literal(cislo))) };
         if (podminka is not null) arg.Add(Argument(podminka.WithoutTrivia()));

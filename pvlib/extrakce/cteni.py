@@ -1040,7 +1040,7 @@ class Text:
         dvojice = [(None, casti[0])] if len(casti) == 1 else [(re.findall(r"`(\w+)`", casti[i]), casti[i + 1]) for i in range(1, len(casti), 2)]
         for jmena, u in dvojice:
             podminky = []
-            _, radky = _tabulka(u.splitlines())
+            _, radky = _tabulka(u.splitlines()) if "|" in u else ([], [])
             for r in radky:
                 if len(r) != 3:
                     self.neprectene.append(" | ".join(r))

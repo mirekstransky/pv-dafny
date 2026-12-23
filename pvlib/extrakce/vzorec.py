@@ -49,6 +49,10 @@ Tvůj předchozí text je v {soubor}. Neprošel, když se zkoušel na vstupech, 
 Najdi v kódu, čím to je, a text oprav. Nepřidávej výjimku jen pro uvedené příklady: pravidlo musí být v kódu."""
 
 
+class ChybiVetve(Chyba):
+    """Text sedí, ale některou větev programu nikdo nevyzkoušel ani nepotvrdil."""
+
+
 def _tiskni(z: overeni.Zprava):
     for jm, u in z.data.items(): print(f"  data {jm}: {u}")
     for c in z.chyby[:12]: print(f"  - {c}")
@@ -95,7 +99,7 @@ def vydej(koren: Path, program: overeni.Program, md: str, zadane, kontrola: bool
         if not kontrola: doplneni.zapis_vetve(vetve, chybi, potvrzene, navrhy := overeni.navrhy(md))
         else: navrhy = {}
         duvody = "".join(f"  AI k {s}, řádek {r}: {d}\n" for (s, r), d in navrhy.items() if any(b["soubor"].endswith(s) and b["radek"] == r for b in chybi))
-        raise Chyba(f"Text sedí na všech zkoušených vstupech, ale {len(chybi)} větví programu se ani jednou nespustilo:\n{_vypis_vetvi(chybi)}\n{duvody}"
+        raise ChybiVetve(f"Text sedí na všech zkoušených vstupech, ale {len(chybi)} větví programu se ani jednou nespustilo:\n{_vypis_vetvi(chybi)}\n{duvody}"
                     "  V těch větvích text s programem nikdo neporovnal, proto specifikaci nevydávám. Buď:\n"
                     f"    - přidej vstup, který větev spustí, do extrakce/{doplneni.soubor_vstupu(koren, jmeno).name} (první řádek: {doplneni.hlavicka_vstupu(program.vstupy).strip()}),\n"
                     f"    - nebo do extrakce/{vetve.name} napiš, proč na větvi nezáleží (soubor je připravený).")
@@ -154,16 +158,14 @@ def od_ai(koren: Path, program: overeni.Program, adapter: str, prikaz: str) -> i
         nadpis("Stroj ověřuje text proti původnímu programu")
         zadane = doplneni.nacti_vstupy(kopie / rel[1])
         try:
-            # i když se nakonec nevydá kvůli větvi, kterou musí potvrdit člověk, ověřený text se uloží
             nove = overeni.over(program, hotovo[rel[0]], zadane, overeni.PREVZETI + 1 + pokus, vady=False)
             if nove.chyby: raise overeni.Nesedi("\n".join(f"- {c}" for c in nove.chyby[:8]))
-            try: return vydej(koren, program, hotovo[rel[0]], zadane)
-            except overeni.Nesedi: raise
-            except Chyba:
-                _uloz(koren, hotovo)
-                raise
-            finally:
-                if (koren / f"specifikace/{program.jmeno}.md").is_file(): _uloz(koren, hotovo)
+            kod = vydej(koren, program, hotovo[rel[0]], zadane)
+            _uloz(koren, hotovo)
+            return kod
+        except ChybiVetve:                     # text je ověřený, čeká jen na člověka: příště už AI nebude potřeba
+            _uloz(koren, hotovo)
+            raise
         except overeni.Nesedi as e:
             chyby = str(e)
             print(f"  Text neprošel:\n{chyby}")

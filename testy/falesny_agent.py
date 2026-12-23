@@ -49,6 +49,20 @@ elif rezim.startswith("vstupy"):
     assert soubor.read_text(encoding="utf-8") == "cisloKlienta;pojistneKc\n"
     with open(soubor, "a", encoding="utf-8") as f: f.write({"vstupy": "31337;1 000,50\n", "vstupy-vedle": "5;100\n", "vstupy-spatne": "31337\n", "vstupy-zasah": "31337;1000\n"}[rezim])
     if rezim == "vstupy-zasah": Path("testy/strojova/Vzorky/Vetve.cs").write_text("// jinak\n", encoding="utf-8")
+elif rezim.startswith("vzorec"):
+    assert "docs/jazyk-specifikace.md" in zadani and "--zkus-vzorec" in zadani and "`vkladKc` (decimal)" in zadani
+    text = Path(sys.argv[2]).read_text(encoding="utf-8")
+    if rezim == "vzorec-hranice": text = text.replace("vkladKc ≥ p.Od", "vkladKc > p.Od")
+    if rezim == "vzorec-cislo": text = text.replace("Procento / 100", "Procento / 50 / 2")
+    if rezim == "vzorec-navic": text = text.replace("0         když počet záznamů vhodna = 0", "0         když počet záznamů vhodna = 0\n          1         když vkladKc < 0")
+    if rezim == "vzorec-vypocet": text = text.replace("Pasma`.", "Vypocti`.")
+    if rezim == "vzorec-neumi": text = "Neumím: rekurzi.\n"
+    if rezim == "vzorec-opravi":            # první pokus špatně, po výčitce správně
+        assert ("Neprošel" in zadani) == Path("extrakce/92-bonus-vzorec.md").exists()
+        if not Path("extrakce/92-bonus-vzorec.md").exists(): text = text.replace("směrem od nuly", "k sudé číslici")
+    Path("extrakce").mkdir(exist_ok=True)
+    Path("extrakce/92-bonus-vzorec.md").write_text(text, encoding="utf-8")
+    if rezim == "vzorec-zasah": Path("testy/strojova/Trideni/Bonus.cs").write_text("// jinak\n", encoding="utf-8")
 elif rezim == "nic":
     print("Mám otázku.")
 elif rezim == "pad":

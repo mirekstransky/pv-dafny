@@ -439,11 +439,16 @@ od agentů, kteří nástroj neznali:
 | 1. | 15 | 5 |
 | 2. | 12 | 0 |
 | 3. | 12 | 1, další čekala na potvrzení jedné větve |
+| 4. | 12 | 0 |
 
 **Na neznámém kódu tedy stroj sám napoprvé většinou neuspěje.** Ostatní metody
-odmítne během vteřin s uvedením řádku a nic nezapíše. Pak pomůže AI, která
-přepíše jen to místo (`--ai`), nebo rozšíření nástroje. Po něm na téže sadě
-zvládne většinu, jenže na ní se ladil, takže to úspěšnost není.
+odmítne během vteřin s uvedením řádku a nic nezapíše.
+
+**S AI, která píše vzorce (`--ai`), seděl ve čtvrtém kole text s programem
+u všech 12 neznámých metod** a nezávislá kontrola nenašla žádný špatně přijatý.
+Čtyři specifikace se vydají hned, osm čeká, až člověk potvrdí dvě až čtyři větve, které
+zkoušky nespustily. Stroj neručí za všechno: místa, kde by si chyby
+nevšiml, vypíše v poznámkách a ta je potřeba přečíst.
 
 Specifikace se vydá, jen když:
 
@@ -779,9 +784,8 @@ odmítne právě každý vstup mimo povolený rozsah, je dokázané.
   po vydání. U druhé opravy téže metody hlásí `rozdil` jako nečekané i rozdíly
   z první opravy, protože porovnává vždy s původním kódem. Důkaz „jinde beze
   změny“ tím dotčený není, ten porovnává s poslední přijatou verzí.
-- **Strojová extrakce: co neumí.** Data smluv jako vstup (datum se musí předat
-  jako rok, měsíc a den), třídění a rekurzi jen přes `--ai`. Část metod
-  napoprvé odmítne a je potřeba ji rozšířit. Obchodní smysl nehodnotí.
+- **Strojová extrakce: co neumí.** Neznámému kódu sama většinou neporozumí a potřebuje
+  `--ai`. Jestli se texty od AI dají zpracovat do Dafny, se nezkoušelo. Obchodní smysl nehodnotí.
 - **Neověřeno:** skutečný aktuár, metoda a tiket z provozu, běh na Windows, příkazy
   `zpracuj`, `rozeber --ai`, `extrahuj`, `diagnostikuj` a `zapracuj` se skutečným agentem
   (testy je zkouší s falešným), model jiného výrobce.

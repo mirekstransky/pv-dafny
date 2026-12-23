@@ -7,7 +7,7 @@ dva celé příklady (starý kód, specifikace od stroje, od AI) ve složce
 
 ## Závěr
 
-Zkoušelo se ve třech kolech, celkem na 39 smyšlených metodách. Každou sadu
+Zkoušelo se ve čtyřech kolech, celkem na 51 smyšlených metodách. Každou sadu
 napsali agenti, kteří nástroj neznali, a nástroj se před ní zmrazil.
 
 | kolo | neznámých metod | vydáno napoprvé bez AI |
@@ -15,6 +15,7 @@ napsali agenti, kteří nástroj neznali, a nástroj se před ní zmrazil.
 | 1. (postupně čtyři verze) | 15 | 5 |
 | 2. | 12 | 0 |
 | 3. (s pravidlem „každá větev“) | 12 | 1, a navíc 1 čekala na potvrzení jedné větve |
+| 4. | 12 | 0, ale **s AI, která píše vzorce, sedí text u všech 12** |
 
 - **Na neznámém kódu stroj sám napoprvé většinou neuspěje.** Po každém kole se
   rozšířil a na téže sadě pak zvládl většinu, jenže na ní se ladil: taková čísla
@@ -38,6 +39,89 @@ napsali agenti, kteří nástroj neznali, a nástroj se před ní zmrazil.
    správné příklady, ale věta v postupu říkala něco jiného než kód. Našla to
    samostatná čtečka, která hotový český text spočítá znovu. Od té doby se čte
    každý text.
+
+## Čtvrté kolo: vzorce píše AI, ověřuje je stroj
+
+Datum: 23. 12. 2026. Kritéria předem: `protokol-kriteria-predem-obraceny-stupen.md`.
+Dvanáct nových metod (U1–U6, V1–V6; 80–220 řádků, různé obory a styly, schválně
+s nenápadnými výjimkami) napsali dva agenti, kteří nástroj neznali. Nástroj se zmrazil
+dřív, než se metody otevřely. Vzorce ke každé metodě psal jiný agent v oddělené
+kopii; dostal jen zadání, které vypíše nástroj, a zdroják nástroje číst nesměl.
+
+### Výsledek se zmrazeným nástrojem
+
+| | metod z 12 |
+|---|---|
+| stupeň 1, stroj bez AI | **0** |
+| stupeň 2, text od AI sedí s programem | **12** |
+| z toho specifikace vydaná hned | 7 (U5, U6, V2–V6) |
+| z toho čeká jen na potvrzení větví | 5 (U1–U4, V1) |
+| špatně přijatý text | **0** |
+
+„Špatně přijatý“ se zjišťovalo nezávisle na nástroji: 700 až 5 000 náhodných vstupů
+z rozsahů, které napsal autor metody, a 20 až 26 jeho záludných vstupů. U všech dvanácti
+0 rozdílů.
+
+### Chyba nástroje, která se našla potom
+
+Zmrazený nástroj počítal mezi vyzkoušené i větve, které se spustily jen v kopii programu
+**s vloženou chybou**. U osmi metod proto zamlčel větve, do kterých se skutečný program
+při zkouškách nedostal. Po opravě vyjde na týchž textech:
+
+| | metod z 12 |
+|---|---|
+| text sedí s programem (tři sady vstupů, jedna nová) | 12 |
+| vydá se hned | **4** (U6, V3, V4, V6) |
+| čeká na vstup nebo potvrzení větví | **8** (dvě až čtyři větve) |
+
+Texty byly správně i tak, ale tohle číslo je to platné. Větve, na které se čeká, jsou
+hlavně pojistky (`null`, nenačtená data, „jiná hodnota výčtu“). Jedna z nich
+(V5, řádek 122) spustit jde, ale jen u zakázky za pár korun.
+
+### Zkouška nanečisto na čtyřech dřív odmítnutých metodách
+
+Q5, Q6, T3 a T6 stroj ve třetím kole odmítl. Agenti je zapsali za 3 až 7 minut, 4 až 7
+spuštění každý. T6 se vydala, ostatní čekají na jednu větev. Do úspěšnosti
+se nepočítají: na nich se nástroj ladil.
+
+### Kolik chyb v textu by prošlo
+
+Do ověřených textů se vkládalo po jedné chybě (jiné číslo, jiné znaménko, jiný směr
+zaokrouhlení, vynechaná podmínka) a zjišťovalo se, jestli ji ověření přijme. Kontrola původu
+čísel byla vypnutá, aby byla zkouška přísnější.
+
+- **T6:** z 60 chyb zůstaly po opravě hledání přijaté 4 a na žádné z nich výsledek nezávisí (například hranice
+  1. 7. 2013, na kterou se kvůli víkendu nedá trefit).
+- **V3:** nejméně 6 ze 40. Část na výsledku nic nemění, ale **část jsou skutečné chyby,
+  kterých si zkoušky nevšimly**: hranice daňového bonusu 50 Kč nebo směr zaokrouhlení
+  náhrady za svátek. Měření se zastavilo dřív, než doběhlo.
+
+Obě tahle místa V3 stojí v poznámkách v oddílu „Tohle zkontroluj očima“. Ten oddíl se tedy
+nesmí přeskočit: říká, kde by špatný text prošel. U osmi specifikací vydaných zmrazeným nástrojem (sedm a T6) má
+9 až 49 řádků, většinou neškodných.
+
+### Co agenti přiznali
+
+- **Přesnost čísel.** U V4 může starý kód kvůli 28 číslicím `decimal` zaokrouhlit
+  délku dolů místo nahoru a účtovat 1480 kg místo 3680 kg, a to na běžných rozměrech.
+  Specifikace počítá přesně, takže se tu od kódu liší. Nástroj to nehlásí jako
+  chybu, ale v poznámkách uvede počet, největší rozdíl a příklad.
+- **Obří čísla a zvláštní znaky** (ceny nad 10^20, znak s kódem 0 za číslem): text a program
+  se tam rozcházejí a stojí to v oddílu „Co se počítá“.
+- Některé texty jsou dlouhé a hůř čitelné, hlavně kde napodobují `decimal.Parse`,
+  `double` nebo přetečení.
+
+### Co to nedokazuje
+
+- Metody jsou smyšlené. Na skutečném firemním kódu se to nezkoušelo.
+- Že z těchto textů půjde napsat a dokázat Dafny, se nezkoušelo. Texty se složeným
+  textovým vstupem (deník, seznam obchodů) budou pro něj nejspíš těžké.
+- Agent potřeboval 2 až 40 spuštění a obvykle 7 až 25 minut; nejdelší asi 45, z toho část
+  stál na příliš dlouhém výpočtu.
+- Agenti i autoři metod jsou od téhož výrobce.
+
+Příklad (starý kód, text od AI, hotová specifikace a poznámky) je ve
+`strojova-extrakce/kolo4/`.
 
 ## Třetí kolo: každá větev a 12 nových metod
 

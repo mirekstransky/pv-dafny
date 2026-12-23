@@ -65,7 +65,7 @@ class TextyJakoDotnet(unittest.TestCase):
 
 class PrubehZkousek(unittest.TestCase):
     def test_strop_a_misto_chyby(self):
-        text = cteni.Text("### Postup\n\n```\nX = součet přes i = 1 … a z ( i )\n```\n")
+        text = cteni.Text("### Postup\n\n```\nS = součet přes i = 1 … a z ( i )\nX = S\n```\n")
         text.strop = 1000
         self.assertEqual(text.spocti("X", {"a": 10}), 55)
         with self.assertRaises(cteni.Dlouhe): text.spocti("X", {"a": 100_000})

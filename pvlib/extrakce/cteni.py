@@ -24,6 +24,10 @@ class Neprectu(Exception):
     """Čtečka větu nezná."""
 
 
+class Dlouhe(Neprectu):
+    """Výpočet podle textu trvá na tomhle vstupu moc dlouho."""
+
+
 class Odmitnout(Exception):
     """Podle textu se vstup odmítne (nebo výpočet skončí chybou)."""
 
@@ -563,7 +567,7 @@ class Pocitac:
         klic = (id(q), i)
         if klic not in m.kroky:
             self.spec.kroku += 1
-            if self.spec.kroku > KROKU: raise Neprectu("moc dlouhý výpočet")
+            if self.spec.kroku > KROKU: raise Dlouhe("moc dlouhý výpočet")
             m.kroky[klic] = Misto(q.telo or Blok(), m, {q.jmeno: i if q.pres is None else prvek})
         return m.kroky[klic]
 
@@ -771,6 +775,7 @@ class Pocitac:
 
     def h(self, e, m: Misto):
         self.spec.prace += 1
+        if self.spec.strop is not None and self.spec.prace > self.spec.strop: raise Dlouhe("moc dlouhý výpočet")
         d = e[0]
         if d == "konst":
             if self.spec.stopa is not None: self.spec.stopa.add(id(e))
@@ -988,6 +993,7 @@ class Text:
         self.neprectene: list[str] = []
         self.kroku = self.prace = 0
         self.vysledne: dict = {}
+        self.strop: int | None = None                 # kolik výrazů smí jeden výpočet vyhodnotit
         self.sledovat: Sledovani | None = None        # hledá se, jestli rozdíl způsobila jen přesnost čísel
         self.stopa: set | None = None                 # co se z textu při výpočtu použilo
         self.popisy: dict[int, str] = {}               # podmínka → její text
@@ -1101,8 +1107,8 @@ class Text:
 
             def sedi(p):
                 h = p.vstup[z]
-                if "krajní mezery se ignorují" in jak: h = h.strip()
-                return h in hodnoty or "na velikosti písmen nezáleží" in jak and h.upper() in [x.upper() for x in hodnoty]
+                if "krajní mezery se ignorují" in jak: h = h.strip(MEZERY)
+                return h in hodnoty or "na velikosti písmen nezáleží" in jak and _velikost(h, str.upper) in [_velikost(x, str.upper) for x in hodnoty]
             return sedi
         if c == "nesmí být prázdný text": return lambda p: p.vstup[z] != ""
         m = re.fullmatch(r"nesmí být `(.+)`", c)

@@ -115,7 +115,9 @@ internal sealed class Hledani
             case "bool": return Nahoda(2);
             case "text":
                 var slov = _slova[i];
-                return slov.Count == 0 ? 0 : Nahoda(slov.Count);
+                if (slov.Count == 0) return 0;
+                var ktere = Nahoda(3) == 0 ? (int)x[i] : Nahoda(slov.Count);
+                return Nahoda(2) == 0 && slov.Count < 20_000 && Bezpecne(slov[ktere]) is { } uprava ? Slovo(i, uprava) : ktere;
             case "datum":
                 // druhé datum bývá jen kousek od prvního
                 var drive = Enumerable.Range(0, i).Where(j => _obory[j].Druh == "datum").ToArray();
@@ -141,6 +143,47 @@ internal sealed class Hledani
         }
 
         return Vloz(i, o.Min + Zlomek() * (o.Max - o.Min));
+    }
+
+    private string? Bezpecne(string t)
+    {
+        try { return Uprav(t); } catch (OverflowException) { return null; }        // číslo přes rozsah typu decimal
+    }
+
+    private int Slovo(int i, string t)
+    {
+        var k = _slova[i].IndexOf(t);
+        if (k >= 0) return k;
+        _slova[i].Add(t);
+        return _slova[i].Count - 1;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Cislice = new(@"[0-9]+(?:[.,][0-9]+)?");
+    private static readonly char[] Oddelovace = [';', ',', '|', '\n'];
+
+    /// <summary>Text složený z částí („SVN:8;DOV:16“): změní v něm jedno číslo, nebo část vynechá či zopakuje.</summary>
+    private string? Uprav(string t)
+    {
+        var cisla = Cislice.Matches(t);
+        if (cisla.Count > 0 && Nahoda(4) > 0)
+        {
+            var c = cisla[Nahoda(cisla.Count)];
+            var puvodni = c.Value;
+            var mist = puvodni.IndexOfAny(['.', ',']) is >= 0 and var p ? puvodni.Length - p - 1 : 0;
+            if (!decimal.TryParse(puvodni.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var h) || mist > 6) return null;
+            var krok = (decimal)Math.Pow(10, -mist);
+            h = Nahoda(4) switch { 0 => h + krok, 1 => h - krok, 2 => h * (Nahoda(300) / 100m), _ => h + (Nahoda(41) - 20) * krok * (decimal)Math.Pow(10, Nahoda(3)) };
+            var nove = Math.Round(Math.Max(0, h), mist).ToString("F" + mist, CultureInfo.InvariantCulture);
+            if (puvodni.Contains(',')) nove = nove.Replace('.', ',');
+            return t[..c.Index] + nove.PadLeft(puvodni.StartsWith('0') ? puvodni.Length : 0, '0') + t[(c.Index + c.Length)..];
+        }
+
+        var oddelovac = Oddelovace.FirstOrDefault(t.Contains);
+        if (oddelovac == default || t.Length > 400) return null;
+        var casti = t.Split(oddelovac).ToList();
+        var k = Nahoda(casti.Count);
+        if (Nahoda(2) == 0) casti.RemoveAt(k); else casti.Insert(k, casti[Nahoda(casti.Count)]);
+        return string.Join(oddelovac, casti);
     }
 
     private bool Zkus(decimal[] x)
@@ -331,7 +374,8 @@ internal sealed class Hledani
     /// </summary>
     public void Dobij(int[] vztahVady, bool[] mimo, int pokusu)
     {
-        var konec = _kroku + _krokuNejvic / 2;
+        var konec = _kroku + _krokuNejvic / 4;
+        var zkouseno = new int[vztahVady.Length];
         var dosly = vztahVady.Select(_ => new List<decimal[]>()).ToArray();
         var hotova = new bool[vztahVady.Length];
         foreach (var (vstup, _, _) in Nalezene.ToArray())
@@ -347,17 +391,28 @@ internal sealed class Hledani
                 if (rovno) dosly[v].Insert(0, x); else if (dosly[v].Count < 60) dosly[v].Add(x);
             }
 
-            foreach (var v in tady) if (_kroku < konec) hotova[v] = Jinak(v, x, ma);
+            foreach (var v in tady)
+            {
+                // stačí pár desítek vstupů; zbytek rozpočtu patří cílenému hledání
+                var rovno = vztahVady[v] >= 0 && dosly[v][0] == x;
+                if (_kroku < konec && zkouseno[v] < (rovno ? 120 : 60)) { zkouseno[v]++; hotova[v] = Jinak(v, x, ma); }
+            }
         }
 
+        konec = _kroku + _krokuNejvic / 2;
         for (var v = 0; v < hotova.Length; v++)
         {
             if (hotova[v] || mimo[v] || dosly[v].Count == 0) continue;
             for (var k = 0; k < pokusu && _kroku < konec; k++)
             {
                 var x = (decimal[])dosly[v][Nahoda(Math.Min(dosly[v].Count, k < pokusu / 2 ? 5 : 60))].Clone();
-                for (var j = 0; j <= Nahoda(3); j++) { var i = Nahoda(_obory.Length); x[i] = Losuj(i, x); }
-                if (vztahVady[v] >= 0 && k % 2 == 0 && !Priblizuj(vztahVady[v], 0, x, 120)) continue;
+                for (var j = 0; j <= Nahoda(3); j++)
+                {
+                    var i = Nahoda(_obory.Length);
+                    x[i] = _obory[i].Druh is "cislo" or "datum" && Nahoda(3) == 0 ? Vloz(i, x[i] + (Nahoda(21) - 10) * _obory[i].Krok * (decimal)Math.Pow(10, Nahoda(5))) : Losuj(i, x);
+                }
+
+                if (vztahVady[v] >= 0 && k % 2 == 0 && !Priblizuj(vztahVady[v], 0, x, 250)) continue;
                 Zkus(x);
                 if (PvBeh.Dosazena[v] != PvBeh.Volani || !Jinak(v, x, _vysledek)) continue;
                 var t = Text(x);

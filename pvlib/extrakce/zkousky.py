@@ -130,10 +130,18 @@ class Zkousky:
         o["nespustene"] = [body[i] for i in self.body if o["vetve"][i] == "0"]
         return o
 
+    def nespustene(self, vstupy: list) -> list[dict]:
+        """Větve, které nespustil žádný z těchhle vstupů."""
+        vetve = self._vady(vstupy, 0, 0)["vetve"]
+        return [self.mapa["body"][i] for i in self.body if vetve[i] == "0"]
+
+    def _vady(self, vstupy, na_vadu, kroku) -> dict:
+        return self.most._dotaz({"co": "vady", "metody": self.metody, "vetvi": len(self.mapa["body"]), "vztahu": len(self.mapa["vztahy"]), "vad": len(self.mapa["vady"]),
+                                 "vztahVady": [v["vztah"] for v in self.mapa["vady"]], "vstupy": [list(x) for x in vstupy], "naVadu": na_vadu, "kroku": kroku, "krokuNaVolani": KROKU_VOLANI})
+
     def vady(self, vstupy: list, kroku: int = KROKU) -> list[dict]:
         """Pro každou vadu v použitých metodách: všiml by si jí některý ze vstupů? `nalez` = pořadí vstupu, -1 = ne."""
-        o = self.most._dotaz({"co": "vady", "metody": self.metody, "vetvi": len(self.mapa["body"]), "vztahu": len(self.mapa["vztahy"]), "vad": len(self.mapa["vady"]),
-                              "vztahVady": [v["vztah"] for v in self.mapa["vady"]], "vstupy": [list(x) for x in vstupy], "naVadu": NA_VADU, "kroku": kroku, "krokuNaVolani": KROKU_VOLANI})
+        o = self._vady(vstupy, NA_VADU, kroku)
         ven = []
         for v, h in zip(self.mapa["vady"], o["h"]):
             if v["metoda"] not in self.pouzite: continue

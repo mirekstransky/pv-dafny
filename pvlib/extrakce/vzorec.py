@@ -83,6 +83,7 @@ def zkus(program: overeni.Program, soubor: Path, vstupy: Path) -> int:
     if z.presnost.priklad:
         v, x, ma, h = z.presnost.priklad
         print(f"    například {v.jmeno}: {overeni._ukaz_vstup(program, x)}: program {overeni._ukaz(ma)}, text {overeni._ukaz([overeni.Fraction(y) for y in h])}")
+    if z.vynechanych: print(f"  {z.vynechanych} vstupů se vynechalo, výpočet podle textu u nich trvá moc dlouho.")
     if priznane: print(f"  O {len(priznane)} větvích z oddílu „Nedosažitelné větve“ rozhodne člověk.")
     nadpis("Text sedí s programem" + (", ale některé větve nikdo nevyzkoušel" if z.nespustene else ""))
     return 1 if z.nespustene else 0

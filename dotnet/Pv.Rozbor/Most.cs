@@ -193,13 +193,14 @@ internal sealed class Most
                 }
             }
 
+        var vetve = new string(PvBeh.Zasahy.Select(z => z ? '1' : '0').ToArray());        // ještě bez vad
         var ven = new JsonArray();
         long spotreba = 0;
         for (var v = 0; v < vad; v++)
         {
             // prvních pár, pak rovnoměrně přes všechny vstupy, které k místu došly
             var (uchazeci, nalez, zkouseno) = (dosly[v], -1, 0);
-            var skok = Math.Max(1, uchazeci.Count / nejvic);
+            var skok = Math.Max(1, uchazeci.Count / Math.Max(1, nejvic));
             foreach (var k in Enumerable.Range(0, Math.Min(150, uchazeci.Count)).Concat(Enumerable.Range(0, skok).SelectMany(od => Enumerable.Range(0, uchazeci.Count / skok).Select(q => od + q * skok))))
             {
                 if (nalez >= 0 || zkouseno >= nejvic || spotreba >= celkem) break;
@@ -218,7 +219,7 @@ internal sealed class Most
         }
 
         PvBeh.Mez = long.MaxValue;
-        return new JsonObject { ["h"] = ven, ["vztahy"] = new string(PvBeh.Videno.Select(z => z ? '1' : '0').ToArray()) };
+        return new JsonObject { ["h"] = ven, ["vetve"] = vetve, ["vztahy"] = new string(PvBeh.Videno.Select(z => z ? '1' : '0').ToArray()) };
     }
 
     private static bool JeDatum(Type t) => t == typeof(DateTime) || t == typeof(DateOnly);

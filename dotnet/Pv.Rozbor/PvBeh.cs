@@ -26,12 +26,14 @@ public static class PvBeh
 
     public static void Zacni() { Volani++; Kroku = 0; Nove = false; }
 
+    // co se stane v programu se zapnutou vadou, se jako vyzkoušené nepočítá
+
     // -- větve ----------------------------------------------------------------------------
 
     public static bool Z(int n)
     {
         if (++Kroku > Mez) throw new InvalidOperationException("PvBeh: moc kroků");
-        if (!Zasahy[n]) { Zasahy[n] = true; Nove = true; }
+        if (Vada < 0 && !Zasahy[n]) { Zasahy[n] = true; Nove = true; }
         VKdy[n] = Volani;
         return true;
     }
@@ -57,7 +59,7 @@ public static class PvBeh
 
     private static int Rozdil(int n, double d, int znak)
     {
-        if (!Videno[3 * n + 1 + znak]) { Videno[3 * n + 1 + znak] = true; Nove = true; }
+        if (Vada < 0 && !Videno[3 * n + 1 + znak]) { Videno[3 * n + 1 + znak] = true; Nove = true; }
         if (RKdy[n] != Volani) { RKdy[n] = Volani; Nejmin[n] = Nejvic[n] = Nejbliz[n] = d; return znak; }
         if (d < Nejmin[n]) Nejmin[n] = d;
         if (d > Nejvic[n]) Nejvic[n] = d;

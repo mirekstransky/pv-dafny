@@ -142,6 +142,9 @@ internal sealed class Zkousky(int projekt, string koren, JsonArray body, JsonArr
         else if (n.IsKind(SyntaxKind.CoalesceExpression) && n.Right is not ThrowExpressionSyntax && Model.GetTypeInfo(n.Right).Type is { IsAnonymousType: false } && n.Right is not LambdaExpressionSyntax)
             return n.WithLeft((ExpressionSyntax)Visit(n.Left)!).WithRight((ExpressionSyntax)Volej("R", Cislo(Bod(n, $"{Kratce(n.Left)} chybí, bere se náhrada")), Argument((ExpressionSyntax)Visit(n.Right)!)));
 
+        else if (n.IsKind(SyntaxKind.CoalesceExpression) && n.Right is ThrowExpressionSyntax { Expression: ObjectCreationExpressionSyntax { Type: var hlida } } && hlida.ToString().EndsWith("ArgumentNullException")
+                 && Model.GetSymbolInfo(n.Left).Symbol is IParameterSymbol)
+            return base.VisitBinaryExpression(n);            // „parametr ?? throw new ArgumentNullException“ je jen pojistka proti chybě v kódu
         else if (n.IsKind(SyntaxKind.CoalesceExpression) && n.Right is ThrowExpressionSyntax t)
             return n.WithLeft((ExpressionSyntax)Visit(n.Left)!).WithRight(Vyhod(t, Bod(n, $"{Kratce(n.Left)} chybí, výpočet skončí")));
 

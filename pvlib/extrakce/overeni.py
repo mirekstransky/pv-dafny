@@ -26,6 +26,7 @@ from .vypocet import BezVelikosti, DataChyba
 
 SEMINKO, PREVZETI = 1, 90001              # první vidí AI, druhé až při převzetí
 PRACE = 10_000_000                        # kolik výrazů smí čtečka při porovnání vyhodnotit
+PRACE_VSTUPU = 100_000                    # delší výpočet podle textu se vynechá a v poznámkách se to řekne
 NEJMENE = 300                             # tolik vstupů se porovná vždycky
 OTOCENI = 80                              # kolik kombinací se zkusí při hledání, jestli rozdíl způsobila jen přesnost
 NEUMIM = re.compile(r"\s*Neumím:\s*(.+)", re.S)
@@ -288,7 +289,7 @@ class Zprava:
         self.vyzkousene: list = []                          # (vstup, {výpočet: hodnoty nebo None}, sedí přesně?)
         self.presnost: Presnost | None = None
         self.data: dict[str, str] = {}
-        self.zadanych = 0
+        self.zadanych = self.vynechanych = 0
 
 
 def over(program: Program, md: str, zadane=None, seminko: int = SEMINKO, vady: bool = True) -> Zprava:
@@ -327,7 +328,8 @@ def over(program: Program, md: str, zadane=None, seminko: int = SEMINKO, vady: b
     presnost = z.presnost = Presnost(program)
     stopy: dict = {}
     text.prace = 0
-    rozdily, presne, zkouseno = [], {}, len(poradi)
+    strop = _strop(program, text, platne)
+    rozdily, presne, zkouseno, vynechane = [], {}, len(poradi), []
     for i, x in enumerate(poradi):
         if i >= max(NEJMENE, len(nove) + len(zadane)) and text.prace > PRACE:
             zkouseno = i
@@ -338,12 +340,15 @@ def over(program: Program, md: str, zadane=None, seminko: int = SEMINKO, vady: b
         vstup, sedi = _vstup(program, x), True
         for v in program.vypocty:
             ma = ma_byt[v.jmeno][i]
-            text.stopa = set()
+            text.stopa, text.strop = set(), text.prace + strop
             try: vyslo = _z_textu(text, v, vstup)
+            except cteni.Dlouhe:
+                vynechane.append(x)
+                break
             except cteni.Neprectu as e:
                 z.chyby.append(f"`{v.jmeno}` nejde podle textu spočítat ({e}) pro vstup {_ukaz_vstup(program, x)}")
                 return z
-            finally: stopa, text.stopa = text.stopa, None
+            finally: stopa, text.stopa, text.strop = text.stopa, None, None
             for s in stopa:
                 if len(k := stopy.setdefault(s, [])) < 40: k.append((v, x))
             if _shoda(ma, vyslo): continue
@@ -357,23 +362,41 @@ def over(program: Program, md: str, zadane=None, seminko: int = SEMINKO, vady: b
                 if ma and vyslo:
                     r = max((abs(a - Fraction(b)) for a, b in zip(ma, vyslo)), default=Fraction(0))
                     if r > presnost.nejvic: presnost.nejvic, presnost.priklad = r, (v, x, ma, vyslo)
+        if vynechane and vynechane[-1] is x: continue
         presne[i] = sedi
         if len(rozdily) >= 30: break
     if rozdily:
         z.chyby.append(_popis_rozdilu(program, rozdily, i + 1))
         return z
-    vzorek = [(v, _vstup(program, x), ma_byt[v.jmeno][i]) for i, x in enumerate(poradi[:zkouseno]) if presne[i] for v in program.vypocty]
+    vzorek = [(v, _vstup(program, x), ma_byt[v.jmeno][i]) for i, x in enumerate(poradi[:zkouseno]) if presne.get(i) for v in program.vypocty]
     if presnost.proti:
         for v in program.vypocty: presnost.over_hrany(text, v, [(x, ma) for w, x, ma in vzorek[:1500] if w is v])
     for druh, pravidlo in presnost.pochybne():
         z.chyby.append(f"{druh} („{_slovy(pravidlo)}“): u hodnot přesně na hraně vychází programu opačný výsledek; zkontroluj směr zaokrouhlení nebo znaménko")
-    z.vyzkousene = [(x, {v.jmeno: ma_byt[v.jmeno][i] for v in program.vypocty}, presne[i]) for i, x in enumerate(poradi[:zkouseno])]
-    z.zkouseno = {v.jmeno: (zkouseno, sum(h is not None for h in ma_byt[v.jmeno][:zkouseno])) for v in program.vypocty}
+    z.vyzkousene = [(x, {v.jmeno: ma_byt[v.jmeno][i] for v in program.vypocty}, presne[i]) for i, x in enumerate(poradi[:zkouseno]) if i in presne]
+    z.zkouseno = {v.jmeno: (len(presne), sum(ma_byt[v.jmeno][i] is not None for i in presne)) for v in program.vypocty}
+    z.vynechanych = len(vynechane)
+    z.nespustene = program.zkousky.nespustene([x for x, _, _ in z.vyzkousene])       # počítá se jen to, co se opravdu porovnalo
+    if vynechane and len(vynechane) * 5 > len(presne): z.chyby.append(f"výpočet podle textu trval u {len(vynechane)} vstupů moc dlouho (například {_ukaz_vstup(program, vynechane[0])}); zapiš vzorec úsporněji")
     if z.chyby: return z
     _co_text_neukazal(program, text, stopy, z)
     if vady:
         z.vady = program.zkousky.vady([x for x, _, _ in z.vyzkousene])
     return z
+
+
+def _strop(program, text, platne) -> int:
+    """Kolik výrazů smí výpočet na jednom vstupu vyhodnotit: dvacetkrát víc než obvyklý vstup, aby zkoušky nezdržel třeba rok 9999."""
+    obvykle = []
+    for x in platne[:20]:
+        for v in program.vypocty:
+            text.prace, text.strop = 0, 20 * PRACE_VSTUPU
+            try: _z_textu(text, v, _vstup(program, x))
+            except cteni.Neprectu: pass
+            finally: text.strop = None
+            obvykle.append(text.prace)
+    text.prace = 0
+    return max(PRACE_VSTUPU, 20 * sorted(obvykle)[len(obvykle) // 2] if obvykle else 0)
 
 
 def _slovy(p) -> str: return next((k for k, s in cteni.SMERY.items() if s == p), p)
@@ -509,6 +532,7 @@ def poznamky(program: Program, zpravy: list[Zprava], md: str, potvrzene: list[di
         t.append(f"- `{v.jmeno}`: {z.zkouseno[v.jmeno][0]} vstupů ({z.zkouseno[v.jmeno][1]} platných), které AI při psaní mohla vidět, a {sum(y.zkouseno[v.jmeno][0] for y in zpravy[1:])} "
                  "nových při převzetí; všude vyšlo totéž co v programu.")
     if z.zadanych: t.append(f"- Z toho {z.zadanych} vstupů zadala AI nebo člověk (`extrakce/{program.jmeno}-vstupy.csv`).")
+    if n := sum(y.vynechanych for y in zpravy): t.append(f"- {n} vstupů se neporovnalo: výpočet podle textu u nich trval moc dlouho (nejspíš nesmyslný rok nebo doba).")
     nejvic = max((y.presnost for y in zpravy), key=lambda p: p.nejvic)
     if n := sum(y.presnost.pocet for y in zpravy):
         t.append(f"- U {n} vstupů se výsledek liší jen kvůli konečné přesnosti čísel ve starém programu (nejvíc o {zapis.cislo(nejvic.nejvic)}): hodnota ležela přesně na hraně "

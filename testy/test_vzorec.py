@@ -53,6 +53,25 @@ class Presnost(unittest.TestCase):
         self.assertEqual(self.spocti("celá část(a)", D("2.9999999999999999999999"), (0,))[0], 3)
 
 
+class TextyJakoDotnet(unittest.TestCase):
+    """Velká písmena a mezery jako v .NET, ne jako v Pythonu."""
+
+    def test_texty(self):
+        fce = cteni.Pocitac.fce
+        self.assertEqual([fce("velka", [t]) for t in ("fix", "ﬁx", "ß", "žluť", "ı")], ["FIX", "ﬁX", "ß", "ŽLUŤ", "ı"])
+        self.assertEqual(fce("orez", ["\x1f a \u00a0"]), "\x1f a")
+        self.assertEqual([fce("jeCeleCislo", [t]) for t in (" 12 ", "\u00a012", "+5", "4000000000")], [True, False, True, False])
+
+
+class PrubehZkousek(unittest.TestCase):
+    def test_strop_a_misto_chyby(self):
+        text = cteni.Text("### Postup\n\n```\nX = součet přes i = 1 … a z ( i )\n```\n")
+        text.strop = 1000
+        self.assertEqual(text.spocti("X", {"a": 10}), 55)
+        with self.assertRaises(cteni.Dlouhe): text.spocti("X", {"a": 100_000})
+        self.assertIn("(zastavila se u „b", cteni.Text("### Postup\n\n```\nX = 1 + kdyby b\n```\n").neprectene[0])
+
+
 class VzorecOdAI(unittest.TestCase):
     setUp, pv = PrikazyCestyB.setUp, PrikazyCestyB.pv
 

@@ -24,7 +24,7 @@ narazí, a o tom, jestli to udělala správně, zase rozhoduje stroj.
 | stupeň | kdy | co dělá AI | kdo ručí za výsledek | opakovatelnost |
 |---|---|---|---|---|
 | 1. `rozeber` | vždycky jako první | nic | stroj: model se porovná se starým kódem | znak po znaku stejný výstup |
-| 2. `rozeber --ai` | stroj některému místu nerozumí, nebo nenašel vstup pro některou větev | zapíše jednodušeji **jen to místo**, nebo navrhne **jen vstupy** | stroj: porovnává se s **původním** kódem | přepis i vstupy se uloží do repozitáře, další běhy už AI nepotřebují a dají totéž |
+| 2. `rozeber --ai` | stroj některému místu nerozumí | **napíše vzorce česky** větami, které stroj umí přečíst; když chybí jen vstup pro některou větev, navrhne **jen vstupy** | stroj: text přečte, spočítá a porovná s **původním** programem | text i vstupy se uloží do repozitáře, další běhy už AI nepotřebují a dají totéž |
 | 3. `extrahuj` | nepomohlo ani 2 | napíše celou specifikaci | až rozdílový test po zpracování | pokaždé trochu jiná |
 
 Vedle toho `--popis`: AI pojmenuje, co stroj z kódu vědět nemůže (název
@@ -116,23 +116,55 @@ Když větev chybí, jsou tři cesty:
 
 Potvrzení, které přestalo být potřeba, nástroj ohlásí.
 
-### Stupeň 2: přepis jednoho místa
+Než se ptá člověka nebo AI, zkusí stroj vstup najít přímo na původním programu:
+v jeho kopii měří, jak daleko od sebe byly obě strany každého porovnání, a mění
+vstupy tak, aby se potkaly. Co najde, připíše do `…-vstupy.csv`.
 
-1. Stroj skončí na řádku, kterému nerozumí, třeba `OrderByDescending`.
-2. AI dostane oddělenou kopii repozitáře a v ní kopii starého kódu i adaptéru ve složce
-   `extrakce/NN-nazev-prepis/`. Smí měnit jen ji. Místo zapíše jednodušeji,
-   třeba smyčkou, a sama si zkouší, jestli už stroj rozumí
-   (`rozeber … --zkus`).
-3. Nástroj převezme jen změněné soubory z téhle složky. Když AI změnila cokoli
-   jiného, třeba skutečný adaptér, nepřevezme nic. Jména a parametry veřejných
-   metod adaptéru musí zůstat.
-4. Stroj začne od začátku: model sestaví z přepisu, ale porovná ho
-   s **původním** přeloženým programem. Přepis, který něco změnil, neprojde.
-5. Číslo, které v původním souboru není, stroj v přepisu odmítne.
-6. Do poznámek se vypíše, co se přepsalo, jako rozdíl řádek po řádku.
+### Stupeň 2: vzorce píše AI, ověřuje je stroj
 
-AI tedy nic netvrdí a nic neschvaluje. Její chyba skončí stejně jako chyba
-výkladu: rozdíl proti starému kódu a nic se nezapíše.
+Dřív měl stroj kódu rozumět vždycky a AI mu ho směla jen zjednodušit. Na
+neznámém kódu na tom ale většina metod skončila. Proto se úlohy otočily:
+**stroj kódu rozumět nemusí, stačí, že umí přečíst text a spustit program.**
+
+1. Stroj skončí na místě, kterému nerozumí.
+2. AI dostane oddělenou kopii repozitáře a napíše `extrakce/NN-nazev-vzorec.md`.
+   Smí použít jen věty z `docs/jazyk-specifikace.md`. Sama si zkouší, jestli text
+   sedí (`rozeber … --zkus-vzorec`).
+3. Nástroj převezme jen tenhle soubor a soubor se vstupy. Když AI změnila cokoli
+   jiného, nepřevezme nic.
+4. Text přečte samostatná čtečka (`cteni.py`) a jeho výsledky se porovnají
+   s původním přeloženým programem. Vstupy hledá stroj na programu samotném
+   (`zkousky.py`): náhodné, na obou stranách každého porovnání, přesně na
+   hranici a těsně vedle ní.
+5. Při převzetí se zkouší znovu na vstupech, **které AI neviděla**. Když text
+   neprojde, dostane AI příklad a smí opravovat dvakrát.
+6. Specifikaci s kontrolními příklady složí stroj; výsledky v příkladech spočítal
+   původní program.
+
+Text se odmítne, když:
+
+- vyjde z něj cokoli jiného než z programu a nejde to vysvětlit konečnou přesností čísel,
+- je v něm číslo nebo text, který v kódu není a AI to nepřiznala,
+- některou jeho část (větev, řádek tabulky) žádný vstup nepoužil,
+- místo výpočtu odkazuje na metodu programu, která počítá,
+- některá větev programu se nespustila a člověk ji nepotvrdil.
+
+AI smí odpovědět „Neumím“. Větev, do které se podle ní nedá dojít, zapíše do
+zvláštního oddílu; rozhodne o ní člověk v `…-vetve.toml`.
+
+**Vložené chyby.** Do kopie programu se po jedné vkládají drobné chyby (jiná
+hranice, jiné číslo, opačný znak, vynechaná podmínka, jiné zaokrouhlení) a zjišťuje
+se, jestli by si jich zkoušky všimly. Kterých ne, to vypíšou poznámky v oddílu
+**Tohle zkontroluj očima**. Buď na nich opravdu nezáleží, nebo se k nim nenašel
+vstup; to rozhodne člověk.
+
+**Přesnost čísel.** Specifikace počítá přesně, starý kód na 28 číslic (`decimal`)
+nebo 16 (`double`). Leží-li hodnota přesně na hraně zaokrouhlení, může starý kód
+skočit na druhou stranu a rozdíl nemusí být jen haléř. Takové případy nástroj
+spočítá zvlášť a v poznámkách ukáže počet, největší rozdíl a příklad.
+
+Starší cesta, ve které AI nesrozumitelné místo jen přepíše jednodušším C#, zůstala
+pod přepínačem `--ai-prepis`.
 
 ## 4. Proč to vyjde pokaždé stejně
 
@@ -211,7 +243,9 @@ python pv.py rozeber stare/TarifAdapter --jako 11-nazev \
 ```
 
 - `stare/TarifAdapter` je krátký projekt, který zavolá starou metodu
-  s jednotlivými vstupy a nic nepočítá. Stejný adaptér pak použije `rozdil`.
+  s jednotlivými vstupy a nic nepočítá. Napíše ho stroj podle hlavičky metody:
+  `python pv.py adapter stare/Provize --metoda Kalkulace.Spocti`. Když metoda chce data
+  ze souboru nebo objekt, který z hlavičky nepozná, řekne, co doplnit ručně. Stejný adaptér pak použije `rozdil`.
 - `--vypocet JmenoVeSpecifikaci=MetodaAdapteru`; řada po letech, která začíná
   rokem 1, končí `@1`.
 - Adaptér smí brát `int`, `decimal`, `string`, `bool`, `DateTime`, `DateOnly`
@@ -219,7 +253,7 @@ python pv.py rozeber stare/TarifAdapter --jako 11-nazev \
 - `--kultura cs-CZ` (výchozí), `en-US` nebo `neutralni`: s jakým jazykovým
   nastavením kód běží v provozu. Záleží na tom třeba u čtení „1,25“. Pro
   `rozdil` se totéž píše do `rozdil/<Jednotka>.toml` (klíč `kultura`).
-- `--ai` dovolí stupeň 2 (přepis místa a hledání vstupů), `--popis` doplnění názvů, `--zkus` jen vyzkouší
+- `--ai` dovolí stupeň 2 (vzorce nebo vstupy od AI), `--popis` doplnění názvů, `--zkus` jen vyzkouší
   a nic nezapíše, `--kontrola` porovná uloženou specifikaci s kódem.
 
 Dál je postup stejný jako po extrakci od AI: přečíst poznámky, `zpracuj`,

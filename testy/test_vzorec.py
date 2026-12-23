@@ -65,16 +65,16 @@ class VzorecOdAI(unittest.TestCase):
                              ("vzorec-navic", "větev z 3 se nikdy nepoužila"), ("vzorec-vypocet", "v kódu není"),
                              ("vzorec-neumi", "že to neumí: rekurzi"), ("vzorec-zasah", "změnila i: testy/strojova/Trideni/Bonus.cs")):
             with self.subTest(rezim):
-                navrat, vystup = self.rozeber(rezim, "--ai-vzorec")
+                navrat, vystup = self.rozeber(rezim, "--ai")
                 self.assertNotEqual(navrat, 0, vystup)
                 self.assertIn(duvod, vystup)
                 self.assertFalse(spec.exists() or vzorec.exists())
         with self.subTest("po opravě projde"):
-            navrat, vystup = self.rozeber("vzorec-opravi", "--ai-vzorec")
+            navrat, vystup = self.rozeber("vzorec-opravi", "--ai")
             self.assertEqual(navrat, 0, vystup)
             self.assertIn("1. oprava", vystup)
             self.assertIn("vzorce zapsala AI", spec.read_text(encoding="utf-8"))
-            self.assertRegex(spec.read_text(encoding="utf-8"), r"\| (10|50|100) 000 \|")  # příklad přesně na hranici pásma
+            self.assertRegex(spec.read_text(encoding="utf-8"), r"\| (10|50|100) 000(,00)? \|")  # příklad přesně na hranici pásma
             self.assertRegex(pozn.read_text(encoding="utf-8"), r"spustilo se (\d+) z \1 větví")
         with self.subTest("další běhy už AI nepotřebují a dají totéž"):
             navrat, vystup = self.rozeber("pad", "--kontrola")

@@ -80,9 +80,9 @@ def zkus(program: overeni.Program, soubor: Path, vstupy: Path) -> int:
         nadpis("Text ještě nesedí")
         return 1
     for jm, (n, p) in z.zkouseno.items(): print(f"  {jm}: {n} vstupů ({p} platných), 0 rozdílů" + (f", {z.presnost.pocet} vysvětlila přesnost čísel" if z.presnost.pocet else ""))
-        if z.presnost.priklad:
-            v, x, ma, h = z.presnost.priklad
-            print(f"    například {v.jmeno}: {overeni._ukaz_vstup(program, x)}: program {overeni._ukaz(ma)}, text {overeni._ukaz([overeni.Fraction(y) for y in h])}")
+    if z.presnost.priklad:
+        v, x, ma, h = z.presnost.priklad
+        print(f"    například {v.jmeno}: {overeni._ukaz_vstup(program, x)}: program {overeni._ukaz(ma)}, text {overeni._ukaz([overeni.Fraction(y) for y in h])}")
     if priznane: print(f"  O {len(priznane)} větvích z oddílu „Nedosažitelné větve“ rozhodne člověk.")
     nadpis("Text sedí s programem" + (", ale některé větve nikdo nevyzkoušel" if z.nespustene else ""))
     return 1 if z.nespustene else 0

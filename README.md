@@ -146,7 +146,8 @@ python pv.py over                  ověří celý řetězec (asi 40 vteřin)
 python pv.py stav                  co je zpracované, schválené a co čeká
 python pv.py zpracuj …             cesta A: AI udělá ze specifikace dokázaný kód
 python pv.py rozeber …             cesta B: stroj sestaví specifikaci ze starého kódu
-python pv.py rozeber … --ai        cesta B: totéž, AI smí přepsat místo, kterému stroj nerozumí
+python pv.py rozeber … --ai        cesta B: když stroj kódu nerozumí, napíše vzorce AI a stroj je ověří
+python pv.py adapter …             cesta B: stroj napíše adaptér ke staré metodě podle její hlavičky
 python pv.py extrahuj …            cesta B: celou specifikaci napíše AI (poslední možnost)
 python pv.py diagnostikuj …        cesta B: AI najde příčinu tiketu
 python pv.py zapracuj …            cesta B: AI zapracuje schválenou změnu
@@ -247,9 +248,11 @@ si z ní jen to, co ke kroku patří. Žádný agent neschvaluje vlastní práci
    **AI jen když stroj nestačí.** Když stroj některému místu nerozumí, nic
    nezapíše a řekne řádek. Pak jsou dvě možnosti, v tomhle pořadí:
 
-   - `rozeber … --ai`: AI zapíše jednodušeji jen to místo a stroj výsledek
-     ověří proti původnímu kódu. Přepis se uloží do
-     `extrakce/11-nazev-prepis/`, takže další běhy AI nepotřebují.
+   - `rozeber … --ai`: vzorce napíše AI česky, větami, které stroj umí přečíst
+     (`docs/jazyk-specifikace.md`). Stroj je spočítá a porovná s původním programem na
+     tisících vstupů, i na těch, které AI neviděla. Text se uloží do
+     `extrakce/11-nazev-vzorec.md`, takže další běhy AI nepotřebují. V poznámkách
+     pak přečti oddíl „Tohle zkontroluj očima“.
    - `extrahuj`: celou specifikaci napíše AI. Trvá to déle a dva běhy dají
      pokaždé jiný text.
 
@@ -717,7 +720,8 @@ ukazky-selhani/       chybná implementace, chybná specifikace
 nastroje/             vznik tabulky, nezávislé kontrolní výpočty, mutační test, měření výkonu
 docs/produkcni-varianta.md   návrh produkční varianty a její záruky
 docs/opravy-ze-stavajiciho-kodu.md   opravy stávajících metod přes specifikaci
-docs/strojova-extrakce.md    specifikace ze starého kódu bez AI (nebo s AI jen na zaseknuté místo)
+docs/strojova-extrakce.md    specifikace ze starého kódu: stroj sám, nebo AI píše a stroj ověřuje
+docs/jazyk-specifikace.md    věty, kterým ve vzorcích rozumí stroj
 docs/extrakce-specifikace.md, docs/oprava-chyby.md   pravidla pro extrakci a diagnózu
 docs/sablona-specifikace.md  jak má specifikace vypadat
 docs/testy/           kritéria sepsaná předem, výsledky a podklady testů

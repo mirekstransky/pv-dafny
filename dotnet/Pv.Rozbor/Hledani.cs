@@ -24,6 +24,8 @@ internal sealed class Hledani
     private readonly decimal[]?[] _prvni;               // větev → první vstup, který ji spustil
     private readonly List<string>[] _slova;             // obor textu → číslo hodnoty
     public List<(string[] Vstup, bool Nove, bool Platny)> Nalezene { get; } = [];
+    /// <summary>Větev → první vstup, který ji spustil.</summary>
+    public Dictionary<int, string[]> Spustil { get; } = [];
     private readonly HashSet<string> _videne = [];
 
     public Hledani(JsonArray obory, Func<string[], (string, bool)> spust, int seminko, long kroku, long krokuNaVolani)
@@ -152,7 +154,7 @@ internal sealed class Hledani
         if ((PvBeh.Nove || _vzdy || _volani <= _losovanych) && PvBeh.Kroku <= _krokuNaVolani) { if (_videne.Add(string.Join("\u0001", t))) Nalezene.Add((t, PvBeh.Nove || _vzdy, platny)); }
         if (PvBeh.Nove)
             for (var b = 0; b < _prvni.Length; b++)
-                if (_prvni[b] is null && PvBeh.VKdy[b] == PvBeh.Volani) _prvni[b] = (decimal[])x.Clone();
+                if (_prvni[b] is null && PvBeh.VKdy[b] == PvBeh.Volani) (_prvni[b], Spustil[b]) = ((decimal[])x.Clone(), t);
         for (var n = 0; n < PvBeh.RKdy.Length; n++)
         {
             if (PvBeh.RKdy[n] != PvBeh.Volani) continue;

@@ -217,7 +217,9 @@ def _vstup(program: Program, x: list[str]) -> dict:
 def _z_textu(text: cteni.Text, v, vstup: dict):
     text.kroku = 0
     try: h = text.spocti(v.jmeno, vstup, None, v.prvni_rok)
-    except cteni.Odmitnout: return None
+    except cteni.Odmitnout as e:
+        text.duvod = str(e)
+        return None
     except RecursionError: raise cteni.Neprectu("výpočet podle textu se nezastaví") from None
     return h if isinstance(h, list) else [h]
 
@@ -330,6 +332,9 @@ def over(program: Program, md: str, zadane=None, seminko: int = SEMINKO, vady: b
         if i >= max(NEJMENE, len(nove) + len(zadane)) and text.prace > PRACE:
             zkouseno = i
             break
+        if text.prace > 6 * PRACE:
+            z.chyby.append(f"počítání podle textu trvá moc dlouho: porovnalo se jen {i} vstupů. Vynech vstupy s extrémně dlouhým výpočtem, nebo vzorec zapiš úsporněji")
+            return z
         vstup, sedi = _vstup(program, x), True
         for v in program.vypocty:
             ma = ma_byt[v.jmeno][i]
@@ -344,7 +349,9 @@ def over(program: Program, md: str, zadane=None, seminko: int = SEMINKO, vady: b
             if _shoda(ma, vyslo): continue
             sedi = False
             otocena = presnost.projdi(text, v, vstup, ma)
-            if otocena is None: rozdily.append((v, x, ma, vyslo))
+            if otocena is None:
+                if vyslo is None: _z_textu(text, v, vstup)
+                rozdily.append((v, x, ma, vyslo, "" if vyslo is not None else f" ({text.duvod})"))
             else:
                 presnost.zapis(otocena)
                 if ma and vyslo:
@@ -378,16 +385,16 @@ def _ukaz_vstup(program, x) -> str: return ", ".join(f"{n} = {h or '(prázdný t
 def _popis_rozdilu(program, rozdily, zkouseno) -> str:
     """Pár co nejjednodušších příkladů, kde text říká něco jiného než program."""
     ven, videne = [f"text dává jiný výsledek než program ({len(rozdily)}× na prvních {zkouseno} vstupech). Příklady:"], set()
-    for v, x, ma, vyslo in sorted(rozdily, key=lambda r: (r[2] is None or r[3] is None, len(" ".join(r[1])))):
+    for v, x, ma, vyslo, duvod in sorted(rozdily, key=lambda r: (r[2] is None or r[3] is None, len(" ".join(r[1])))):
         klic = v.jmeno, ma is None, vyslo is None
-        if klic in videne and len(videne) > 1 or len(ven) > 6: continue
-        videne.add(klic)
+        if klic in videne and len(videne) > 1 or tuple(x) in videne or len(ven) > 6: continue
+        videne |= {klic, tuple(x)}
         ukaz = lambda h: _ukaz([Fraction(y) for y in h]) if h is not None and all(map(cteni._ciselne, h)) else _ukaz(None) if h is None else repr(h)[:80]
         kde = ""
         if ma and vyslo and len(ma) > 1:
             i = next((i for i, (a, b) in enumerate(zip(ma, vyslo)) if not _shoda([a], [b])), min(len(ma), len(vyslo)))
             kde = f" (první rozdíl na pozici {i}: program {_ukaz(ma[i:i + 1])}, text {_ukaz([Fraction(y) for y in vyslo[i:i + 1]])}; hodnot {len(ma)} a {len(vyslo)})"
-        ven.append(f"    {v.jmeno}: {_ukaz_vstup(program, x)}\n      program: {ukaz(ma)}\n      text:    {ukaz(vyslo)}{kde}")
+        ven.append(f"    {v.jmeno}: {_ukaz_vstup(program, x)}\n      program: {ukaz(ma)}\n      text:    {ukaz(vyslo)}{duvod}{kde}")
     return "\n".join(ven)
 
 
@@ -459,7 +466,7 @@ def specifikace(program: Program, md: str, z: Zprava, priklady: dict) -> str:
     t = [f"# {program.jmeno[:2]} – {program.vypocty[0].jmeno}", "", f"Autor: vzorce zapsala AI z kódu {autor}; stroj je ověřil proti původnímu programu", "Stav: čeká na zpracování", "",
          "Specifikace popisuje, co stávající kód dělá, ne co by dělat měl. Vzorce a rozsahy napsala AI,", "příklady spočítal původní program. Jak se to ověřilo a co ověřit nešlo, je v",
          f"`extrakce/{program.jmeno}-poznamky.md`.", "", "## Co se počítá", ""]
-    if uvod := _oddil(md, "## Co se počítá"): t += [uvod.strip(), ""]
+    if uvod := re.split(r"^### ", _oddil(md, "## Co se počítá"), maxsplit=1, flags=re.M)[0].strip(): t += [uvod.strip(), ""]
     t += ["Výpočty: " + ", ".join(f"`{v.jmeno}`" for v in program.vypocty) + ".", "", "## Vzorec", "",
           "Značky jsou jména z kódu. Prázdný součet je 0, prázdný součin 1. Řady se indexují od nuly.", "„Celá část“ znamená useknutí směrem k nule.", ""]
     for n in ODDILY[2:7]:

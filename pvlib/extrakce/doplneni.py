@@ -45,6 +45,17 @@ def nacti_vstupy(cesta: Path) -> tuple[str, list[str], list[tuple[int, list[str]
 def hlavicka_vstupu(vstupy: list[tuple[str, str]]) -> str: return ";".join(n for n, _ in vstupy) + "\n"
 
 
+def pridej_vstupy(cesta: Path, vstupy: list[tuple[str, str]], nove: list[list[str]]):
+    """Připíše vstupy, které našel stroj."""
+    jmena = [n for n, _ in vstupy]
+    if cesta.is_file() and nacti_vstupy(cesta)[1] != jmena: return              # člověk má sloupce jinak; jeho soubor se nepředělává
+    text = cesta.read_text(encoding="utf-8-sig").rstrip("\n") + "\n" if cesta.is_file() else hlavicka_vstupu(vstupy)
+    cesta.parent.mkdir(parents=True, exist_ok=True)
+    bunka = lambda h, t: {"true": "ano", "false": "ne"}[h] if t == "bool" else h if t == "string" else h.replace(".", ",")
+    radky = [";".join(bunka(h, t) if not re.search(r'[;"\r\n#]', h) else '"' + h.replace('"', '""') + '"' for h, (_, t) in zip(x, vstupy)) for x in nove]
+    cesta.write_text(text + "# našel stroj přímo na původním programu\n" + "\n".join(radky) + "\n", encoding="utf-8", newline="\n")
+
+
 def na_vstupy(nactene, vstupy: list[tuple[str, str]]) -> list[list[str]]:
     """Řádky souboru v pořadí a zápisu, ve kterém je bere starý kód."""
     if nactene is None: return []

@@ -98,12 +98,12 @@ class StrojAPakAi(unittest.TestCase):
         for rezim, duvod in (("prepis-spatny", "nechová stejně jako původní"), ("prepis-zasah", "změnila i: testy/strojova/TrideniAdapter/Adapter.cs"),
                              ("nic", "nic nezměnila"), ("pad", "návratovým kódem 3")):
             with self.subTest(rezim):
-                navrat, vystup = self.rozeber(rezim, "--ai")
+                navrat, vystup = self.rozeber(rezim, "--ai-prepis")
                 self.assertNotEqual(navrat, 0, vystup)
                 self.assertIn(duvod, vystup)
                 self.assertFalse(spec.exists() or prepis.exists())
         with self.subTest("dobrý přepis"):
-            navrat, vystup = self.rozeber("prepis", "--ai")
+            navrat, vystup = self.rozeber("prepis", "--ai-prepis")
             self.assertEqual(navrat, 0, vystup)
             self.assertIn("zapsala ji jednodušeji AI", spec.read_text(encoding="utf-8"))
             self.assertIn("-        var pasmo = Najdi(vklad, 0, null);", pozn.read_text(encoding="utf-8"))

@@ -161,6 +161,7 @@ internal sealed class Most
         return new JsonObject
         {
             ["h"] = new JsonArray(h.Nalezene.Select(n => (JsonNode)new JsonObject { ["vstup"] = Pole(n.Vstup), ["nove"] = n.Nove, ["platny"] = n.Platny }).ToArray()),
+            ["spustil"] = new JsonObject(h.Spustil.Select(s => new KeyValuePair<string, JsonNode?>(s.Key.ToString(CultureInfo.InvariantCulture), Pole(s.Value)))),
             ["vetve"] = new string(PvBeh.Zasahy.Select(z => z ? '1' : '0').ToArray()), ["vztahy"] = new string(PvBeh.Videno.Select(z => z ? '1' : '0').ToArray()),
         };
     }

@@ -209,6 +209,12 @@ class Veta:
                 if druh == "pocetRadku": return ("fce", "delka", [("soubor", self.jmeno_souboru())])
                 return ("fce", druh, [self.opis() or self.atom()])
         if self.ber("znaky", "textu"): return ("fce", "znaky", [self.atom()])
+        if self.je("údaje", "řádku"):
+            zac = self.i
+            self.i += 2
+            r = self.atom()
+            if self.ber("oddělené") and self.dalsi()[0] == "text": return ("rozdel", r, self.atom())
+            self.i = zac
         if self.ber("řádky", "souboru"): return ("soubor", self.jmeno_souboru())
         if self.ber("údaj", "č", "."):
             i = self.atom()
@@ -288,6 +294,10 @@ class Veta:
                 if not self.je("}"): self.chci(";")
             return ("slovnik", ven)
         if druh != "slovo": raise self._nevim()
+        for s in ("klíč", "hodnota"):
+            if self.je(s, "("):
+                self.i += 1
+                return ("clen", self.atom(), "Key" if s == "klíč" else "Value")
         if self.ber("zbytek", "("):
             a = self.vyraz()
             self.chci(":")
@@ -484,7 +494,7 @@ class Postup:
         """Uvnitř smyčky: patří „jm[…] = …“ k ní, nebo je to začátek posloupnosti pro smyčku vnořenou?"""
         for r in self.radky[self.i:]:
             if _odsazeni(r) < od: return False
-            if _odsazeni(r) > od and re.match(rf"\s*{re.escape(jm)}(\[.+?\] = |: )", r): return True
+            if _odsazeni(r) > od and re.match(rf"\s*{re.escape(jm)}(\[(?:[^\[\]]|\[[^\]]*\])*\] = |: )", r): return True
         return False
 
     def _hodnota(self, t: str, predpona: int, od: int) -> Hodnota:
@@ -525,6 +535,15 @@ def _uklid(x: Decimal):
     """Hodnota na dosah celého čísla je celé číslo (80 míst stačí s velkou rezervou)."""
     c = x.to_integral_value(decimal.ROUND_HALF_EVEN, CTX)
     return int(c) if CTX.subtract(x, c).copy_abs() < MALO else x
+
+
+# co pokládá za mezeru Trim v .NET (Python by ubral i řídicí znaky 28 až 31)
+MEZERY = "".join(c for c in map(chr, range(0x3001)) if c.isspace() and not 28 <= ord(c) <= 31)
+
+
+def _velikost(t: str, jak) -> str:
+    """Velká a malá písmena jako ToUpperInvariant: znak po znaku, co by se rozpadlo na víc písmen (ß, ﬁ), zůstane."""
+    return "".join(c if c == "ı" or len(jak(c)) != 1 else jak(c) for c in t)
 
 
 class Misto:
@@ -893,13 +912,13 @@ class Pocitac:
         if n == "exp": return CTX.exp(Decimal(x[0]))
         if n == "ln": return CTX.ln(Decimal(x[0]))
         if n == "sqrt": return _uklid(CTX.sqrt(Decimal(x[0])))
-        if n == "velka": return x[0].upper()
-        if n == "mala": return x[0].lower()
-        if n == "orez": return x[0].strip()
+        if n == "velka": return _velikost(x[0], str.upper)
+        if n == "mala": return _velikost(x[0], str.lower)
+        if n == "orez": return x[0].strip(MEZERY)
         if n == "nahrad": return x[0].replace(x[1], x[2])
         if n == "doplnZleva": return x[0].rjust(x[1], x[2])
         if n == "jenCislice": return x[0] != "" and all(z in "0123456789" for z in x[0])
-        if n == "jeCeleCislo": return re.fullmatch("[+-]?[0-9]+", x[0].strip()) is not None and abs(2 * int(x[0]) + 1) < 2 ** 32
+        if n == "jeCeleCislo": return re.fullmatch("[+-]?[0-9]+", x[0].strip("\t\n\v\f\r ")) is not None and abs(2 * int(x[0]) + 1) < 2 ** 32
         if n == "poziceTextu": return x[0].find(x[1])
         if n == "kodZnaku": return ord(x[0])
         if n == "spojeni": return "".join(map(str, x))
@@ -971,6 +990,7 @@ class Text:
         self.vysledne: dict = {}
         self.sledovat: Sledovani | None = None        # hledá se, jestli rozdíl způsobila jen přesnost čísel
         self.stopa: set | None = None                 # co se z textu při výpočtu použilo
+        self.popisy: dict[int, str] = {}               # podmínka → její text
         self.meze: dict[str, list] = {}               # vstup → [nejméně, nejvýše, hodnoty] z tabulky vstupů
         self.nazvy: dict[str, str] = {}               # vstup → název sloupce
         global _sber
@@ -1054,10 +1074,10 @@ class Text:
                 self.meze.setdefault(znacka, [None, None, None])
                 for c in re.split(r"; |, (?=nejméně|nejvýše|ostře|právě|ne |nesmí|jedna z|hodnota, pro)", popis):
                     p = self._zkus(lambda: self._rozsah(znacka, c), c)
-                    if p: podminky.append(p)
+                    if p: podminky.append(p); self.popisy[id(p)] = f"{znacka} {c}"
             for m in re.finditer(r"^- (.+)$", u, re.M):
                 p = self._zkus(lambda: self._podminka(m[1]), m[1])
-                if p: podminky.append(p)
+                if p: podminky.append(p); self.popisy[id(p)] = m[1]
             ven.append((jmena, podminky))
         return ven
 
@@ -1158,7 +1178,7 @@ class Text:
         for jmena, podminky in self.rozsahy:
             if jmena is None or jmeno in jmena:
                 for podm in podminky:
-                    if not podm(p): raise Odmitnout("rozsah")
+                    if not podm(p): raise Odmitnout("podmínka: " + self.popisy.get(id(podm), "rozsah"))
         if jmeno in self.postup.blok.hodnoty: return p.cela_hodnota(jmeno, p.koren)
         druh, *co = self.postup.vysledky[jmeno]
         if rok is not None:
@@ -1181,6 +1201,12 @@ class Text:
             except Odmitnout as e:
                 if str(e) == "index mimo řadu": raise KonecRady() from None
                 raise
-        r = p.h(rada, p.koren)
+        try: r = p.h(rada, p.koren)
+        except Neprectu as e:
+            if "nejdou po řadě" not in str(e) or rada[0] != "jmeno": raise
+            try: return p.clen(rada[1], p.koren, i)              # řada zapsaná až od jedničky
+            except Odmitnout as e2:
+                if str(e2) == "index mimo řadu": raise KonecRady() from None
+                raise
         if not 0 <= i < len(r): raise KonecRady()
         return r[i]

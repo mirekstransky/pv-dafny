@@ -141,6 +141,7 @@ Zaokrouhlit jde `na celé číslo`, `na 1 desetinné místo`, `na 2 desetinná m
 | řada po úpravě | `rada doplněná o 5`, `[rada bez prvních 2]`, `[rada jen prvních 2]` |
 | součet po skupinách | `[(součet přes q z [záznamy q z _pasma, pro které q.Kod = k]: q.Castka) pro každé k z kody]` |
 | klíče a hodnoty tabulky | `první z klíčů _sazby`, `[záznamy h z hodnot _sazby, pro které h.Prirazka > 5]` |
+| první, poslední záznam tabulky | `klíč(první záznam _sazby)`, `hodnota(poslední záznam _sazby).Prirazka` |
 | záznam z tabulky, přes kterou se jde | `[záznamy z z _sazby, pro které klíč(z) > 5]`, `hodnota(z).Prirazka` |
 
 ## Texty a data
@@ -197,7 +198,11 @@ Tabulka má řádek pro každý vstup metody adaptéru (značka je jméno parame
 `` jedna z hodnot `A`, `B` (přesná shoda) ``, nebo místo přesné shody `(na velikosti písmen nezáleží)` či
 `(na velikosti písmen nezáleží, krajní mezery se ignorují)`.
 
-Další podmínky jsou odrážky `- odmítne se, když …` nebo `` - musí platit `…` ``. Smí použít i značky z postupu. Patří sem všechno,
+Když některou podmínku odmítá jen jeden z výpočtů, rozděl oddíl nadpisy ``Pro `Mesicne`, `DluhPoMesicich`:`` na vlastním řádku;
+za každým je celá tabulka vstupů a podmínky pro uvedené výpočty.
+
+Další podmínky jsou odrážky `- odmítne se, když …` nebo `` - musí platit `…` ``. Smí použít i značky z postupu. Hodnota, kterou nic
+nepotřebuje, se nepočítá, takže ani neodmítne vstup; takovou kontrolu napiš jako podmínku. Patří sem všechno,
 na čem program skončí výjimkou. Dělení nulou, chybějící klíč, index mimo řadu a datum, které neexistuje, odmítne čtečka sama.
 
 ## Čísla, která v kódu nejsou

@@ -151,6 +151,7 @@ internal sealed class Most
             (int)d["seminko"]!, (long)d["kroku"]!, (long)d["krokuNaVolani"]!) { Uvnitr = d["uvnitr"]!.AsArray().Select(x => (int?)x ?? -1).ToArray() };
         h.Losuj((int)d["losovat"]!, d["zadane"]!.AsArray().Select(v => v!.AsArray().Select(x => (string)x!).ToArray()));
         h.Mir((int)d["naCil"]!, d["mimo"]!.AsArray().Select(x => (bool)x!).ToArray());
+        h.Okoli();
         h.Dobij(d["vztahVady"]!.AsArray().Select(x => (int)x!).ToArray(), d["mimoVady"]!.AsArray().Select(x => (bool)x!).ToArray(), (int)d["naVadu"]!);
         PvBeh.Mez = long.MaxValue;
         return new JsonObject

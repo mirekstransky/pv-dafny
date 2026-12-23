@@ -123,7 +123,7 @@ internal sealed class Hledani
                     return Vloz(i, x[drive[Nahoda(drive.Length)]] + Nahoda(dosah) - (Nahoda(5) == 0 ? dosah / 2 : 0));
                 }
 
-                if (o.Cisla.Length > 0 && Nahoda(5) == 0) return Vloz(i, o.Cisla[Nahoda(o.Cisla.Length)] + Nahoda(3) - 1);
+                if (o.Cisla.Length > 0 && Nahoda(5) == 0) return Vloz(i, o.Cisla[Nahoda(o.Cisla.Length)] + (Nahoda(2) == 0 ? Nahoda(3) - 1 : Nahoda(400) - 200));
                 break;
             default:
                 var c = Nahoda(10);
@@ -149,7 +149,7 @@ internal sealed class Hledani
         (_vysledek, var platny) = _spust(t);
         _volani++;
         _kroku += PvBeh.Kroku + 20;
-        if ((PvBeh.Nove || _volani <= _losovanych) && PvBeh.Kroku <= _krokuNaVolani) { if (_videne.Add(string.Join("\u0001", t))) Nalezene.Add((t, PvBeh.Nove, platny)); }
+        if ((PvBeh.Nove || _vzdy || _volani <= _losovanych) && PvBeh.Kroku <= _krokuNaVolani) { if (_videne.Add(string.Join("\u0001", t))) Nalezene.Add((t, PvBeh.Nove || _vzdy, platny)); }
         if (PvBeh.Nove)
             for (var b = 0; b < _prvni.Length; b++)
                 if (_prvni[b] is null && PvBeh.VKdy[b] == PvBeh.Volani) _prvni[b] = (decimal[])x.Clone();
@@ -171,6 +171,7 @@ internal sealed class Hledani
 
     private long _losovanych;
     private string _vysledek = "";
+    private bool _vzdy;                                 // vstup se zapíše, i když neukázal nic nového
 
     public void Losuj(int kolik, IEnumerable<string[]> zadane)
     {
@@ -210,6 +211,29 @@ internal sealed class Hledani
                 if (!PvBeh.Zasahy[b] && b < Uvnitr.Length) Obmenuj(b);
             if (PvBeh.Zasahy.Count(z => z) + PvBeh.Videno.Count(z => z) == pred) break;
         }
+    }
+
+    /// <summary>Kolem každé rovnosti ještě vstupy o krok vedle: na nich se pozná hranice posunutá jen o kousek.</summary>
+    public void Okoli()
+    {
+        _vzdy = true;
+        for (var n = 0; 3 * n < PvBeh.Videno.Length - 3; n++)
+        {
+            if (!PvBeh.Videno[3 * n + 1] || _odkud[3 * n + 1] is not { } zaklad) continue;
+            Zkus(zaklad);
+            for (var i = 0; i < _obory.Length && !Konec; i++)
+            {
+                if (_obory[i].Druh is "bool" or "text") continue;
+                foreach (var smer in new[] { 1, -1 })
+                {
+                    var x = (decimal[])zaklad.Clone();
+                    x[i] = Vloz(i, x[i] + smer * _obory[i].Krok);
+                    if (x[i] != zaklad[i]) Zkus(x);
+                }
+            }
+        }
+
+        _vzdy = false;
     }
 
     public int[] Uvnitr { get; set; } = [];             // větev → větev, ve které leží (-1 = žádná)
@@ -254,6 +278,8 @@ internal sealed class Hledani
                         if (double.IsNaN(posun) || Math.Abs(posun) > 1e15) continue;
                         var kam = x[i] + (decimal)posun;
                         foreach (var j in new[] { 0, -1, 1 }) zlepseno |= Posun(n, s, x, i, kam + j * o.Krok, ref ted);
+                        // jedno datum samo často předběhne druhé a k porovnání se už nedojde: posunou se všechna stejně
+                        if (!zlepseno && o.Druh == "datum") foreach (var j in new[] { 0, -1, 1 }) zlepseno |= PosunData(n, s, x, (decimal)posun + j, ref ted);
                         if (zlepseno) break;
                     }
 
@@ -271,6 +297,18 @@ internal sealed class Hledani
         }
 
         return ted <= 0;
+    }
+
+    private bool PosunData(int n, int s, decimal[] x, decimal o, ref double ted)
+    {
+        var y = (decimal[])x.Clone();
+        for (var i = 0; i < y.Length; i++) if (_obory[i].Druh == "datum") y[i] = Vloz(i, y[i] + o);
+        Zkus(y);
+        var v = Ted(n, s);
+        if (v >= ted) return false;
+        ted = v;
+        y.CopyTo(x, 0);
+        return true;
     }
 
     private bool Posun(int n, int s, decimal[] x, int i, decimal h, ref double ted)
